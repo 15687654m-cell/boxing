@@ -1,0 +1,515 @@
+extends Control
+## Vector HUD: independent of 3D resolution. All spectator input is routed here.
+const HEAVY = preload("res://OpenSans-ExtraBoldItalic.res")
+const BODY = preload("res://OpenSans-Bold.res")
+const INK = Color("181518")
+const AMBER = Color("ffbe56")
+const PAPER = Color("fff8eb")
+const TEAM = [Color("ff9c32"), Color("fb4d51")]
+
+var locker:Panel
+var swatches=[[],[],[]]
+var breath_label
+var kit_names=[]
+var game
+var buttons = {}
+var view_panel: Panel
+var preferences: Panel
+var zoom_slider: HSlider
+var breath_slider: HSlider
+var reaction_slider: HSlider
+var impact_slider: HSlider
+var impact_label: Label
+var light_label: Label
+var light_slider: HSlider
+var ui_visible = true
+var dragging = false
+var touches = {}
+var toast = ""
+var toast_time = 0.0
+var capture = false
+
+func style(color, radius=8):
+	var box = StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.set_border_width_all(1)
+	box.border_color = Color(1,1,1,.13)
+	box.shadow_color = Color(0,0,0,.2)
+	box.shadow_size = 4
+	box.shadow_offset = Vector2(0,3)
+	return box
+
+func button(where,id,caption,w,action,gold=false):
+	var b = Button.new()
+	b.name = id
+	b.text = caption
+	b.size = Vector2(w,52 if not gold else 59)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font",HEAVY if gold else BODY)
+	b.add_theme_font_size_override("font_size",22 if gold else 16)
+	for state in ["normal","hover","pressed","focus"]:
+		var back = AMBER if gold else Color("19171bec")
+		if state=="hover": back = back.lightened(.14)
+		if state=="pressed": back = back.darkened(.1)
+		b.add_theme_stylebox_override(state, style(back))
+	for color_name in ["font_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(color_name,INK if gold else PAPER)
+	where.add_child(b)
+	b.pressed.connect(action)
+	buttons[id] = b
+	return b
+
+func panel(dimensions):
+	var p = Panel.new()
+	p.size = dimensions
+	p.add_theme_stylebox_override("panel",style(Color("171519fb"),12))
+	add_child(p)
+	p.hide()
+	return p
+
+func caption(where,text,y):
+	var label = Label.new()
+	label.position = Vector2(19,y)
+	label.add_theme_font_override("font",BODY)
+	label.add_theme_font_size_override("font_size",15)
+	label.add_theme_color_override("font_color",AMBER)
+	label.text = text
+	where.add_child(label)
+	return label
+
+func slider(where,y,start,stop,value,action):
+	var bar = HSlider.new()
+	where.add_child(bar)
+	bar.position = Vector2(19,y)
+	bar.size = Vector2(where.size.x-38,27)
+	bar.min_value = start
+	bar.max_value = stop
+	bar.value = value
+	bar.focus_mode = Control.FOCUS_NONE
+	bar.value_changed.connect(action)
+	return bar
+
+func connect_controls(bout):
+	game = bout
+	button(self,"Camera","Автокамера",189,toggle_views)
+	button(self,"Fighter","Мира",126,cycle_boxer)
+	button(self,"Start","НАЧАТЬ БОЙ",254,game.toggle_play,true)
+	button(self,"Demo","Демо   D",117,game.toggle_demo)
+	button(self,"SkipRest","Пропустить   Enter",196,game.motion_layer.skip_break)
+	button(self,"Pause","Пауза",132,game.toggle_play)
+	button(self,"Rate","1×",86,speed)
+	button(self,"Shot","Кадр",89,screen)
+	button(self,"Sound","Звук вкл.",114,sound)
+	button(self,"Options","Настройки",139,toggle_preferences)
+	button(self,"Return","Показать меню",169,show_interface)
+	button(self,"Kit","Экипировка",140,toggle_kit)
+	build_kit()
+	view_panel = panel(Vector2(290,510))
+	caption(view_panel,"РАКУРС",15)
+	for i in 9:
+		var option = button(view_panel,"View"+str(i),str(i+1)+"    "+game.camera.names[i],254,select_view.bind(i))
+		option.size.y = 37
+		option.position = Vector2(18,48+40*i)
+		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		option.add_theme_constant_override("h_separation",10)
+	caption(view_panel,"Приближение",419)
+	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
+	preferences = panel(Vector2(330,584))
+	caption(preferences,"НАСТРОЙКИ",16)
+	breath_label=caption(preferences,"Дыхание "+game.kit.GENITIVE[game.kit.chosen],59)
+	breath_slider = slider(preferences,84,0,100,52,breath_changed)
+	caption(preferences,"Голос после попадания",121)
+	reaction_slider = slider(preferences,146,0,100,86,reaction_changed)
+	caption(preferences,"Музыка меню",179)
+	slider(preferences,204,0,100,game.kit.score*100.,music_changed)
+	impact_label=caption(preferences,"",239)
+	impact_slider=slider(preferences,264,0,135,game.reaction_strength*100.,impact_changed)
+	impact_changed(impact_slider.value)
+	light_label=caption(preferences,"",299)
+	light_slider=slider(preferences,324,65,130,game.light_scale*100.,light_changed)
+	light_label.text="Освещение   %d %%"%int(light_slider.value)
+	button(preferences,"Quality","",294,change_quality).position=Vector2(18,353)
+	button(preferences,"Mocap","",294,change_mocap).position=Vector2(18,397)
+	button(preferences,"Fullscreen","На весь экран     F",294,fullscreen).position=Vector2(18,441)
+	update_options()
+	button(preferences,"Hide","Скрыть интерфейс     H",294,toggle_hud).position=Vector2(18,485)
+	button(preferences,"Restart","Сначала",294,restart).position=Vector2(18,529)
+	for key in ["Quality","Mocap","Fullscreen","Hide","Restart"]:buttons[key].size.y=38
+	layout()
+	resized.connect(layout)
+
+func update_options():
+	buttons.Quality.text="Графика    ·    "+game.lighting.modes[game.kit.quality]+"    G"
+	buttons.Mocap.text="Мокап в бою    ·    "+("Вкл." if game.kit.motion_on else "Выкл.")+"    N"
+
+func change_quality():
+	game.kit.quality=(game.kit.quality+1)%3
+	game.lighting.adjust(game)
+	game.kit.save()
+	update_options()
+	toast=buttons.Quality.text
+	toast_time=1.6
+
+func change_mocap():
+	game.kit.motion_on=not game.kit.motion_on
+	game.kit.save()
+	update_options()
+	toast=buttons.Mocap.text
+	toast_time=1.6
+
+func light_changed(value):
+	light_label.text="Освещение   %d %%"%int(value)
+	game.light_scale=value*.01
+	game.adjust_light()
+	game.kit.save()
+
+func music_changed(value):
+	game.kit.score=value*.01
+	game.audio.music_level=game.kit.score
+	game.kit.save()
+
+func build_kit():
+	locker=panel(Vector2(448,465))
+	caption(locker,"ЭКИПИРОВКА    /    K",17)
+	var close=button(locker,"CloseKit","×",40,close_panels)
+	close.size.y=35
+	close.position=Vector2(390,10)
+	for i in game.kit.BOXERS.size():
+		var tab=button(locker,"Boxer"+str(i),game.kit.BOXERS[i],132,pick_boxer.bind(i))
+		tab.position=Vector2(18+140*i,54)
+		tab.size.y=42
+		tab.tooltip_text=game.kit.LOOKS[i]
+	for i in 3:
+		var y=110+82*i
+		kit_names.append(caption(locker,"",y))
+		for k in game.kit.COLORS.size():
+			var pick=button(locker,"Dye%d_%d"%[i,k],"",44,paint.bind(i,k))
+			pick.size.y=42
+			pick.position=Vector2(19+k*52,y+29)
+			pick.tooltip_text=game.kit.NAMES[k]
+			swatches[i].append(pick)
+	var training=button(locker,"Training","Приёмы    T",207,game.toggle_demo.bind(true))
+	training.position=Vector2(18,363)
+	training.size.y=43
+	var study=button(locker,"Study","Бой с тенью    B",195,game.toggle_study)
+	study.position=Vector2(235,363)
+	study.size.y=43
+	study.tooltip_text="Показ записей захвата движений CMU"
+	var note=caption(locker,"8  ·  Глазами девушки       9  ·  Глазами Рокки",423)
+	note.add_theme_color_override("font_color",PAPER)
+	refresh_kit()
+
+func refresh_kit():
+	var chosen=game.kit.chosen
+	var who=game.kit.GENITIVE[chosen]
+	for i in game.kit.BOXERS.size():
+		var tab=buttons["Boxer"+str(i)]
+		tab.text=("●   " if i==chosen else "")+game.kit.BOXERS[i]
+		tab.add_theme_color_override("font_color",AMBER if i==chosen else PAPER)
+	for i in 3:
+		var selection=game.kit.picks[i] if i<2 else game.kit.outfit
+		kit_names[i].text=["Перчатки "+who,"Перчатки Рокки",("Форма " if chosen==0 else "Бикини ")+who][i]+"    /    "+game.kit.NAMES[selection]
+		for state in ["normal","hover","pressed"]:
+			for k in swatches[i].size():
+				var col=Color(game.kit.COLORS[k])
+				var swatch=style(col.lightened(.13) if state=="hover" else col,10)
+				var active=selection==k
+				swatch.set_border_width_all(3 if active else 1)
+				swatch.border_color=PAPER if active else Color(1.,1.,1.,.28)
+				var pick=swatches[i][k]
+				pick.text="●" if active else ""
+				pick.add_theme_stylebox_override(state,swatch)
+				for key in ["font_color","font_hover_color","font_pressed_color"]:
+					pick.add_theme_color_override(key,INK if col.get_luminance()>.43 else PAPER)
+
+func paint(index,color):
+	if index==2:game.kit.set_outfit(color)
+	else:game.kit.tint(index,color)
+	refresh_kit()
+
+func toggle_kit():
+	preferences.hide()
+	view_panel.hide()
+	locker.visible=not locker.visible
+	refresh_kit()
+
+func layout():
+	if not is_instance_valid(game): return
+	var x = size.x
+	var y = size.y - 84.0
+	buttons.SkipRest.position=Vector2(x*.5-98,y-79)
+	buttons.Camera.position = Vector2(20,y)
+	buttons.Fighter.position = Vector2(217,y)
+	buttons.Start.position = Vector2(x*.5-190,y-4)
+	buttons.Demo.position = Vector2(x*.5+74,y)
+	buttons.Pause.position = Vector2(x*.5-157,y)
+	buttons.Rate.position = Vector2(x*.5-17,y)
+	buttons.Shot.position = Vector2(x*.5+77,y)
+	buttons.Kit.position=Vector2(x-402,y)
+	buttons.Kit.size.x=132
+	buttons.Sound.position = Vector2(x-263,y)
+	buttons.Sound.size.x=108
+	buttons.Options.size.x=128
+	locker.position=Vector2(x-468,y-479)
+	buttons.Options.position = Vector2(x-148,y)
+	buttons.Return.position = Vector2(x-207,y)
+	view_panel.position = Vector2(20,y-520)
+	preferences.position = Vector2(x-350,y-596)
+	queue_redraw()
+
+func toggle_views():
+	locker.hide()
+	preferences.hide()
+	view_panel.visible = not view_panel.visible
+	refresh(game)
+
+func toggle_preferences():
+	locker.hide()
+	view_panel.hide()
+	preferences.visible = not preferences.visible
+	refresh(game)
+
+func close_panels():
+	locker.hide()
+	view_panel.hide()
+	preferences.hide()
+
+func select_view(index):
+	game.camera.choose(index)
+	close_panels()
+
+func cycle_boxer():
+	pick_boxer((game.kit.chosen+1)%game.kit.BOXERS.size())
+
+func pick_boxer(index):
+	game.kit.choose(index)
+	for i in [5,7]:buttons["View"+str(i)].text=str(i+1)+"    "+game.camera.names[i]
+	breath_label.text="Дыхание "+game.kit.GENITIVE[game.kit.chosen]
+	refresh_kit()
+	refresh(game)
+
+func speed():
+	game.speed_index = (game.speed_index+1)%game.SPEEDS.size()
+
+func sound():
+	game.audio.muted = not game.audio.muted
+	if game.audio.muted: game.audio.reset()
+
+func zoom_changed(value):
+	game.camera.zoom = value/100.0
+
+func breath_changed(value):
+	game.audio.voice_level = value/100.0
+
+func impact_changed(value):
+	impact_label.text="Реакция на удар   %d %%"%int(value)
+	game.reaction_strength=value*.01
+	for driver in game.dynamics:driver.gain=game.reaction_strength
+
+func reaction_changed(value):
+	game.audio.change_reactions(value/100.0)
+
+func restart():
+	game.reset_match()
+	select_view(0)
+	zoom_slider.value = 100
+
+func toggle_hud():
+	ui_visible = not ui_visible
+	close_panels()
+	refresh(game)
+
+func show_interface():
+	ui_visible = true
+	refresh(game)
+
+func fullscreen():
+	var was_full = DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if was_full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	close_panels()
+
+func screen():
+	if capture or DisplayServer.get_name()=="headless": return
+	capture = true
+	close_panels()
+	visible = false
+	await RenderingServer.frame_post_draw
+	var frame = get_viewport().get_texture().get_image()
+	var path = "user://Boxing-%d-%d.png" % [int(Time.get_unix_time_from_system()),Time.get_ticks_msec()]
+	var result = frame.save_png(path)
+	visible = true
+	toast = ProjectSettings.globalize_path(path) if result == OK else "Не удалось сохранить кадр"
+	toast_time = 3.2
+	capture = false
+
+func _input(event):
+	if not is_instance_valid(game): return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var code = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if game.camera.mode==3 and code in [KEY_D,KEY_S]:return
+		if code>=KEY_1 and code<=KEY_9:
+			select_view(code-KEY_1)
+		else:
+			match code:
+				KEY_ENTER,KEY_KP_ENTER: game.motion_layer.skip_break()
+				KEY_SPACE: game.toggle_play()
+				KEY_D: game.toggle_demo()
+				KEY_T: game.toggle_demo(true)
+				KEY_C: select_view((game.camera.mode+1)%9)
+				KEY_L: cycle_boxer()
+				KEY_P: game.preview_victory()
+				KEY_B: game.toggle_study()
+				KEY_G: change_quality()
+				KEY_N: change_mocap()
+				KEY_K: toggle_kit()
+				KEY_M: sound()
+				KEY_H: toggle_hud()
+				KEY_F: fullscreen()
+				KEY_S: speed()
+				KEY_V: screen()
+				KEY_ESCAPE:
+					if not (view_panel.visible or locker.visible or preferences.visible):
+						if game.demo:game.toggle_demo()
+						elif game.phase=="study":game.toggle_study()
+					close_panels()
+					show_interface()
+				_: return
+		get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and not event.pressed:
+		dragging = false
+	if event is InputEventScreenTouch and not event.pressed:
+		touches.erase(event.index)
+
+func _unhandled_input(event):
+	if not is_instance_valid(game): return
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT:
+				close_panels()
+				dragging = true
+			MOUSE_BUTTON_WHEEL_UP: zoom_slider.value += 6
+			MOUSE_BUTTON_WHEEL_DOWN: zoom_slider.value -= 6
+	elif event is InputEventMouseMotion and dragging:
+		game.camera.drag(event.relative)
+	elif event is InputEventScreenTouch and event.pressed:
+		touches[event.index] = event.position
+	elif event is InputEventScreenDrag and touches.has(event.index):
+		if touches.size()==1:
+			game.camera.drag(event.relative)
+			touches[event.index] = event.position
+		else:
+			var pair = touches.values()
+			var d = pair[0].distance_to(pair[1])
+			touches[event.index] = event.position
+			pair = touches.values()
+			if d>5: zoom_slider.value *= pair[0].distance_to(pair[1])/d
+	elif event is InputEventMagnifyGesture:
+		zoom_slider.value *= event.factor
+
+func refresh(bout):
+	var starting = bout.phase in ["ready","end"]
+	for key in ["Camera","Fighter","Sound","Options","Kit"]:
+		buttons[key].visible = ui_visible
+	buttons.Return.visible = not ui_visible
+	buttons.SkipRest.visible=ui_visible and bout.phase=="break" and not bout.paused and not bout.motion_layer.skip and bout.phase_time<bout.motion_layer.exit_time and not locker.visible and not view_panel.visible and not preferences.visible
+	buttons.Training.visible=starting or game.demo
+	buttons.Study.visible=starting or game.phase=="study"
+	buttons.Study.text="Завершить    B" if game.phase=="study" else "Бой с тенью    B"
+	buttons.Training.size.x=207 if starting else 411
+	buttons.Training.text="Закончить показ     T" if game.demo else "Приёмы    T"
+	buttons.Start.visible = ui_visible and starting
+	buttons.Demo.visible = ui_visible and starting
+	for key in ["Pause","Rate","Shot"]:
+		buttons[key].visible = ui_visible and not starting
+	buttons.Start.text = "ЕЩЁ БОЙ" if bout.phase=="end" else "НАЧАТЬ БОЙ"
+	buttons.Pause.text = "Продолжить" if bout.paused else "Пауза"
+	buttons.Rate.text = str(bout.active_speed).trim_suffix(".0").replace(".",",")+"×"
+	buttons.Sound.text = "Звук выкл." if bout.audio.muted else "Звук вкл."
+	buttons.Camera.text = bout.camera.names[bout.camera.mode]+"   ▴"
+	buttons.Fighter.text = bout.fighters[0]+"   ›"
+	buttons.Fighter.tooltip_text="L   Следующая боксёрша   ·   K   Выбор модели и формы"
+	buttons.Demo.text="Демо" if bout.camera.mode==3 else "Демо   D"
+	toast_time = maxf(0.0,toast_time-get_process_delta_time())
+	queue_redraw()
+
+func words(text,x,y,width,sz,align=HORIZONTAL_ALIGNMENT_CENTER,ink=PAPER,font=BODY):
+	var p=Vector2(x,y)
+	draw_string_outline(font,p,text,align,width,sz,4,Color(0,0,0,.53))
+	draw_string(font,p,text,align,width,sz,ink)
+
+func _draw():
+	if game==null or not ui_visible: return
+	var mid = size.x*.5
+	for j in 42:
+		var f = j/42.0
+		draw_rect(Rect2(0,j*3,size.x,3),Color(.035,.022,.033,.61*pow(1-f,1.42)))
+		draw_rect(Rect2(0,size.y-4-j*4,size.x,4),Color(.032,.022,.04,.61*pow(1-f,1.6)))
+	# Only the score and clock stay on screen. Wear and fatigue are read from the pose.
+	var rest=game.phase=="break"
+	var label="РАУНД  "+str(game.round_id)
+	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
+	if game.phase=="clinch":label="КЛИНЧ"
+	if game.phase=="study":label="МОКАП"
+	if rest:label="ПЕРЕРЫВ"
+	var clock=ceili(maxf(0.,game.motion_layer.length-game.phase_time if rest else game.remaining))
+	var digits="%d:%02d" % [floori(clock/60.),clock%60]
+	if game.phase=="study":digits="0:%02d"%ceili(maxf(0.,game.capture_layer.STUDY_TIME-game.phase_time))
+	if game.demo and not rest:digits="%d / %d"%[game.demo_index,game.program.size()]
+	var panel_width=302.
+	for i in 2:
+		var mirror=1-2*i
+		var edge=32. if i==0 else size.x-32.
+		var x=edge if i==0 else edge-panel_width
+		var align=HORIZONTAL_ALIGNMENT_LEFT if not i else HORIZONTAL_ALIGNMENT_RIGHT
+		var glove=Color(game.kit.COLORS[game.kit.picks[i]])
+		draw_colored_polygon(PackedVector2Array([Vector2(edge,22),Vector2(edge+mirror*panel_width,22),Vector2(edge+mirror*(panel_width-21),82),Vector2(edge,82)]),Color("16131bed"))
+		draw_circle(Vector2(edge+20.*mirror,44),5.2,glove)
+		words(game.fighters[i].to_upper(),x+35,52,panel_width-70,24,align,PAPER,HEAVY)
+		words("ПОПАДАНИЯ   %d"%game.hits[i],x+35,72,panel_width-70,12,align,Color("d4cbd0"))
+		for j in 2:
+			var p=Vector2(edge+mirror*(236+21*j),51)
+			draw_circle(p,6.,AMBER if game.wins[i]>j else Color("443e46"))
+			draw_arc(p,6.,0.,TAU,24,AMBER if game.wins[i]>j else Color("817980"),1.,true)
+	draw_colored_polygon(PackedVector2Array([Vector2(mid-81,16),Vector2(mid+81,16),Vector2(mid+62,92),Vector2(mid-62,92)]),Color("16131bf5"))
+	words(label,mid-72,40,144,14,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
+	words(digits,mid-72,78,144,34,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
+	var banner=""
+	var subtitle=""
+	if game.paused:
+		banner="ПАУЗА"
+		subtitle="Камера доступна"
+	elif game.phase=="ready" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
+		words("B   Мокап     ·     D   Демо     ·     K   Форма     ·     L   Боксёрша     ·     4   Полёт     ·     8 / 9   Вид из глаз     ·     P   Победа",0,size.y-109,size.x,15)
+	elif game.phase=="study" and game.camera.mode!=3:
+		words("Захват движений   /   CMU   143_23   +   80_10        ·        B   Выход",0,size.y-105,size.x,15)
+	elif game.phase=="intro":
+		banner=("ТЕХНИКА" if game.practice else "ДЕМО") if game.demo else "РАУНД "+str(game.round_id)
+		if game.demo: subtitle = "Esc   ·   Выйти из демо"
+	elif game.phase=="live" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
+		for d in game.dynamics:
+			if d.steps.PLAYS.has(d.steps.active):
+				words(d.steps.PLAYS[d.steps.active],0,size.y-105,size.x,16)
+	elif game.phase=="down" and game.phase_time>.6:
+		banner="НОКАУТ" if game.knockout else "НОКДАУН"
+		subtitle=game.fighters[game.loser]
+	elif rest:
+		var back=game.phase_time>=game.motion_layer.exit_time
+		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
+		subtitle=("%s берёт раунд"%game.fighters[game.winner] if not back else "К центру") + "   ·   %d — %d" % game.wins
+	elif game.phase=="end":
+		banner=game.fighters[game.winner].to_upper()
+		subtitle=("Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
+	if view_panel.visible or locker.visible or preferences.visible:return
+	if game.camera.mode==3 and not rest:
+		words("WASD    Полёт      ·      Q / E    Вниз / вверх      ·      Shift    Быстрее      ·      ПКМ    Обзор      ·      1    Автокамера",0,size.y-105,size.x,15)
+	if game.phase=="end" and game.winner==0 and game.preview:
+		subtitle="Показ позы   %d / 3      ·      P   Дальше"%(game.victory_id+1)
+	if toast_time>0:
+		words(toast,0,131,size.x,15)
+	elif banner!="":
+		words(banner,0,155,size.x,44,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
+		if subtitle!="":
+			draw_rect(Rect2(mid-153,166,306,32),Color("181417da"))
+			words(subtitle,mid-153,189,306,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)

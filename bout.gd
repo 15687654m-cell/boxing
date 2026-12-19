@@ -1,0 +1,520 @@
+extends Node3D
+## Both AnimationPlayers are advanced on a single clock. A clip contains a
+## short exchange. Round progression and the choice of exchange happen here.
+const Dynamics = preload("res://impact_motion.gd")
+const DEMO_CLIPS = ["R_Body","Clinch","H_Cross","Rest","R_Probe","R_OneTwo","R_Hook","H_Uppercut"]
+const DRILLS = ["H_Jab","R_Jab","H_Cross","R_Cross","H_Hook","R_Hook","H_Body","R_Body","H_Uppercut","R_Uppercut","H_Double","R_Double","H_OneTwo","R_OneTwo"]
+var practice=false
+var program=DEMO_CLIPS
+const Motion = preload("res://motion.gd")
+const SPEEDS = [1.0, 0.5, 0.25, 1.5, 2.0]
+var kit
+var capture_layer=preload("res://capture_motion.gd").new()
+var lighting
+var record_sample=0
+var victory_id=-1
+var preview=false
+var motion_layer
+var fighters = ["Рина", "Рокки"]
+const LOW_COST = ["Jab", "Probe", "Slip", "Cover", "Pull"]
+const COMBOS = ["Double", "HighLow", "Inside", "Pressure", "OneTwo", "Rush", "Pivot", "Flurry"]
+const SINGLE = ["Hook", "Uppercut", "Body", "Cross", "Jab"]
+const EVASIONS = ["Slip", "Roll", "Pull", "Sway"]
+const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
+
+@export_range(7,60,1) var rest_seconds: int = 12
+@export_range(10, 180, 5) var round_seconds: int = 60
+@export_range(0.5, 3.0, 0.05) var damage_scale: float = 1.0
+@export var random_seed: int = 0
+@export_range(0.0,1.35,.05) var reaction_strength: float = 1.0
+@export_range(0.0,.22,.01) var floor_restitution: float = .12
+@export_range(.75,1.45,.05) var transition_scale: float = 1.0
+var dynamics = []
+var demo = false
+var demo_index = 0
+var pose_updated = false
+@onready var pair = $Formation
+@onready var players = [$Formation/Boxer/AnimationPlayer, $Formation/Rocky/AnimationPlayer]
+@onready var camera = $Spectator
+@onready var hud = $Interface
+@onready var audio = $Sounds
+@onready var secondary = $Formation/Boxer
+var rng = RandomNumberGenerator.new()
+var health = [100.0, 100.0]
+var stamina = [100.0, 100.0]
+var wins = [0, 0]
+var hits = [0, 0]
+var fell = [false, false]
+var phase = "ready"
+var paused = false
+var speed_index = 0
+var light_scale=1.
+var remaining = 60.0
+var round_id = 1
+var winner = -1
+var loser = -1
+var knockout = false
+var current = ""
+var clip_time = 0.0
+var clip_rate = 1.0
+var phase_time = 0.0
+var age = 0.0
+var event_index = 0
+var next_attacker = -1
+var opponent_can_reply = false
+var previous = ["", ""]
+var anchor = Vector3.ZERO
+var angle_start = 0.0
+var distance_between = 1.85
+var previous_gap = 1.85
+var transition_duration = 0.0
+var tick_bank = 0.0
+var active_speed: float:
+	get: return SPEEDS[speed_index]
+
+func _ready():
+	for i in 2:
+		dynamics.append(Dynamics.new(pair.get_child(i),i))
+		# Cubic sampling preserves the exact keyed contacts at the 30 Hz source rate.
+		for name_key in players[i].get_animation_list():
+			var anim = players[i].get_animation(name_key)
+			for tr in anim.get_track_count():
+				if anim.track_get_type(tr) in [Animation.TYPE_POSITION_3D,Animation.TYPE_ROTATION_3D]:
+					anim.track_set_interpolation_type(tr,Animation.INTERPOLATION_CUBIC)
+	if random_seed:
+		rng.seed = random_seed
+	else:
+		rng.randomize()
+	motion_layer=preload("res://ringside_motion.gd").new(self)
+	kit=preload("res://kit.gd").new(self)
+	lighting=preload("res://finish.gd").new()
+	lighting.name="StudioLight"
+	add_child(lighting)
+	lighting.setup(self)
+	adjust_light()
+	hud.connect_controls(self)
+	reset_match()
+	var mat=StaticBody3D.new()
+	mat.name="ContactPlane"
+	mat.collision_layer=16
+	mat.collision_mask=8
+	var shape=CollisionShape3D.new()
+	shape.shape=WorldBoundaryShape3D.new()
+	mat.add_child(shape)
+	add_child(mat)
+	for i in 2:
+		var rig=preload("res://active_rig.gd").new()
+		rig.name=["BoxerDrives","RockyDrives"][i]
+		add_child(rig)
+		dynamics[i].motors=rig
+		rig.setup(self,dynamics[i])
+	camera.update_view(self, 2.0)
+	hud.refresh(self)
+
+func adjust_light():
+	$Sun.light_color = Color("fff0da")
+	$Bounce.light_energy=.165*light_scale
+	$Bounce.light_specular=.12
+	var env=$World.environment
+	env.background_color=Color("314354")
+	env.ambient_light_color=Color("e1e9fa")
+	env.ambient_light_energy=.43*light_scale
+	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure=1.
+	env.tonemap_white=4.2
+	lighting.adjust(self)
+
+func reset_match():
+	kit.clear()
+	preview=false
+	motion_layer.clear()
+	demo = false
+	practice=false
+	program=DEMO_CLIPS
+	demo_index = 0
+	wins = [0, 0]
+	hits = [0, 0]
+	previous = ["",""]
+	paused = false
+	audio.reset()
+	speed_index = 0
+	round_id = 1
+	age = 0.0
+	reset_round()
+	state("ready")
+	switch_motion("Stance", 0.0)
+
+func reset_round():
+	remaining = round_seconds
+	health = [100.0, 100.0]
+	stamina = [100.0, 100.0]
+	fell = [false, false]
+	knockout = false
+	winner = -1
+	loser = -1
+	next_attacker = rng.randi_range(0, 1)
+	opponent_can_reply = false
+	pair.transform = Transform3D.IDENTITY
+	distance_between = 1.85
+	tick_bank = 0.0
+	motion_layer.rest_drives()
+	secondary.restart()
+	for dyn in dynamics:
+		dyn.reset()
+		dyn.gain = reaction_strength
+
+func state(value):
+	phase = value
+	phase_time = 0.0
+
+func start_round():
+	var returned=phase=="break"
+	var heading=pair.rotation.y
+	var last=[]
+	if returned:
+		for dyn in dynamics:last.append([dyn.shown_pose.duplicate(),dyn.shown_hands.duplicate()])
+	reset_round()
+	if returned:
+		pair.rotation.y=heading
+		for i in 2:
+			dynamics[i].shown_pose.assign(last[i][0])
+			dynamics[i].shown_hands.assign(last[i][1])
+	state("intro")
+	switch_motion("Guard", 0.32 if round_id == 1 else 0.29)
+	audio.cue("bell")
+
+func toggle_play():
+	if phase in ["ready", "end"]:
+		if phase == "end":
+			reset_match()
+		start_round()
+	else:
+		paused = not paused
+		audio.set_paused(paused)
+	hud.refresh(self)
+
+func toggle_study():
+	if phase=="study":
+		reset_match()
+		hud.show_interface()
+		return
+	if phase not in ["ready","end"]:return
+	reset_match()
+	state("study")
+	record_sample=0
+	switch_motion("Guard",.28,Motion.BOOK.Guard.duration/capture_layer.STUDY_TIME)
+	hud.close_panels()
+	hud.show_interface()
+
+func toggle_demo(technique=false):
+	if demo:
+		reset_match()
+		hud.refresh(self)
+		return
+	if phase not in ["ready","end"]: return
+	reset_match()
+	demo = true
+	practice=technique
+	program=DRILLS if practice else DEMO_CLIPS
+	if camera.mode<7:camera.choose(0)
+	hud.zoom_slider.value = 100
+	hud.close_panels()
+	hud.show_interface()
+	start_round()
+	if not practice:
+		# Enter the closing seconds of a tiring round in the spectator demo.
+		health=[40.,44.]
+		stamina=[32.,39.]
+
+func pick(values):
+	return values[rng.randi_range(0, values.size()-1)]
+
+func select_exchange():
+	if demo:
+		if demo_index == program.size():
+			reset_match()
+			return
+		var demo_clip = program[demo_index]
+		demo_index += 1
+		if demo_clip=="Clinch":
+			motion_layer.begin_clinch(0)
+			return
+		if demo_clip=="Rest":
+			decide()
+			return
+		switch_motion(demo_clip,.255,.95)
+		return
+	if motion_layer.wants_clinch():
+		var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
+		motion_layer.begin_clinch(initiator)
+		return
+	var i = next_attacker
+	if stamina[i] < 15 and stamina[1-i] > 29:
+		i = 1-i
+	var chance = rng.randf()
+	var pool = SINGLE
+	if stamina[i] < 28:
+		pool = LOW_COST
+	elif chance < .15 * (stamina[1-i]/100.0 + .37):
+		pool = EVASIONS
+	elif chance < .31:
+		pool = BLOCKS
+	elif chance < .7:
+		pool = COMBOS
+	var options = pool.duplicate()
+	options.erase(previous[i])
+	var choice = pick(options)
+	previous[i] = choice
+	var code = ("H_" if i == 0 else "R_") + choice
+	var pace = rng.randf_range(.94, 1.09) * (.87 + .13 * stamina[i] / 100.0)
+	if opponent_can_reply:
+		pace *= 1.08
+	opponent_can_reply = false
+	next_attacker = 1-i if rng.randf() < .79 else i
+	# Allow more time to regain the starting distance after close exchanges.
+	var gap_delta = absf(distance_between - Motion.BOOK[code].root[0][3])
+	switch_motion(code, clampf(.18 + gap_delta*.26,.18,.285), pace)
+
+func switch_motion(code, blend=.18, rate=1.0):
+	current = code
+	event_index = 0
+	clip_time = 0.0
+	clip_rate = rate
+	previous_gap = distance_between
+	transition_duration = blend*transition_scale
+	motion_layer.transition(transition_duration)
+	anchor = pair.position
+	angle_start = pair.rotation.y
+	for i in 2:
+		var player = players[i]
+		dynamics[i].steps.begin(code,Motion.BOOK[code])
+		dynamics[i].capture_transition(transition_duration)
+		if not code.begins_with("Down_"):
+			dynamics[i].falling = false
+			dynamics[i].actor.transform = Transform3D.IDENTITY
+		if player.current_animation == code:
+			player.stop(true)
+		player.play(code, 0.0)
+		player.advance(0.0)
+	pose_updated = true
+	apply_travel()
+
+func apply_travel():
+	if phase in ["clinch","break"]:
+		motion_layer.travel()
+		return
+	var keys = Motion.BOOK[current].root
+	var p = minf(clip_time * Motion.RATE, keys.size()-1)
+	var a = floori(p)
+	var one = keys[a]
+	var two = keys[mini(a+1, keys.size()-1)]
+	var fraction = p-a
+	var pos = Vector3(lerpf(one[0],two[0],fraction),0,lerpf(one[1],two[1],fraction))
+	var progress = p / (keys.size()-1)
+	# Recentre only in upright exchanges so a downed fighter rests on one spot.
+	var center = anchor if phase=="down" else anchor.lerp(Vector3.ZERO, smoothstep(.02,.98,progress)*.54)
+	pair.position = (center + pos.rotated(Vector3.UP,angle_start)).limit_length(.93)
+	pair.rotation.y = angle_start + lerp_angle(one[2], two[2], fraction)
+	var gap = lerpf(one[3],two[3],fraction)
+	var weight = smoothstep(0.,transition_duration,clip_time) if transition_duration>0.0 else 1.0
+	distance_between = lerpf(previous_gap,gap,weight)
+
+func apply_event(event):
+	var sound = event[1]
+	if sound == "thud":
+		# Actual contact with the mat schedules this cue.
+		return
+	if sound == "miss":
+		next_attacker = 1-int(event[2])
+		opponent_can_reply = true
+	elif sound == "hit" or sound == "guard":
+		register_contact(event)
+	elif sound == "swing":
+		var i = int(Motion.BOOK[current].id)
+		if i >= 0:
+			stamina[i] = maxf(0,stamina[i] - rng.randf_range(7.5,11.0))
+	else:
+		if sound in ["power","jab","exhale"]:
+			secondary.exhale = 0.76
+	if sound != "miss":
+		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,1.0)
+
+func register_contact(event):
+	var i = int(event[2])
+	var b = 1-i
+	var block = event[1] == "guard"
+	var value = event[3] * damage_scale * rng.randf_range(.91,1.12)
+	health[b] = maxf(.01 if block else 0.0,health[b]-value)
+	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
+	dynamics[b].contact(event[4],event[5],event[3],block)
+	audio.punch(event[3],block,b,active_speed)
+	if not block:
+		kit.hit(b,event[4],event[5],event[3])
+		if b==0:
+			var axis=Vector3(1.,-.66 if event[4]=="up" else .06,-event[5]*(.81 if event[4]=="hook" else .14))
+			secondary.chains.struck(pair.global_basis.orthonormalized()*axis.normalized(),reaction_strength*event[3]/6.)
+	camera.kick = .002 if block else .009
+	if block:
+		next_attacker = b
+		opponent_can_reply = true
+	else:
+		hits[i] += 1
+		if b == 0:
+			secondary.blink = 1.0
+			audio.struck(event[4],event[3])
+	if practice:health[b]=maxf(health[b],1.)
+	var scripted_fall = demo and not practice and current in ["R_Hook","H_Uppercut"]
+	if not block and (scripted_fall or (not demo and (health[b]<=0 or (not fell[b] and health[b]<30 and value>4.75 and rng.randf()<.61)))):
+
+		if phase=="clinch":
+			motion_layer.release_grip()
+		loser = b
+		knockout = not demo and health[b] <= 0
+		fell[b] = true
+		state("down")
+		dynamics[b].start_fall(event[4],event[5],event[3],floor_restitution)
+		switch_motion("Down_"+str(b),.167)
+		var down = Motion.BOOK[current]
+		var origin = anchor
+		var k = down.root[roundi(3.84*Motion.RATE)]
+		var at_push = (origin + Vector3(k[0],0,k[1]).rotated(Vector3.UP,angle_start)).limit_length(.93)
+		dynamics[b].arms.pin(global_transform * Transform3D(Basis(Vector3.UP,angle_start),at_push))
+
+func preview_victory():
+	if phase not in ["end","ready"]:return
+	reset_match()
+	winner=0
+	preview=true
+	state("end")
+	switch_motion("Win_0",.3)
+	begin_victory()
+	hud.close_panels()
+
+func begin_victory():
+	victory_id=(victory_id+1)%3
+	var d=dynamics[0]
+	d.capture_transition(.46)
+	d.falling=false
+	d.steps.begin("Guard",Motion.BOOK.Guard)
+	players[0].play("Guard",0.)
+	players[0].advance(0.)
+
+func decide():
+	if knockout:
+		winner = 1-loser
+	elif abs(health[0]-health[1]) < .001:
+		winner = 0 if hits[0]>=hits[1] else 1
+	else:
+		winner = 0 if health[0]>health[1] else 1
+	wins[winner] += 1
+	state("end" if knockout or wins[winner]>=2 or round_id>=3 else "break")
+	if phase=="break":
+		motion_layer.begin_break()
+	elif not knockout:
+		switch_motion("Win_"+str(winner),.29)
+	audio.cue("end")
+	if phase == "end":
+		if winner==0:begin_victory()
+		hud.show_interface()
+		audio.result(winner)
+
+func simulate(dt):
+	age += dt
+	phase_time += dt
+	audio.step(dt,active_speed)
+	for dyn in dynamics:
+		if dyn.tick(dt):
+			audio.cue("thud",active_speed,clampf(.21+dyn.floor_speed*.196,.55,1.03))
+			camera.kick = .012
+	for i in 2:
+		var recovery = 9.5 if phase=="break" else 3.4 if phase=="clinch" else 6.6
+		if phase == "live" and Motion.BOOK[current].id == i:
+			recovery = 1.32
+		stamina[i] = minf(100,stamina[i]+dt*recovery)
+	if phase in ["live","clinch"]:
+		remaining = maxf(0,remaining-dt)
+		if remaining <= 0 and not demo:
+			decide()
+			return
+	if phase=="study":
+		if phase_time>=capture_layer.STUDY_TIME:
+			reset_match()
+			return
+		var accents=[.47,1.08,1.72,2.38,3.04,3.72,4.35,5.04,5.63]
+		if record_sample<18:
+			var moment=accents[record_sample%9]+(6.2 if record_sample>=9 else 0.)
+			if phase_time>=moment:
+				audio.cue("swing",active_speed,.38)
+				record_sample+=1
+	if phase == "intro" and phase_time >= .83:
+		state("live")
+		select_exchange()
+	if phase in ["clinch","break"] and motion_layer.tick(dt):return
+	var old = current
+	var entry = Motion.BOOK[current]
+	if phase != "end" or not knockout:
+		var before = clip_time
+		clip_time = dynamics[loser].fall_pose_time(phase_time) if phase=="down" else clip_time+dt*clip_rate
+		clip_time = minf(entry.duration,clip_time)
+		if clip_time > before:
+			for i in 2:
+				if phase=="end" and winner==0 and i==0:continue
+				players[i].advance(clip_time-before)
+			pose_updated = true
+		apply_travel()
+		while event_index < entry.events.size() and float(entry.events[event_index][0]) <= clip_time:
+			var ev = entry.events[event_index]
+			event_index += 1
+			apply_event(ev)
+			if old != current: return
+	if phase == "down" and knockout and phase_time >= 2.17:
+		decide()
+	elif clip_time >= entry.duration-.000001:
+		match phase:
+			"ready": switch_motion("Stance",.32)
+			"live": select_exchange()
+			"down":
+				stamina[loser] = 63
+				if loser==0:audio.recovery(age)
+				next_attacker = loser
+				state("live")
+				select_exchange()
+
+func _process(dt):
+	var real_time = minf(.1,dt)
+	if not paused:
+		var elapsed = real_time * (1.0 if phase in ["ready","end"] else active_speed)
+		# Integrate with a bounded step and consume the fractional frame as well.
+		tick_bank += elapsed
+		while tick_bank > .00000001:
+			var dt_s = minf(1.0/120.0,tick_bank)
+			tick_bank -= dt_s
+			simulate(dt_s)
+		var celebrating=phase=="end" and winner==0
+		if celebrating:
+			players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
+		if pose_updated or celebrating:
+			var actors=dynamics if pose_updated and not (celebrating and knockout) else [dynamics[0]]
+			# Pose both shoulders first. The grip on the other shoulder then uses this same frame.
+			for dyn in actors:
+				if celebrating and dyn.id==0:
+					dyn.pose_body(phase_time)
+					motion_layer.poses.celebrate(dyn)
+					continue
+				dyn.pose_body(clip_time)
+				motion_layer.carry(dyn,elapsed)
+				dyn.steps.apply(clip_time,elapsed)
+				motion_layer.posture(dyn,elapsed)
+				capture_layer.apply(dyn,self)
+			for dyn in actors:
+				motion_layer.hands(dyn)
+				dyn.steps.support(self,elapsed)
+				dyn.finish_pose(clip_time,elapsed)
+			pose_updated = false
+		secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(real_time))
+	if not paused and phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
+	audio.music_tick(real_time,phase=="ready")
+	kit.update(0. if paused else real_time*active_speed)
+	lighting.shadows(self)
+	camera.update_view(self,real_time)
+	hud.refresh(self)

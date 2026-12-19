@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://bout.gd" id="1_bout"]
+[ext_resource type="PackedScene" path="res://Rina.scn" id="2_h"]
+[ext_resource type="PackedScene" path="res://Rocky.scn" id="3_r"]
+[ext_resource type="PackedScene" path="res://Ring.scn" id="5_a"]
+[ext_resource type="PackedScene" path="res://Spectator.tscn" id="6_s"]
+[ext_resource type="PackedScene" path="res://Interface.tscn" id="7_u"]
+[ext_resource type="Script" path="res://sounds.gd" id="8_audio"]
+[ext_resource type="Script" path="res://motion_detail.gd" id="9_motion"]
+
+[sub_resource type="Environment" id="Day"]
+background_mode = 1
+background_color = Color(1,0.894,0.675,1)
+ambient_light_source = 2
+ambient_light_color = Color(1,0.94,0.88,1)
+ambient_light_energy = 0.445
+tonemap_mode = 2
+tonemap_white = 4.2
+
+[node name="Match" type="Node3D"]
+script = ExtResource("1_bout")
+
+[node name="World" type="WorldEnvironment" parent="."]
+environment = SubResource("Day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.84,2.128,0)
+light_color = Color(1,0.902,0.738,1)
+light_energy = 0.75
+light_specular = 0.54
+shadow_enabled = true
+shadow_bias = 0.026
+shadow_normal_bias = 0.82
+directional_shadow_mode = 0
+directional_shadow_max_distance = 12.0
+
+[node name="Bounce" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.72,-0.46,0)
+light_color = Color(0.99,0.94,0.88,1)
+light_energy = 0.145
+light_specular = 0.12
+
+
+[node name="Ring" parent="." instance=ExtResource("5_a")]
+
+[node name="Formation" type="Node3D" parent="."]
+
+[node name="Boxer" parent="Formation" instance=ExtResource("2_h")]
+script = ExtResource("9_motion")
+
+[node name="Rocky" parent="Formation" instance=ExtResource("3_r")]
+
+[node name="Spectator" parent="." instance=ExtResource("6_s")]
+
+[node name="Sounds" type="Node" parent="."]
+script = ExtResource("8_audio")
+
+[node name="Interface" parent="." instance=ExtResource("7_u")]

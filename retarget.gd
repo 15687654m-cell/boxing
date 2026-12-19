@@ -1,0 +1,138 @@
+extends RefCounted
+# Map the source joints to the two rigs. All targets are in formation space.
+const Source=preload("res://mocap.gd")
+const WINS=["victory","victory-fist-pump","cheer-two-arms"]
+var game
+var chair
+var seating=0.
+var clip="sitting-idle"
+var u=0.
+var animal_u=0.
+
+func _init(bout):
+	game=bout
+	chair=preload("res://corner_chair.gd").new()
+	bout.add_child(chair)
+
+func inside(id,t,lead):
+	var time=t-(1.49 if id==lead else 2.30)
+	if time<-.34 or time>.43:return Vector3.ZERO
+	var name="punch-jab" if lead==0 else "punch-cross"
+	var mark=.26 if lead==0 else .30
+	var v=lerpf(0.,mark,(time+.34)/.34) if time<0. else lerpf(mark,1.,time/.43)
+	var wind=smoothstep(-.34,-.16,time)*(1.-smoothstep(-.16,.0,time))
+	var reach=Source.at(name,v,7 if lead==0 else 4)-Source.at(name,v,0)
+	var a=clampf((reach.x-(.31 if lead==0 else .16))/(.416 if lead==0 else .555),0.,1.)
+	var swing=Source.at("melee-hook",.45+v*.54,4)-Source.at("melee-hook",.45+v*.54,0)
+	var window=smoothstep(-.17,.0,time)*(1.-smoothstep(.0,.32,time))
+	return Vector3(a*window,wind,clampf(swing.z*.22,-.035,.10)*window)
+
+func seated_track(t,entry,leaving):
+	var descent=entry-.38
+	var start=leaving-.93
+	animal_u=fposmod(t/Source.duration("sit"),1.)
+	if t<descent+1.23:
+		clip="sitting-enter"
+		u=clampf((t-descent)/1.23,0.,1.)
+	elif t<start:
+		clip="sitting-idle"
+		u=fposmod((t-descent-1.23)/Source.duration(clip),1.)
+	else:
+		clip="sitting-exit"
+		u=clampf((t-start)/1.04,0.,1.)
+	seating=smoothstep(descent,descent+.69,t)*(1.-smoothstep(start+.43,start+1.04,t))
+
+func sit(d,t,entry,leaving):
+	seated_track(t,entry,leaving)
+	if seating<=.00001:return
+	var rig=d.rig
+	var animal=d.id==1
+	var f=d.facing
+	var hips=rig.get_bone_pose_position(d.hip)
+	var root=Source.at(clip,u,0)
+	var head=Source.at(clip,u,1)-root
+	var depth=clampf((.884-root.y)/.345,0.,1.)
+	var fox=Source.at("sit",animal_u,0)
+	var nose=Source.at("sit",animal_u,1)-fox
+	var down=seating*depth
+	var goal=Vector3(-2.51+(root.x+.33)*.39,.565+(root.y-.54)*.98,root.z)
+	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
+	var local_goal=goal-d.actor.position
+	var center=hips.lerp(local_goal,seating)
+	var motion=Transform3D(Basis.IDENTITY,center-hips)
+	d.move_bones(range(rig.get_bone_count()),motion)
+	for hand in d.hands:hand.position+=motion.origin
+	var spine=rig.get_bone_pose_position(d.skull)-center
+	var desire=atan2(nose.x,nose.y)*.45 if animal else atan2(head.x,head.y)
+	var tilt=atan2(f*spine.x,spine.y)
+	var bend=d.pivot(center,Basis(Vector3.BACK,-f*(desire-tilt)*seating))
+	d.move_bones(d.torso_bones,bend)
+	d.move_bones(d.head_bones,bend)
+	for arm in 2:
+		d.move_bones(d.right_arm if arm==0 else d.left_arm,bend)
+		d.hands[arm].transform=bend*d.hands[arm].transform
+		var knee=Source.at(clip,u,8+2*arm)-root
+		var foot=Source.at(clip,u,9+2*arm)
+		var j=69+12*arm if animal else 3+6*arm
+		var side=f*(1. if arm==0 else -1.)
+		var target=Vector3(-2.51+.33+foot.x,.118,side*.206)-d.actor.position
+		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
+		if animal:
+			var paw=Source.at("sit",animal_u,9+arm*2)-fox
+			target=Vector3(goal.x-.29-paw.x*.68,.161,side*.292)-d.actor.position
+			pole=Vector3(-.26,.59,side*.31)
+		var old=rig.get_bone_pose_position(j+2)-motion.origin
+		var progress=seating*(.54+.46*depth)
+		var planted=old.lerp(target,progress)
+		planted.y=lerpf(old.y,target.y,seating)+.046*sin(PI*progress)
+		d.steps.align(j,rig.get_bone_pose_position(j),planted,pole,seating)
+	if animal:
+		d.falls.floor_y=0.
+		d.falls.tail(center,1.+.045*sin(t*2.),seating)
+
+func rest_glove(d,arm):
+	var hip=d.rig.get_bone_pose_position(d.hip)
+	var side=d.facing*(1. if arm==0 else -1.)
+	if d.id:
+		var paw=Source.at("sit",animal_u,4+arm*3)-Source.at("sit",animal_u,2+arm*3)
+		return hip+Vector3(-.41-paw.x*.42,.346+paw.y*.29,side*.216)
+	var glove=Source.at(clip,u,4+arm*3)-Source.at(clip,u,0)
+	return hip+Vector3(.212+glove.x*.73,maxf(.123,glove.y+.064),side*.082+glove.z*.67)
+
+func celebrate(d):
+	var name=WINS[game.victory_id]
+	var t=game.phase_time
+	var seconds=maxf(0.,t-.15)/Source.duration(name)*.78
+	# Only the salute has different first and last frames. Keep the final pose.
+	var v=minf(1.,seconds) if name=="victory-fist-pump" else fposmod(seconds,1.)
+	var weight=smoothstep(.03,.54,t)
+	var rig=d.rig
+	var hip=rig.get_bone_pose_position(0)
+	var root=Source.at(name,v,0)
+	var start=Source.at(name,0.,0)
+	var head=Source.at(name,v,1)-root
+	var lift=(root-start)*Vector3(.59,.82,.59)*weight
+	var base=d.pivot(hip,Basis.from_euler(Vector3(head.z*.91,0.,(.065-head.x)*1.3)*weight))
+	base.origin+=lift
+	d.move_bones([0,1,2,6,7,8,12,13,14],base)
+	for arm in 2:
+		var j=3+6*arm
+		var leg=rig.get_bone_pose_position(j)
+		var foot=rig.get_bone_pose_position(j+2)
+		var stride=Source.at(name,v,9+2*arm)-Source.at(name,0.,9+2*arm)
+		stride.y=maxf(0.,stride.y)
+		d.steps.align(j,leg+lift,foot+stride*Vector3(.33,.86,.55)*weight)
+		var shoulder=rig.get_bone_pose_position(6+6*arm)
+		var up=Source.at(name,v,2+arm*3)
+		var elbow=Source.at(name,v,3+arm*3)
+		var hand=Source.at(name,v,4+arm*3)
+		var k=8+6*arm
+		var upper=(rig.get_bone_pose_position(k)-shoulder).normalized()
+		var fore=(base*d.hands[arm].position-rig.get_bone_pose_position(k)).normalized()
+		var lift_glove=Basis.IDENTITY
+		if arm==0 and name=="victory-fist-pump":
+			lift_glove=Basis(Vector3.BACK,1.08*smoothstep(.25,.55,v))
+		var e=shoulder+upper.slerp(lift_glove*(elbow-up).normalized(),weight)*d.arms.length_a
+		var g=e+fore.slerp(lift_glove*(hand-elbow).normalized(),weight)*d.arms.length_b
+		rig.set_bone_pose_position(k,e)
+		d.hands[arm].position=g
