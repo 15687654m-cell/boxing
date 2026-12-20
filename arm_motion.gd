@@ -131,12 +131,15 @@ func elbow_ik(s,goal,pole):
 func paw_pose(t,side,s,old_elbow,old_glove,dt):
 	var sign_side = -1. if side==0 else 1.
 	var w = smoothstep(.1,.36,t)*(1.-smoothstep(4.44,4.84,t))
-	var open = smoothstep(.16,.742,t)
+	var open = smoothstep(.13+.056*side,.681+.06*side,t)
 	var rise = smoothstep(3.66+.084*side,4.48+.094*side,t)
 	var reach = open*(1.-rise)
+	var catch=sin(PI*smoothstep(.13+.053*side,.66+.053*side,t))
 	var plant = smoothstep(.437+.018*side,.737+.05*side,t)*(1.-smoothstep(3.46+.085*side,3.98+.09*side,t))
 	var a = Vector3(-.44,-.80,sign_side*.39).lerp(Vector3(.05,-.76,sign_side*.65),reach)
 	var b = Vector3(-.50,.84,-sign_side*.18).normalized().slerp(Vector3(-.94,-.32,sign_side*.15).normalized(),reach)
+	a+=Vector3(.175,.112,sign_side*.29)*catch
+	b+=Vector3(-.081,-.12,-sign_side*.084)*catch
 	a = (old_elbow-s).normalized().lerp(a,w).normalized()
 	b = (old_glove-old_elbow).normalized().lerp(b,w).normalized()
 	var e = s+length_a*a
@@ -201,6 +204,12 @@ func arm_pose(t,side,s,old_elbow,old_glove,dt):
 		var clear=smoothstep(4.13,4.34,t)*(1.-smoothstep(4.50,4.77,t))
 		a=a.slerp(Vector3(-.25,-.77,.58).normalized(),clear*.65)
 		b=b.slerp(Vector3(.71,-.49,.50).normalized(),clear*.83)
+	var slide=sin(PI*smoothstep(.097,.56,t))
+	var recover=sin(PI*smoothstep(2.85,4.57,t))
+	if lead:
+		a=a.slerp(Vector3(.61,-.27,-.78).normalized(),slide*.52)
+		b=b.slerp(Vector3(.31,.91,-.21).normalized(),slide*.67)
+		b=b.slerp(Vector3(.29,.92,.16).normalized(),recover*.64)
 	var upper = (old_elbow-s).normalized().lerp(a,w).normalized()
 	var fore = (old_glove-old_elbow).normalized().lerp(b,w).normalized()
 	var roll = .24 + .49*smoothstep(.41,.95,t)*(1.-smoothstep(2.7,3.6,t))

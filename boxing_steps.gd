@@ -1,0 +1,108 @@
+extends RefCounted
+## Plan one footfall at a time in ring space. The planted foot stays on
+## the canvas even while the formation translates and turns underneath it.
+const UP=Vector3.UP
+var planted=[Vector3.ZERO,Vector3.ZERO]
+var origin=Vector3.ZERO
+var landing=Vector3.ZERO
+var last_hip=Vector3.ZERO
+var velocity=Vector3.ZERO
+var swing=-1
+var last_foot=-1
+var u=0.
+var seconds=0.
+var clearance=0.
+var valid=false
+var settled=0.
+
+func reset():
+	valid=false
+	swing=-1
+	last_foot=-1
+	velocity=Vector3.ZERO
+	settled=0.
+	u=0.
+
+func plant(d,b,dt):
+	var frame=d.rig.global_transform
+	var inv=frame.affine_inverse()
+	var hip=frame*d.rig.get_bone_pose_position(d.hip)
+	var aim=[]
+	var height=[]
+	var legs=[69,81] if d.id else [3,9]
+	var fore=frame.basis.x*d.facing
+	var across=frame.basis.z*d.facing
+	if valid and hip.distance_to(last_hip)>.67:reset()
+	if valid:
+		var v=(hip-last_hip).slide(UP)/maxf(dt,.00001)
+		velocity=velocity.lerp(v.limit_length(1.7),1.-exp(-13.*dt))
+	last_hip=hip
+	for k in 2:
+		var pose=d.rig.get_bone_pose(legs[k]+2)
+		var point=frame*pose.origin
+		var y=.165 if d.id else .118
+		if not d.id:
+			for vertex in d.steps.SOLE[k]:
+				y=maxf(y,.001-(pose.basis*vertex).y)
+		height.append(y)
+		var forward=(.244 if k else -.232) if not d.id else (-.032 if k else -.31)
+		var neutral=hip+fore*forward+across*((-.182 if k else .182) if not d.id else (-.173 if k else .18))
+		# A wider base for a human boxer and a short, trailing hock for Rocky.
+		var desired=neutral.lerp(point,.38 if d.id else .23).slide(UP)
+		aim.append(desired)
+		if not valid:planted[k]=point.slide(UP)
+	valid=true
+	var speed=velocity.length()
+	var fatigue=1.-b.stamina[d.id]*.01
+	var error=[aim[0]-planted[0],aim[1]-planted[1]]
+	if swing<0:
+		settled+=dt
+		var forward=velocity.dot(fore)
+		var leg=1 if forward>=0. else 0
+		if absf(velocity.dot(across))>absf(forward):leg=0 if velocity.dot(across)>0. else 1
+		if last_foot==leg and error[1-leg].length()>.068:leg=1-leg
+		if error[1-leg].length()>error[leg].length()+.115:leg=1-leg
+		var need=error[leg].length()
+		var urgent=need>.18
+		if urgent or (settled>.036 and (need>.105 or (need>.042 and speed>.43))):
+			swing=leg
+			u=0.
+			origin=planted[leg]
+			seconds=clampf(.203+.022*fatigue-.055*speed-(.029 if urgent else 0.),.146,.222)
+			if d.id:seconds*=.96
+			var target=aim[leg]+velocity*(seconds*.78)
+			landing=origin+(target-origin).limit_length(.425)
+			clearance=clampf(landing.distance_to(origin)*.19,.027,.072)*(.78 if d.id else 1.)
+	if swing>=0:
+		u=minf(1.,u+dt/seconds)
+		if u<.74:
+			var predicted=aim[swing]+velocity*(seconds*(1.-u)+.044)
+			landing=landing.move_toward(predicted,dt*.94)
+		# The stepping foot lands under its own hip, never across its partner.
+		var side=1. if swing==0 else -1.
+		var spread=(landing-hip).dot(across)*side
+		landing+=across*side*maxf(0.,.098-spread)
+		landing=b.walk.limit(origin+(landing-origin).limit_length(.46))
+		planted[swing]=origin.lerp(landing,smoothstep(0.,1.,u))
+		if u>=1.:
+			last_foot=swing
+			swing=-1
+			settled=0.
+			d.steps.lock_count+=1
+			b.walk.steps+=1
+			if b.current=="Guard" and speed>.22:b.audio.cue("hop" if d.id else "step",b.active_speed,.25)
+	for k in 2:
+		var j=legs[k]
+		var thigh=d.rig.get_bone_pose_position(j)
+		var foot=planted[k]
+		var side=1. if k==0 else -1.
+		var lift=sin(PI*u)*clearance if k==swing else 0.
+		# Emergency recovery under an impact, bounded by the actual leg reach.
+		var ray=foot-hip.slide(UP)
+		var max_span=.536 if d.id else .431
+		if ray.length()>max_span:
+			foot=hip.slide(UP)+ray.limit_length(max_span)
+			planted[k]=foot
+		foot.y=height[k]+lift
+		var pole=Vector3(d.facing*.59,-.14,d.facing*side*.17)
+		d.steps.align(j,thigh,inv*foot,pole,.44 if d.id else .87)

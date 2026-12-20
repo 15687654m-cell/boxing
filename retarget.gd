@@ -59,7 +59,9 @@ func sit(d,t,entry,leaving):
 	var depth=clampf((.884-root.y)/.345,0.,1.)
 	var fox=Source.at("sit",animal_u,0)
 	var nose=Source.at("sit",animal_u,1)-fox
-	var down=seating*depth
+	var pause=fposmod(t-entry,9.43)
+	var ease=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
+	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
 	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
 	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
@@ -71,7 +73,8 @@ func sit(d,t,entry,leaving):
 	var spine=rig.get_bone_pose_position(d.skull)-center
 	var desire=atan2(nose.x,nose.y)*.45 if animal else atan2(head.x,head.y)
 	var tilt=atan2(f*spine.x,spine.y)
-	var bend=d.pivot(center,Basis(Vector3.BACK,-f*(desire-tilt)*seating))
+	desire+=(.085*ease-.13*scan) if not animal else (.042*ease-.19*scan)
+	var bend=d.pivot(center,Basis(Vector3.UP,scan*seating*(.113 if animal else -.089))*Basis(Vector3.BACK,-f*(desire-tilt)*seating))
 	d.move_bones(d.torso_bones,bend)
 	d.move_bones(d.head_bones,bend)
 	for arm in 2:
@@ -117,8 +120,10 @@ func celebrate(d):
 	var root=Source.at(name,v,0)
 	var start=Source.at(name,0.,0)
 	var head=Source.at(name,v,1)-root
-	var lift=(root-start)*Vector3(.59,.82,.59)*weight
-	var base=d.pivot(hip,Basis.from_euler(Vector3(head.z*.91,0.,(.065-head.x)*1.3)*weight))
+	var salute=smoothstep(.24,.81,t)*(1.-smoothstep(.91,1.67,t))
+	var turn=[-.27,.32,-.17][game.victory_id]*salute
+	var lift=(root-start)*Vector3(.59,.82,.59)*weight+Vector3(.055*salute,.012*salute,.07*turn)
+	var base=d.pivot(hip,Basis.from_euler(Vector3(head.z*.91,turn,(.065-head.x)*1.3)*weight))
 	base.origin+=lift
 	d.move_bones([0,1,2,6,7,8,12,13,14],base)
 	for arm in 2:
@@ -142,3 +147,7 @@ func celebrate(d):
 		var g=e+fore.slerp(lift_glove*(hand-elbow).normalized(),weight)*d.arms.length_b
 		rig.set_bone_pose_position(k,e)
 		d.hands[arm].position=g
+		var cue=salute if arm==0 else smoothstep(.49,1.18,t)*(1.-smoothstep(1.31,1.94,t))
+		var z=1. if arm==0 else -1.
+		var reach=[Vector3(.23,.39,z*.19),Vector3(.18,.12 if arm else .49,z*.11),Vector3(.06,.37,z*.29)][game.victory_id]
+		game.motion_layer.place_hand(d,arm,shoulder+reach,Vector3(-.37,-.63,z*.69),cue*.69)

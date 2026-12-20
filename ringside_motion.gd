@@ -254,6 +254,11 @@ func posture(d,dt):
 	settle.y+=breath*(.006*tired+.012*low)-(.057 if i==lead else .043)*tie-.029*low
 	settle.x+=f*(.018*sin(5.2*t)*tie-.023*away)
 	var pitch=.113*tired+.074*hurt_tilt+.093*low+.022*low*breath
+	if close:
+		var step_inward=smoothstep(.08,.38,t)*(1.-smoothstep(.42,.93,t))
+		var split=smoothstep(clinch.release,clinch.release+.22,t)*(1.-smoothstep(clinch.release+.25,length,t))
+		settle+=Vector3(-f*.036*split,-.063*step_inward-.032*split,grip_side*f*.041*step_inward)
+		pitch+=.125*step_inward-.074*split
 	pitch+=tie*(.184 if i==0 else .089)+tie*sin(4.4*t+float(i))*.014
 	var idle_u=fposmod(clock*.62+i*.31,1.)
 	var guard=Source.at("fighting-idle",idle_u,1)-Source.at("fighting-idle",0.,1)
@@ -355,6 +360,16 @@ func hands(d):
 			var goal=p+Vector3(f*(.19+.051*sin(3.21*t+arm)),(-.396 if not d.id else -.323)+.024*sin(3.34*t),s*.085)
 			var w=poses.seating
 			goal=goal.lerp(poses.rest_glove(d,arm),w)
+			# Recover in the corner. Rest one forearm, then lift the other
+			# glove to the brow. Rocky shifts a forepaw when looking up.
+			var cycle=fposmod(t-entry,9.43)
+			var active=smoothstep(.94,1.71,cycle)*(1.-smoothstep(2.27,3.01,cycle))
+			var check=smoothstep(4.14,4.87,cycle)*(1.-smoothstep(5.67,6.51,cycle))
+			if not d.id and arm==0:
+				var brow=d.rig.get_bone_pose_position(d.skull)+Vector3(.171,.103,.119-.074*smoothstep(1.7,2.4,cycle))
+				goal=goal.lerp(brow,w*active*.96)
+			if not d.id and arm==1:goal+=Vector3(.06,.099,-.078)*w*check
+			if d.id:goal+=Vector3(-.065,.104,s*.072)*w*(check if arm else active*.58)
 			var pole=Vector3(-f,-.96,s*.54)
 			if d.id:pole=pole.lerp(Vector3(.24,.16,s*1.38),w)
 			place_hand(d,arm,goal,pole,smoothstep(.04,.74,outside))

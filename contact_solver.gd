@@ -476,7 +476,7 @@ func finish_punch(ev,series=false):
 	var arm:Arm=arms[2*who+int(ev[5]>0)]
 	var nearest=INF
 	var delta=Vector3.ZERO
-	var region=HEAD if series else BODY
+	var region=HEAD if series and ev[4]!="body" else BODY
 	for z:Zone in core[1-who]:
 		if z.kind!=region:continue
 		var diff=offset(arm.glove,z)
@@ -597,6 +597,7 @@ func solve(dt:float):
 		serial+=1
 		last=contact
 		if contact.result=="miss":
+			game.series.interrupt()
 			game.next_attacker=1-int(ev[2])
 			game.opponent_can_reply=true
 			game.series.after_punch(ev)
@@ -610,7 +611,7 @@ func solve(dt:float):
 		elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
 		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward)
 		game.series.after_punch(ev)
-		if game.phase=="down":break
+		if game.phase=="down" or game.series.consider(confirmed):break
 	previous=[core[0],core[1]]
 	history=arms.duplicate()
 	if viewer and viewer.visible:viewer.draw_volumes(self)

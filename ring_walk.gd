@@ -16,10 +16,7 @@ var advance=[0.,0.]
 var change=[0.,0.]
 var turn=[0.,0.]
 var escape=[0.,0.]
-var cycle=[0.,.26]
-var weights=[0.,0.]
 var delta=[Vector3.ZERO,Vector3.ZERO]
-var heading=[Vector3.ZERO,Vector3.ZERO]
 var shape=BASE
 var start_shape=BASE
 var moving=false
@@ -44,12 +41,9 @@ func reset():
 	vel.fill(Vector3.ZERO)
 	delta.fill(Vector3.ZERO)
 	push.fill(Vector3.ZERO)
-	heading.fill(Vector3.ZERO)
-	weights.fill(0.)
 	escape.fill(0.)
 	change.fill(0.)
 	turn.fill(0.)
-	cycle=[0.,.26]
 	initiative=rng.randi_range(0,1)
 	press_until=b.age+rng.randf_range(5.5,8.5)
 	wait=b.age+rng.randf_range(3.,6.)
@@ -99,7 +93,6 @@ func begin():
 			vel[i]=Vector3.ZERO
 			delta[i]=Vector3.ZERO
 			push[i]=Vector3.ZERO
-			weights[i]=0.
 			change[i]=0.
 		moving=true
 	start_shape=shape
@@ -180,7 +173,7 @@ func move(dt,gap,blend):
 	if b.series.active:
 		var last=pos.duplicate()
 		b.series.move_pair(gap)
-		foot_motion(last,dt,0. if not b.series.striking else 1.,not b.series.striking)
+		foot_motion(last,dt)
 		return
 	if b.age>=press_until:
 		initiative=1-initiative
@@ -227,39 +220,16 @@ func move(dt,gap,blend):
 		var first=0 if pos[0].length_squared()<pos[1].length_squared() else 1
 		pos[first]=limit(pos[first]+axis*missing*(1. if first else -1.))
 	frame()
-	foot_motion(old,dt,contact,walking)
+	foot_motion(old,dt)
 
-func foot_motion(old,dt,contact,walking):
+func foot_motion(old,dt):
 	for i in 2:
 		delta[i]=delta[i].lerp((pos[i]-old[i])/dt,1.-exp(-14.*dt))
-		var v=delta[i].limit_length(1.32)
-		var walk_speed=v.length()*(1.-.73*contact)
-		weights[i]=move_toward(weights[i],smoothstep(.045,.5,walk_speed),dt*6.2)
-		if walk_speed>.09:
-			heading[i]=heading[i].lerp(v.normalized(),1.-exp(-12.*dt))
-		var before=floori(cycle[i]*2.)
-		cycle[i]+=dt*clampf(walk_speed/.65,.62,1.91)
-		if floori(cycle[i]*2.)!=before and weights[i]>.44:
-			steps+=1
-			if walking:b.audio.cue("step" if i==0 else "hop",b.active_speed,.28)
 
 func place(d):
 	if not moving or b.phase!="live":return
 	var i=d.id
 	d.actor.position.x-=d.facing*(b.distance_between-shape)*.5
-	if weights[i]<.001:return
-	var along=b.pair.basis.transposed()*heading[i]
-	var span=clampf(.065+delta[i].length()*.089,.065,.158)
-	for k in 2:
-		var leg=69+12*k if i else 3+6*k
-		var t=fposmod(cycle[i]+.5*k,1.)
-		# The stance foot travels backwards in body space. The swing foot
-		# clears the mat and accelerates forward before taking the load.
-		var lift=maxf(0.,sin(TAU*(t-.5)))
-		var sweep=1.-4.*t if t<.5 else 2.*smoothstep(.50,1.,t)-1.
-		var shift=along*span*sweep+UP*lift*lift*(.073 if i else .059)
-		var ankle=d.rig.get_bone_pose_position(leg+2)
-		d.steps.align(leg,d.rig.get_bone_pose_position(leg),ankle+shift*weights[i])
 
 func prepare_fall():
 	var axis=b.pair.basis.x

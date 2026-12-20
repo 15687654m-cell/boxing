@@ -19,6 +19,7 @@ var contacts
 var walk
 var ropes
 var series
+var boxing
 var vision
 var opening_health=[100.,100.]
 var opening_hits=[0,0]
@@ -32,7 +33,7 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 @export_range(7,60,1) var rest_seconds: int = 60
 @export_range(10, 180, 5) var round_seconds: int = 180
 @export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.50
-## Chance in percent for a single rope series in a regulation round.
+## Percent chance per streak of two clean hits by a rope. One series at most per round.
 @export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0
 @export_range(0.0,1.35,.05) var reaction_strength: float = 1.0
@@ -98,6 +99,7 @@ func _ready():
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
 	series=preload("res://rope_series.gd").new(self)
+	boxing=preload("res://boxing_motion.gd").new(self)
 	vision=preload("res://eye_contact.gd").new(self)
 	motion_layer=preload("res://ringside_motion.gd").new(self)
 	kit=preload("res://kit.gd").new(self)
@@ -165,6 +167,7 @@ func reset_round(returned=false):
 	walk.reset()
 	ropes.reset()
 	series.clear()
+	boxing.reset()
 	vision.reset()
 	remaining = round_seconds
 	if not returned:
@@ -188,6 +191,7 @@ func reset_round(returned=false):
 		dyn.gain = reaction_strength
 
 func state(value):
+	if value!="live":series.interrupt()
 	phase = value
 	phase_time = 0.0
 
@@ -198,7 +202,7 @@ func start_round():
 	if returned:
 		for dyn in dynamics:last.append([dyn.shown_pose.duplicate(),dyn.shown_hands.duplicate()])
 	reset_round(returned)
-	series.schedule()
+	series.new_round()
 	if returned:
 		pair.rotation.y=heading
 		for i in 2:
@@ -309,6 +313,7 @@ func select_exchange():
 func switch_motion(code, blend=.18, rate=1.0):
 	walk.begin()
 	current = code
+	boxing.begin(code)
 	event_index = 0
 	clip_time = 0.0
 	clip_rate = rate
@@ -337,7 +342,7 @@ func apply_travel(dt=0.):
 		motion_layer.travel()
 		return
 	var keys = Motion.BOOK[current].root
-	var p = minf(clip_time * Motion.RATE, keys.size()-1)
+	var p = minf(boxing.sample_time(clip_time) * Motion.RATE, keys.size()-1)
 	var a = floori(p)
 	var one = keys[a]
 	var two = keys[mini(a+1, keys.size()-1)]
@@ -364,6 +369,7 @@ func apply_event(event):
 		# Actual contact with the mat schedules this cue.
 		return
 	if sound == "miss":
+		series.interrupt()
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
 	elif sound == "hit" or sound == "guard":
@@ -385,6 +391,7 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	var impulse=event[3]*rng.randf_range(.91,1.12)
 	var value=impulse*(1. if demo else damage_scale)
 	walk.hit(b,event[3],block,inward)
+	boxing.impact(b,event[3],event[4],event[5],block)
 	var in_series=series.in_combo(event)
 	# A series has a single outcome after the last swing. Never let the
 	# ordinary low-health lottery interrupt a combination at the ropes.
@@ -526,9 +533,10 @@ func simulate(dt):
 		clip_time = dynamics[loser].fall_pose_time(phase_time) if phase=="down" else clip_time+dt*clip_rate
 		clip_time = minf(entry.duration,clip_time)
 		if clip_time > before:
+			var track_step=boxing.sample_time(clip_time)-boxing.sample_time(before)
 			for i in 2:
 				if phase=="end" and winner==0 and i==0:continue
-				players[i].advance(clip_time-before)
+				players[i].advance(track_step)
 			pose_updated = true
 		apply_travel(dt)
 		while event_index < entry.events.size() and float(entry.events[event_index][0]) <= clip_time:
@@ -553,6 +561,7 @@ func simulate(dt):
 				select_exchange()
 
 func pose_frame(elapsed):
+	boxing.clock(elapsed)
 	var celebrating=phase=="end" and winner==0
 	if celebrating:
 		players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
@@ -570,16 +579,19 @@ func pose_frame(elapsed):
 			motion_layer.posture(dyn,elapsed)
 			capture_layer.apply(dyn,self)
 			walk.place(dyn)
+			boxing.body(dyn)
 			ropes.press(dyn,elapsed)
 		vision.track(elapsed)
 		for dyn in actors:
 			motion_layer.hands(dyn)
+			boxing.hands(dyn)
 			if series.striking:series.brace(dyn)
-			dyn.steps.support(self,elapsed)
+			boxing.support(dyn,elapsed)
 			ropes.edge_fit(dyn,elapsed)
 			dyn.finish_pose(clip_time,elapsed,false)
 		pose_updated = false
 		contacts.solve(elapsed)
+		series.watch()
 	ropes.update(elapsed)
 	secondary.mood(self,elapsed)
 	secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(elapsed / (1.0 if phase in ["ready","end"] else active_speed)),phase=="end" and winner==0,phase in ["live","clinch","study"])

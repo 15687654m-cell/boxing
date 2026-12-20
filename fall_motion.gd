@@ -45,7 +45,13 @@ func boxer(t):
 	var t_hit = maxf(0,t-.76)
 	var give = sin(t_hit*22.)*exp(-t_hit*9.5)
 	var breath = sin(t*4.83)*settle
+	# Buckle the knees first, catch the fall on the right, and rock the
+	# shoulders forward before transferring the weight to the planted hand.
+	var buckle=sin(PI*smoothstep(.09,.62,t))
+	var brace=sin(PI*smoothstep(2.58,3.63,t))
 	var hip = rig.get_bone_pose_position(0)
+	hip.x+=.023*buckle+.083*brace
+	hip.z-=.072*brace
 	hip.z += .218*smoothstep(.24,.71,t)*(1.-smoothstep(2.85,3.72,t))
 	hip.x += .048*bend
 	hip.y += .0465*roll
@@ -55,7 +61,8 @@ func boxer(t):
 	var drop = smoothstep(.305,.797,t)
 	var pitch = -.09+1.613*drop-.024*give+.005*breath
 	pitch -= 1.18*smoothstep(2.93,3.77,t)
-	var axis = turn(.09+.238*bend)*lean(pitch)
+	pitch-=.092*buckle+.145*brace
+	var axis = turn(.09+.238*bend-.125*buckle+.101*brace)*lean(pitch)
 	var body = axis*turn(1.57-1.185*roll)
 	var base = hip+Vector3.UP*(-.014*settle)
 	var head = base+body*Vector3(0,.603,.014)
@@ -72,7 +79,8 @@ func boxer(t):
 		pose(j+3,body,base+body*bind[j+3],w)
 		var a = hip+seat*bind[j]
 		var ankle = rig.get_bone_pose_position(j+2)
-		var end = hip+(Vector3(.746,0,-.045) if right else Vector3(.514,0,-.22))
+		var end = hip+(Vector3(.736,0,-.087) if right else Vector3(.456,0,-.243))
+		end.x-=brace*(.087 if right else .25)
 		end.y = floor_y+(.081 if right else .10)
 		var fold = smoothstep(.27 if right else .39,.86 if right else .93,t)*(1.-smoothstep(2.93,3.71,t))
 		ankle = ankle.lerp(end,fold)
@@ -112,7 +120,14 @@ func animal(t):
 	h.y = lerpf(h.y, floor_y+rise_height,smoothstep(2.85,3.5,t))
 	var pitch = .20-.14*smoothstep(.13,.33,t)+1.55*fall-.053*recoil+breath
 	pitch -= .42*push+.89*lift
-	var yaw = -.07-.15*low
+	# Catch on one paw before the other, fold the hind legs, then push
+	# forward over the forepaws to clear the mat.
+	var catch=sin(PI*smoothstep(.11,.84,t))
+	var gather=sin(PI*smoothstep(2.72,4.25,t))
+	h.x-=.056*catch+.074*gather
+	h.z+=.046*catch-.038*gather
+	pitch+=.123*catch-.116*gather
+	var yaw = -.07-.15*low+.13*catch-.107*gather
 	var yaw_frame = turn(yaw)
 	var chest = yaw_frame*lean(pitch-.937)*turn(-PI*.5)
 	var spine = chest*turn(.14*low)
@@ -121,7 +136,7 @@ func animal(t):
 	for j in [3,4,5,6,7,8,9,10,11,26,27,53,68]:
 		pose(j,frame,h+frame*(bind[j]-bind[3]),w)
 	var skull = h+frame*(bind[28]-bind[3])
-	var peek = smoothstep(2.32,2.95,t)
+	var peek = smoothstep(2.32,2.95,t)+.34*sin(PI*smoothstep(1.34,2.05,t))
 	var nod = .08-.27*smoothstep(.12,.28,t)+.73*smoothstep(.31,.79,t)-.38*peek-.06*lift
 	nod -= .135*recoil
 	var face = turn(yaw-.17*low)*lean(nod)*turn(-PI*.5)*Basis(Vector3.BACK,-.25*low)

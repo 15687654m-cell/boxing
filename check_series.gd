@@ -1,5 +1,5 @@
 extends SceneTree
-## The corner, the per-round lottery and both possible finishes on each side.
+## The corner, the two-hit lottery and both possible finishes on each side.
 const DT=1./60.
 var b
 var failures=0
@@ -57,31 +57,71 @@ func lottery():
 	verify(b.rope_series_chance==3.,"default chance")
 	for k in count:
 		b.rng.randi()
-		s.schedule()
-		if is_finite(s.due):enabled+=1
+		s.new_round()
+		if s.won_draw():enabled+=1
 		if s.draw_knockout():knockouts+=1
 		s.clear()
 	print("Selected ",enabled," / ",count,". KO rolls ",knockouts," / ",count)
-	verify(enabled>225 and enabled<375 and knockouts>4800 and knockouts<5200,"per-round and KO draws")
-	b.rope_series_chance=0.
-	b.start_round()
-	verify(is_inf(s.due),"disabled series")
+	verify(enabled>225 and enabled<375 and knockouts>4800 and knockouts<5200,"qualifying hit and KO draws")
 	b.rope_series_chance=100.
 	b.start_round()
-	verify(is_finite(s.due),"forced series")
-	b.reset_match()
-	b.toggle_demo()
-	verify(is_inf(s.due),"demo unaffected")
+	b.state("live")
+	b.switch_motion("Guard",0.)
+	for k in 6:step()
+	verify(not s.consider([0,"hit",0,6.,"hook",1]) and s.rolls==0,"no series at centre")
+	verify(not s.exchange(),"no scheduled drive across the ring")
 	b.reset_match()
 
-func play(id:int,ko:bool,wall:Vector3):
+func play(id:int,ko:bool,wall:Vector3,variant:int):
 	b.reset_match()
 	b.start_round()
 	b.state("live")
 	b.pair.rotation.y=atan2(-wall.z,wall.x)+(0. if id else PI)
+	b.pair.position=wall*1.89+wall.cross(Vector3.UP)*.38
 	b.switch_motion("Guard",0.)
 	for k in 6:step()
 	var s=b.series
+	var e=[0.0,"hit",1-id,6.,"hook",1]
+	b.rope_series_chance=0.
+	verify(not s.consider(e),"disabled")
+	b.rope_series_chance=100.
+	verify(not s.consider([0,"guard",1-id,.33,"hook",1]),"no series on block")
+	verify(not s.consider([0,"miss",1-id,0.,"hook",1]),"no series on miss")
+	verify(not s.consider([0,"hit",id,6.,"hook",1]),"attacker against wall")
+	b.demo=true
+	verify(not s.consider(e),"no series in demo")
+	b.demo=false
+	var left=b.remaining
+	b.remaining=3.
+	verify(not s.consider(e),"no series at the bell")
+	b.remaining=left
+	# Force a failed draw. A third or fourth hit in this streak must not reroll.
+	b.rope_series_chance=.00001
+	s.rng.seed=104
+	for k in 4:verify(not s.consider(e),"unexpected series during failed draw")
+	verify(s.rolls==1 and s.checked,"one lottery per uninterrupted streak")
+	s.interrupt()
+	s.rolls=0
+	b.rope_series_chance=100.
+	verify(not s.consider(e) and s.rolls==0 and not s.active,"no single-hit trigger")
+	s.consider([0,"guard",1-id,.33,"hook",1])
+	verify(not s.consider(e) and s.rolls==0,"block breaks streak")
+	s.consider([0,"miss",1-id,0.,"hook",1])
+	verify(not s.consider(e) and s.rolls==0,"miss breaks streak")
+	s.consider([0,"hit",id,6.,"hook",1])
+	verify(not s.consider(e) and s.rolls==0,"counter breaks streak")
+	s.expires=b.age-.01
+	s.watch()
+	verify(not s.consider(e) and s.rolls==0,"stale hit discarded")
+	var old=b.pair.position
+	b.pair.position=Vector3.ZERO
+	s.watch()
+	b.pair.position=old
+	verify(not s.consider(e) and s.rolls==0,"leaving rope breaks streak")
+	step()
+	verify(s.consider(e) and s.rolls==1,"second consecutive clean hit")
+	verify(s.defender==id and s.attacker==1-id and s.normal==wall,"keep roles and side")
+	s.variant=variant
 	var prev=b.contacts.serial
 	var held=0
 	var attempts=0
@@ -89,7 +129,6 @@ func play(id:int,ko:bool,wall:Vector3):
 	var peak=0.
 	var furthest=0.
 	b.health[id]=97. if ko else 1.
-	s.begin(id,wall)
 	s.outcome=ko
 	var cable=s.rail
 	var clock=b.remaining
@@ -118,7 +157,7 @@ func play(id:int,ko:bool,wall:Vector3):
 		if not s.active:break
 	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"both gloves on loaded top rope")
 	verify(attempts==3 and landed>=2 and b.hits[1-id]==landed,"confirmed punches only")
-	verify(b.remaining<clock-2. and is_inf(s.due),"clock or second series")
+	verify(b.remaining<clock-2. and s.used and not s.consider(e),"clock or second series")
 	if ko:
 		for k in 150:step()
 		verify(b.phase=="end" and b.winner==1-id and b.knockout and b.health[id]==0.,"KO result")
@@ -128,7 +167,7 @@ func play(id:int,ko:bool,wall:Vector3):
 		verify(b.walk.rope_rebounds[id]>0,"rope release")
 		for k in 48:step()
 		verify(b.walk.pos[id].dot(wall)<2.78 and not s.active,"step away after release")
-	print("Defender ",id," side ",wall," knockout ",ko," hits ",landed," held ",held," frames, max cable distance ",furthest)
+	print("Variant ",variant," defender ",id," side ",wall," knockout ",ko," hits ",landed," held ",held," frames, max cable distance ",furthest)
 
 func run():
 	b=load("res://Match.tscn").instantiate()
@@ -144,7 +183,7 @@ func run():
 	for angle in [PI*.25,-PI*.75,PI*.75]:corner(angle)
 	lottery()
 	for i in 2:
-		for j in 4:play(i,j%2==1,b.ropes.NORMALS[j])
+		for j in 6:play(i,j%2==1,b.ropes.NORMALS[j%4],j/2)
 	b.queue_free()
 	await process_frame
 	print("SERIES — ",failures," errors")

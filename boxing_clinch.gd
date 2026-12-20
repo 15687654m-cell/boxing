@@ -98,8 +98,11 @@ func travel():
 	var pivot=smoothstep(.91,release+.63,t)
 	var into=smoothstep(.22,.96,t)*(1.-smoothstep(release,duration-.12,t))
 	var dir=game.pair.basis.x
-	var drive=into*(.063+.031*layer.weight_shift)*layer.grip_side
-	game.pair.position=start.lerp(finish,pivot)+dir*drive
+	# Shoulder entry, a check step and a turn out on the lead foot.
+	var tuck=smoothstep(.03,.46,t)*(1.-smoothstep(.48,1.05,t))
+	var frame_out=smoothstep(release,release+.29,t)*(1.-smoothstep(release+.32,duration,t))
+	var drive=(into*(.063+.031*layer.weight_shift)+.055*tuck-.047*frame_out)*layer.grip_side
+	game.pair.position=start.lerp(finish,pivot)+dir*drive+game.pair.basis.z*(.06*tuck-.047*frame_out)*exit_dir
 	game.pair.rotation.y=angle0+exit_dir*angle*pivot
 	game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))-1.21*layer.lock
 
@@ -158,5 +161,15 @@ func hands(d,t):
 			goal=guard.lerp(chamber,active).lerp(body,swing.x)
 			pole=Vector3(-f*.94,-1.62,side*(.46+.89*swing.x+.56*swing.y))
 			timing=smoothstep(.26+offset,1.04+offset,t)*(1.-smoothstep(release+.17,duration-.16,t))
+		# Enter behind the nearer glove. Post on the biceps when stepping
+		# out and recover the other glove first, leaving no open chin.
+		var guard_at=d.rig.get_bone_pose_position(d.skull)+Vector3(f*.175,-.035,side*.164)
+		var shield=smoothstep(.01,.29,t)*(1.-smoothstep(.36,.86,t))
+		var exit=smoothstep(release,release+.34,t)*(1.-smoothstep(release+.51,duration,t))
+		var extend=exit if clamp_arm else 0.
+		goal=goal.lerp(guard_at,shield*.72)
+		goal+=Vector3(f*.103,.039,-side*.074)*extend
+		goal=goal.lerp(guard_at,.87*exit if not clamp_arm else .0)
+		timing=maxf(timing,.78*shield if not clamp_arm else .47*shield)
 		goal.z+=side*.069*sin(PI*timing)
 		layer.place_hand(d,arm,goal,pole,timing)
