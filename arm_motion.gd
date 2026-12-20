@@ -188,12 +188,25 @@ func arm_pose(t,side,s,old_elbow,old_glove,dt):
 		# opposite shoulder until there is room to bring it back into guard.
 		var chest = rig.get_bone_pose(1).basis.orthonormalized()
 		var cover = smoothstep(.23,.625,t)*(1.-smoothstep(3.05,3.78,t))
-		a = a.slerp(chest*Vector3(-.055,-.746,.664).normalized(),cover)
+		a = a.slerp(chest*Vector3(.34,-.65,.69).normalized(),cover)
 		b = b.slerp(chest*Vector3(-.59,.537,.60).normalized(),cover)
 	var w = smoothstep(.095,.315,t)*(1.-smoothstep(4.56 if lead else 4.63,4.84,t))
+	# The free hand arcs outside the raised knee. The supporting hand clears
+	# the other knee only after the load on the mat has been released.
+	if lead:
+		var clear=smoothstep(3.00,3.60,t)*(1.-smoothstep(4.24,4.62,t))
+		a=a.slerp(Vector3(.35,-.49,-.80).normalized(),clear)
+		b=b.slerp(Vector3(.75,.64,.04).normalized(),clear)
+	else:
+		var clear=smoothstep(4.13,4.34,t)*(1.-smoothstep(4.50,4.77,t))
+		a=a.slerp(Vector3(-.25,-.77,.58).normalized(),clear*.65)
+		b=b.slerp(Vector3(.71,-.49,.50).normalized(),clear*.83)
 	var upper = (old_elbow-s).normalized().lerp(a,w).normalized()
 	var fore = (old_glove-old_elbow).normalized().lerp(b,w).normalized()
 	var roll = .24 + .49*smoothstep(.41,.95,t)*(1.-smoothstep(2.7,3.6,t))
+	if not lead:
+		var air=smoothstep(.23,.44,t)*(1.-smoothstep(.44,.64,t))
+		fore=fore.slerp(Vector3(.86,.43,.29).normalized(),air*.39)
 	var e = s + length_a*upper
 	var g = e + length_b*fore
 	var down = smoothstep(.49,.733,t)*(1.-smoothstep(2.65,3.3,t)) if not lead else 0.
@@ -299,3 +312,36 @@ func solve(falling,t,dt):
 			joint.origin = e
 			rig.set_bone_pose(base+1,joint)
 		hands[side].transform = Transform3D(glove_basis(axis,side,roll,dt,true),wrist+axis*cuff)
+
+# Refit the weighted arm after collision projection, retaining the animated roll.
+func refit(side,elbow,glove):
+	var base=12+42*side if roo else 6+6*side
+	var lower=base+(1 if roo else 2)
+	var s=rig.get_bone_pose_position(base)
+	var e=rig.get_bone_pose_position(lower)
+	var g=hands[side].position
+	var axis=(glove-elbow).normalized()
+	var wrist=glove-axis*cuff
+	if wrist.distance_squared_to(elbow)<.001 or elbow.distance_squared_to(s)<.001:return
+	var upper=rig.get_bone_pose(base)
+	var fore=rig.get_bone_pose(lower)
+	var turn1=Basis(Quaternion((e-s).normalized(),(elbow-s).normalized()))
+	var turn2=Basis(Quaternion((g-e).normalized(),axis))
+	var rest_s=rig.get_bone_rest(base).origin
+	var rest_e=rig.get_bone_rest(lower).origin
+	var rest_w=rig.get_bone_rest(lower+1).origin if roo else Vector3((1 if side else -1)*.403,.022,-.003)
+	upper.basis=fit_bone(turn1*upper.basis.orthonormalized(),upper.basis.get_scale(),rest_e-rest_s,elbow-s)
+	fore.basis=fit_bone(turn2*fore.basis.orthonormalized(),fore.basis.get_scale(),rest_w-rest_e,wrist-elbow)
+	fore.origin=elbow
+	rig.set_bone_pose(base,upper)
+	rig.set_bone_pose(lower,fore)
+	if roo:
+		for j in range(lower+1,lower+13):
+			rig.set_bone_pose_position(j,wrist+axis*.033)
+	else:
+		var middle=rig.get_bone_pose(base+1)
+		middle.origin=elbow
+		middle.basis=turn1.slerp(turn2,.5)*middle.basis
+		rig.set_bone_pose(base+1,middle)
+	wrists[side]=wrist
+	hands[side].transform=Transform3D(turn2*hands[side].basis,glove)

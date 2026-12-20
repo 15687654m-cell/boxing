@@ -55,10 +55,10 @@ func run():
 		h.light_slider.value=100.
 	k.quality=1
 	b.adjust_light()
-	b.apply_event([.0,"guard",1,.42,"body",-1])
+	b.register_contact([.0,"guard",1,.42,"body",-1])
 	b.apply_event([.0,"miss",1,5.,"body",1])
 	verify(k.chest_marks==Vector2.ZERO,"block and miss")
-	b.apply_event([.0,"hit",1,6.,"body",1])
+	b.register_contact([.0,"hit",1,6.,"body",1])
 	verify(k.chest_marks.x==0 and k.chest_marks.y>.4,"right-side mark")
 	b.reset_match()
 	b.toggle_demo()
@@ -114,7 +114,7 @@ func run():
 				at_corner=b.dynamics[0].hands[0].global_position.y<1.10
 				verify(minf(k.chest_visible.x,k.chest_visible.y)>.18 and k.chest_visible.x+k.chest_visible.y>.64,"marks from normal and clinch strikes")
 				var body=b.secondary.get_node("Body").material_override
-				verify(body.get_shader_parameter("chest_l").w>.18 and body.get_shader_parameter("chest_r").w>.35,"skin material receives bruise")
+				verify(minf(body.get_shader_parameter("chest_l").w,body.get_shader_parameter("chest_r").w)>.18 and maxf(body.get_shader_parameter("chest_l").w,body.get_shader_parameter("chest_r").w)>.35,"skin material receives bruise")
 				h.paint(2,1)
 				await advance()
 				h.paint(2,0)
@@ -125,7 +125,7 @@ func run():
 	verify(start_effort>.56 and m.effort[0].x<.15,"fatigue and recovery")
 	verify(widest>4. and break_pause and jumped and at_corner,"rest and skip")
 	verify(m.rests==1 and b.round_id==2 and b.phase=="live","next bell")
-	verify(k.chest_visible.x>.18 and k.chest_visible.y>.35,"marks retained")
+	verify(minf(k.chest_visible.x,k.chest_visible.y)>.18 and maxf(k.chest_visible.x,k.chest_visible.y)>.35,"marks retained")
 	verify(arm_jump<.042,"smooth exchange cuts")
 	print("Grip ",grip_frames," frames. Min skull gap ",closest,", corner distance ",widest,", max cut ",arm_jump,", entering grip ",glove_jump)
 	b.reset_match()

@@ -118,10 +118,10 @@ func smooth_pose(t):
 	for i in 2:
 		hands[i].transform = from_hands[i].interpolate_with(hands[i].transform,weight)
 
-func contact(kind, hand, force, block):
+func contact(kind, hand, force, block, at=Vector3.INF, part=-1):
 	var k = gain*clampf(force/7.0,.35,1.22)
 	var side = facing*hand
-	if motors:motors.impulse(kind,hand,force,block)
+	if motors:motors.impulse(kind,hand,force,block,at,part)
 	if block:
 		guard_v += 3.0*gain
 		spine_v.z += .46*gain*facing
@@ -220,10 +220,13 @@ func draw_pose(t,dt):
 	steps.apply(t,dt)
 	finish_pose(t,dt)
 
-func finish_pose(t,dt):
+func finish_pose(t,dt,store=true):
 	if motors:motors.feed()
 	arms.solve(falling,t,dt)
 	if motors and falling:motors.targets()
+	if store:remember()
+
+func remember():
 	shown_pose.resize(rig.get_bone_count())
 	for j in rig.get_bone_count():shown_pose[j]=rig.get_bone_pose(j)
 	shown_hands=[hands[0].transform,hands[1].transform]

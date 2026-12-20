@@ -245,13 +245,14 @@ func recenter():
 	time_in_mode=0.
 	sync=false
 
-func impulse(kind,hand,power,blocked):
+func impulse(kind,hand,power,blocked,contact_point=Vector3.INF,part=-1):
 	if dyn.gain<=0.:return
 	var k="guard" if blocked else kind if profiles.has(kind) else "cross"
 	var fist=bout.dynamics[1-dyn.id].hands[0 if hand<0 else 1]
-	var at=fist.global_position+fist.global_basis.y.normalized()*.06
+	var at=contact_point if contact_point.is_finite() else fist.global_position+fist.global_basis.y.normalized()*.06
 	var index=1 if kind=="body" else 2
-	if blocked:
+	if part>=0 and part<bodies.size():index=part
+	elif blocked:
 		index=5 if dyn.hands[0].global_position.distance_to(at)<dyn.hands[1].global_position.distance_to(at) else 11
 	pending.append([k,index,hand,power,at])
 

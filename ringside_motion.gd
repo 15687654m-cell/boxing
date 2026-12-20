@@ -115,7 +115,7 @@ func tick(dt):
 			var striker=contacts.pop_front()[1]
 			var impact=game.rng.randf_range(1.95,2.85)
 			game.stamina[striker]=maxf(0.,game.stamina[striker]-3.2)
-			game.register_contact([t,"hit",striker,impact,"body",1 if lead==0 else -1])
+			game.contacts.queue_strike([t,"hit",striker,impact,"body",1 if lead==0 else -1])
 			if game.phase!="clinch":return true
 		if t>=length:
 			lock=0.
@@ -321,11 +321,17 @@ func hands(d):
 				pole=Vector3(-f,-1.7,.73*sign_z)
 				var strike=poses.inside(d.id,t,lead)
 				var torso=other.rig.get_bone_pose_position(other.hip)+other.actor.position-d.actor.position
-				torso+=Vector3(-.187*f,.224 if other.id==0 else .19,sign_z*.064)
+				if other.id:
+					var ribs=other.rig.get_bone_pose_position(6).lerp(other.rig.get_bone_pose_position(9),.29)
+					torso=ribs+other.actor.position-d.actor.position+Vector3(-f*.25,.025,sign_z*.060)
+				else:
+					var ribs=other.rig.get_bone_pose(1)*Vector3(.097,.248,.106)
+					torso=ribs+other.actor.position-d.actor.position+Vector3(-f*.219,.015,sign_z*.014)
 				var free=at+reach
 				free.x-=f*.137*strike.y
 				free.y-=.066*strike.y
-				free.z+=sign_z*(strike.z+.08*strike.y)
+				# Hold the free glove outside the ribs until the short punch starts.
+				free.z+=sign_z*(strike.z+.08*strike.y+(.076 if d.id else .025))
 				reach=free.lerp(torso,strike.x)-at
 				pole.z+=sign_z*(.74*strike.x+.8*strike.y)
 			var clasp=smoothstep(.17,.95,lock)
@@ -338,4 +344,6 @@ func hands(d):
 			var goal=p+Vector3(f*(.19+.051*sin(3.21*t+arm)),(-.396 if not d.id else -.323)+.024*sin(3.34*t),s*.085)
 			var w=poses.seating
 			goal=goal.lerp(poses.rest_glove(d,arm),w)
-			place_hand(d,arm,goal,Vector3(-f,-.96,s*.54),smoothstep(.04,.74,outside))
+			var pole=Vector3(-f,-.96,s*.54)
+			if d.id:pole=pole.lerp(Vector3(.24,.16,s*1.38),w)
+			place_hand(d,arm,goal,pole,smoothstep(.04,.74,outside))

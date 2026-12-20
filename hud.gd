@@ -346,6 +346,9 @@ func _input(event):
 				KEY_C: select_view((game.camera.mode+1)%9)
 				KEY_P: game.preview_victory()
 				KEY_B: game.toggle_study()
+				KEY_F2:
+					toast="Хитбоксы   ·   Удар — оранжевый, защита — зелёный, цель — голубой" if game.contacts.toggle_view() else "Хитбоксы скрыты"
+					toast_time=2.8
 				KEY_G: change_quality()
 				KEY_N: change_mocap()
 				KEY_K: toggle_kit()

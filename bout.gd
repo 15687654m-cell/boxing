@@ -15,6 +15,7 @@ var record_sample=0
 var victory_id=-1
 var preview=false
 var motion_layer
+var contacts
 var fighters = ["Шихо", "Рокки"]
 const LOW_COST = ["Jab", "Probe", "Slip", "Cover", "Pull"]
 const COMBOS = ["Double", "HighLow", "Inside", "Pressure", "OneTwo", "Rush", "Pivot", "Flurry"]
@@ -85,6 +86,7 @@ func _ready():
 		rng.seed = random_seed
 	else:
 		rng.randomize()
+	contacts=preload("res://contact_solver.gd").new(self)
 	motion_layer=preload("res://ringside_motion.gd").new(self)
 	kit=preload("res://kit.gd").new(self)
 	lighting=preload("res://finish.gd").new()
@@ -146,6 +148,7 @@ func reset_match():
 	switch_motion("Stance", 0.0)
 
 func reset_round():
+	contacts.reset()
 	remaining = round_seconds
 	health = [100.0, 100.0]
 	stamina = [100.0, 100.0]
@@ -329,7 +332,7 @@ func apply_event(event):
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
 	elif sound == "hit" or sound == "guard":
-		register_contact(event)
+		contacts.queue_strike(event)
 	elif sound == "swing":
 		var i = int(Motion.BOOK[current].id)
 		if i >= 0:
@@ -340,17 +343,17 @@ func apply_event(event):
 	if sound != "miss":
 		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,1.0)
 
-func register_contact(event):
+func register_contact(event,at=Vector3.INF,part=-1):
 	var i = int(event[2])
 	var b = 1-i
 	var block = event[1] == "guard"
 	var value = event[3] * damage_scale * rng.randf_range(.91,1.12)
-	health[b] = maxf(.01 if block else 0.0,health[b]-value)
+	if not block:health[b] = maxf(0.,health[b]-value)
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
-	dynamics[b].contact(event[4],event[5],event[3],block)
+	dynamics[b].contact(event[4],event[5],event[3],block,at,part)
 	audio.punch(event[3],block,b,active_speed)
 	if not block:
-		kit.hit(b,event[4],event[5],event[3])
+		kit.hit(b,event[4],event[5],event[3],at)
 		if b==0:
 			var axis=Vector3(1.,-.66 if event[4]=="up" else .06,-event[5]*(.81 if event[4]=="hook" else .14))
 			secondary.chains.struck(pair.global_basis.orthonormalized()*axis.normalized(),reaction_strength*event[3]/6.)
@@ -482,38 +485,47 @@ func simulate(dt):
 				state("live")
 				select_exchange()
 
+func pose_frame(elapsed):
+	var celebrating=phase=="end" and winner==0
+	if celebrating:
+		players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
+	if pose_updated or celebrating:
+		var actors=dynamics if pose_updated and not (celebrating and knockout) else [dynamics[0]]
+		# Pose both shoulders first. The grip on the other shoulder then uses this same frame.
+		for dyn in actors:
+			if celebrating and dyn.id==0:
+				dyn.pose_body(phase_time)
+				motion_layer.poses.celebrate(dyn)
+				continue
+			dyn.pose_body(clip_time)
+			motion_layer.carry(dyn,elapsed)
+			dyn.steps.apply(clip_time,elapsed)
+			motion_layer.posture(dyn,elapsed)
+			capture_layer.apply(dyn,self)
+		for dyn in actors:
+			motion_layer.hands(dyn)
+			dyn.steps.support(self,elapsed)
+			dyn.finish_pose(clip_time,elapsed,false)
+		pose_updated = false
+		contacts.solve(elapsed)
+	secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(elapsed / (1.0 if phase in ["ready","end"] else active_speed)),phase=="end" and winner==0,phase in ["live","clinch","study"])
+
 func _process(dt):
 	var real_time = minf(.1,dt)
 	if not paused:
 		var elapsed = real_time * (1.0 if phase in ["ready","end"] else active_speed)
 		# Integrate with a bounded step and consume the fractional frame as well.
+		var span=0.
 		tick_bank += elapsed
 		while tick_bank > .00000001:
 			var dt_s = minf(1.0/120.0,tick_bank)
 			tick_bank -= dt_s
 			simulate(dt_s)
-		var celebrating=phase=="end" and winner==0
-		if celebrating:
-			players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
-		if pose_updated or celebrating:
-			var actors=dynamics if pose_updated and not (celebrating and knockout) else [dynamics[0]]
-			# Pose both shoulders first. The grip on the other shoulder then uses this same frame.
-			for dyn in actors:
-				if celebrating and dyn.id==0:
-					dyn.pose_body(phase_time)
-					motion_layer.poses.celebrate(dyn)
-					continue
-				dyn.pose_body(clip_time)
-				motion_layer.carry(dyn,elapsed)
-				dyn.steps.apply(clip_time,elapsed)
-				motion_layer.posture(dyn,elapsed)
-				capture_layer.apply(dyn,self)
-			for dyn in actors:
-				motion_layer.hands(dyn)
-				dyn.steps.support(self,elapsed)
-				dyn.finish_pose(clip_time,elapsed)
-			pose_updated = false
-		secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(real_time),phase=="end" and winner==0,phase in ["live","clinch","study"])
+			span+=dt_s
+			if not contacts.pending.is_empty():
+				pose_frame(span)
+				span=0.
+		if span>.00000001:pose_frame(span)
 	if not paused and phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
 	audio.music_tick(real_time,phase=="ready")
 	kit.update(0. if paused else real_time*active_speed)

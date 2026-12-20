@@ -67,7 +67,7 @@ func run():
 				poses+=1
 	print(poses," joint samples, maximum wrist error ",worst*1000.," mm")
 	verify(worst<.0005,"wrists and cuffs")
-	game.apply_event([.0,"hit",1,5.0,"body",-1])
+	game.register_contact([.0,"hit",1,5.0,"body",-1])
 	game._process(1./60)
 	var channel=actor.keys["KK Eyes_squeeze_cl"]
 	var squint=body.get_blend_shape_value(channel)

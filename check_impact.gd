@@ -45,14 +45,15 @@ func run():
 	for take in audio.reactions:
 		require(take is AudioStreamWAV and take.get_length()>.20 and take.get_length()<1.25 and take.data.size()>12000,"sample")
 	for e in [[0,"guard",1,.24,"jab",1],[0,"miss",1,0.,"cross",-1],[0,"hit",0,6.6,"cross",-1]]:
-		bout.apply_event(e)
+		if e[1]=="miss":bout.apply_event(e)
+		else:bout.register_contact(e)
 		require(audio.pending==-1,"no reaction to guard, miss or Shiho attacking")
 	bout.hud.reaction_slider.value=0
-	bout.apply_event([0,"hit",1,4.0,"jab",1])
+	bout.register_contact([0,"hit",1,4.0,"jab",1])
 	require(audio.pending==-1,"volume at zero")
 	bout.hud.reaction_slider.value=86
 	bout.hud.sound()
-	bout.apply_event([0,"hit",1,4.0,"jab",1])
+	bout.register_contact([0,"hit",1,4.0,"jab",1])
 	require(audio.pending==-1,"muted")
 	bout.hud.sound()
 	bout.reset_match()

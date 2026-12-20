@@ -16,6 +16,7 @@ var side = [0,0]
 var torso = [false,false]
 var chest_marks=Vector2.ZERO
 var chest_visible=Vector2.ZERO
+var contact_local=[Vector3.INF,Vector3.INF]
 var last_contacts=[Vector3.INF,Vector3.INF]
 var fold = 0.
 var damp = [0.,0.]
@@ -87,6 +88,7 @@ func set_outfit(choice,store=true):
 	if store:save()
 
 func clear():
+	contact_local.fill(Vector3.INF)
 	wear=[Vector3.ZERO,Vector3.ZERO]
 	fresh=[0.,0.]
 	damp=[0.,0.]
@@ -95,7 +97,11 @@ func clear():
 	chest_visible=Vector2.ZERO
 	last_contacts=[Vector3.INF,Vector3.INF]
 
-func hit(i,kind,hand,damage):
+func hit(i,kind,hand,damage,at=Vector3.INF):
+	var d=game.dynamics[i]
+	var joint=(5 if i else 1) if kind=="body" else d.skull
+	var frame=d.rig.global_transform*d.rig.get_bone_global_pose(joint)
+	contact_local[i]=frame.affine_inverse()*at if at.is_finite() else Vector3.INF
 	var force=clampf(damage/7.,.38,1.30)
 	fresh[i]=minf(force,1.2)
 	torso[i]=kind=="body"
@@ -107,7 +113,7 @@ func hit(i,kind,hand,damage):
 		if torso[i]:
 			# One glove can land on either side as the defender leans away.
 			# Use the last displayed position, not the raw track being advanced now.
-			var point=last_contacts[side[i]]
+			var point=contact_local[i] if contact_local[i].is_finite() else last_contacts[side[i]]
 			if point.is_finite() and point.z>.02 and point.z<.29 and absf(point.x)<.19 and absf(point.y-.30)<.18:
 				side[i]=0 if point.distance_squared_to(Vector3(-.118,.239,.147))<point.distance_squared_to(Vector3(.118,.239,.147)) else 1
 			var h=side[i]
@@ -143,6 +149,7 @@ func update(dt):
 		var right=body*Vector3(.118,.239,.147)
 		if torso[i] and not i:
 			punch=rib.lerp(left if side[i]==0 else right,.68)
+		if contact_local[i].is_finite():punch=(body if torso[i] else head)*contact_local[i]
 		for entry in surface[i]:
 			if not entry[0].visible:continue
 			var mat=entry[1]
