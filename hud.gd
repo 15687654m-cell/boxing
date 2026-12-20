@@ -473,6 +473,7 @@ func _draw():
 	elif game.phase=="intro":
 		banner=("ТЕХНИКА" if game.practice else "ДЕМО") if game.demo else "РАУНД "+str(game.round_id)
 		if game.demo: subtitle = "Esc   ·   Выйти из демо"
+		else:subtitle="%d:%02d   ·   Отдых %d:%02d" % [floori(game.round_seconds/60.),game.round_seconds%60,floori(game.rest_seconds/60.),game.rest_seconds%60]
 	elif game.phase=="live" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
 		for d in game.dynamics:
 			if d.steps.PLAYS.has(d.steps.active):
@@ -484,6 +485,7 @@ func _draw():
 		var back=game.phase_time>=game.motion_layer.exit_time
 		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
 		subtitle=("%s берёт раунд"%game.fighters[game.winner] if not back else "К центру") + "   ·   %d — %d" % game.wins
+		if not game.demo and not back:subtitle+="   ·   Восстановление до +25 %"
 	elif game.phase=="end":
 		banner=game.fighters[game.winner].to_upper()
 		subtitle=("Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins

@@ -101,7 +101,7 @@ func run():
 		b.toggle_play()
 		b.speed_index=4
 		var count=0
-		while b.phase!="end" and count<2150:
+		while b.phase!="end" and count<2700:
 			b._process(1.0/15)
 			count+=1
 			if count%60==0:
@@ -109,7 +109,9 @@ func run():
 					var expected=lerpf(b.previous_gap,1.82,smoothstep(0.,.35,b.phase_time))-1.21*b.motion_layer.lock
 					check(absf(b.distance_between-expected)<.01 and b.distance_between>.60,"clinch spacing")
 				else:check(b.distance_between>1.0,"exchange spacing")
-				check(b.pair.position.length()<1,"formation centre")
+				for d in b.dynamics:
+					var centre=d.rig.global_transform*d.rig.get_bone_pose_position(d.hip)
+					check(maxf(absf(centre.x),absf(centre.z))<3.19,"pelvis inside flexible ropes")
 				await process_frame
 		print("Match ",mode+1," — ",b.phase,", rounds ",b.wins,", hits ",b.hits,", KO ",b.knockout)
 		check(b.phase=="end" and b.winner in [0,1],"match result")

@@ -16,6 +16,11 @@ var victory_id=-1
 var preview=false
 var motion_layer
 var contacts
+var walk
+var ropes
+var vision
+var opening_health=[100.,100.]
+var opening_hits=[0,0]
 var fighters = ["Шихо", "Рокки"]
 const LOW_COST = ["Jab", "Probe", "Slip", "Cover", "Pull"]
 const COMBOS = ["Double", "HighLow", "Inside", "Pressure", "OneTwo", "Rush", "Pivot", "Flurry"]
@@ -23,9 +28,9 @@ const SINGLE = ["Hook", "Uppercut", "Body", "Cross", "Jab"]
 const EVASIONS = ["Slip", "Roll", "Pull", "Sway"]
 const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 
-@export_range(7,60,1) var rest_seconds: int = 12
-@export_range(10, 180, 5) var round_seconds: int = 60
-@export_range(0.5, 3.0, 0.05) var damage_scale: float = 1.0
+@export_range(7,60,1) var rest_seconds: int = 60
+@export_range(10, 180, 5) var round_seconds: int = 180
+@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.50
 @export var random_seed: int = 0
 @export_range(0.0,1.35,.05) var reaction_strength: float = 1.0
 @export_range(0.0,.22,.01) var floor_restitution: float = .12
@@ -50,7 +55,7 @@ var phase = "ready"
 var paused = false
 var speed_index = 0
 var light_scale=1.
-var remaining = 60.0
+var remaining = 180.0
 var round_id = 1
 var winner = -1
 var loser = -1
@@ -87,6 +92,9 @@ func _ready():
 	else:
 		rng.randomize()
 	contacts=preload("res://contact_solver.gd").new(self)
+	walk=preload("res://ring_walk.gd").new(self)
+	ropes=preload("res://ring_ropes.gd").new(self)
+	vision=preload("res://eye_contact.gd").new(self)
 	motion_layer=preload("res://ringside_motion.gd").new(self)
 	kit=preload("res://kit.gd").new(self)
 	lighting=preload("res://finish.gd").new()
@@ -147,11 +155,17 @@ func reset_match():
 	state("ready")
 	switch_motion("Stance", 0.0)
 
-func reset_round():
+func reset_round(returned=false):
 	contacts.reset()
+	walk.reset()
+	ropes.reset()
+	vision.reset()
 	remaining = round_seconds
-	health = [100.0, 100.0]
-	stamina = [100.0, 100.0]
+	if not returned:
+		health = [100.0, 100.0]
+		stamina = [100.0, 100.0]
+	opening_health=health.duplicate()
+	opening_hits=hits.duplicate()
 	fell = [false, false]
 	knockout = false
 	winner = -1
@@ -160,9 +174,9 @@ func reset_round():
 	opponent_can_reply = false
 	pair.transform = Transform3D.IDENTITY
 	distance_between = 1.85
-	tick_bank = 0.0
+	if not returned:tick_bank = 0.
 	motion_layer.rest_drives()
-	secondary.restart()
+	if not returned:secondary.restart()
 	for dyn in dynamics:
 		dyn.reset()
 		dyn.gain = reaction_strength
@@ -177,7 +191,7 @@ func start_round():
 	var last=[]
 	if returned:
 		for dyn in dynamics:last.append([dyn.shown_pose.duplicate(),dyn.shown_hands.duplicate()])
-	reset_round()
+	reset_round(returned)
 	if returned:
 		pair.rotation.y=heading
 		for i in 2:
@@ -248,9 +262,14 @@ func select_exchange():
 			return
 		switch_motion(demo_clip,.255,.95)
 		return
-	if motion_layer.wants_clinch():
+	if distance_between<=2.13 and motion_layer.wants_clinch():
 		var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
 		motion_layer.begin_clinch(initiator)
+		return
+	if walk.wants_steps():
+		# Watch, circle and choose a new line before the next exchange.
+		var stride=Motion.BOOK.Guard.duration/walk.travel_time
+		switch_motion("Guard",.29*stride,stride)
 		return
 	var i = next_attacker
 	if stamina[i] < 15 and stamina[1-i] > 29:
@@ -280,6 +299,7 @@ func select_exchange():
 	switch_motion(code, clampf(.18 + gap_delta*.26,.18,.285), pace)
 
 func switch_motion(code, blend=.18, rate=1.0):
+	walk.begin()
 	current = code
 	event_index = 0
 	clip_time = 0.0
@@ -289,6 +309,7 @@ func switch_motion(code, blend=.18, rate=1.0):
 	motion_layer.transition(transition_duration)
 	anchor = pair.position
 	angle_start = pair.rotation.y
+	if phase=="down":walk.prepare_fall()
 	for i in 2:
 		var player = players[i]
 		dynamics[i].steps.begin(code,Motion.BOOK[code])
@@ -303,7 +324,7 @@ func switch_motion(code, blend=.18, rate=1.0):
 	pose_updated = true
 	apply_travel()
 
-func apply_travel():
+func apply_travel(dt=0.):
 	if phase in ["clinch","break"]:
 		motion_layer.travel()
 		return
@@ -314,13 +335,19 @@ func apply_travel():
 	var two = keys[mini(a+1, keys.size()-1)]
 	var fraction = p-a
 	var pos = Vector3(lerpf(one[0],two[0],fraction),0,lerpf(one[1],two[1],fraction))
-	var progress = p / (keys.size()-1)
-	# Recentre only in upright exchanges so a downed fighter rests on one spot.
-	var center = anchor if phase=="down" else anchor.lerp(Vector3.ZERO, smoothstep(.02,.98,progress)*.54)
-	pair.position = (center + pos.rotated(Vector3.UP,angle_start)).limit_length(.93)
-	pair.rotation.y = angle_start + lerp_angle(one[2], two[2], fraction)
 	var gap = lerpf(one[3],two[3],fraction)
 	var weight = smoothstep(0.,transition_duration,clip_time) if transition_duration>0.0 else 1.0
+	if phase=="live" and not demo:
+		walk.move(dt,gap,weight)
+		return
+	if phase=="down":
+		pair.position=walk.landing(pos,clip_time)
+	elif demo or phase in ["study","ready"]:
+		var progress=p/(keys.size()-1)
+		pair.position=(anchor.lerp(Vector3.ZERO,smoothstep(.02,.98,progress)*.54)+pos.rotated(Vector3.UP,angle_start)).limit_length(.93)
+	else:
+		pair.position=anchor+pos.rotated(Vector3.UP,angle_start)
+	pair.rotation.y = angle_start + lerp_angle(one[2], two[2], fraction)
 	distance_between = lerpf(previous_gap,gap,weight)
 
 func apply_event(event):
@@ -347,7 +374,9 @@ func register_contact(event,at=Vector3.INF,part=-1):
 	var i = int(event[2])
 	var b = 1-i
 	var block = event[1] == "guard"
-	var value = event[3] * damage_scale * rng.randf_range(.91,1.12)
+	var impulse=event[3]*rng.randf_range(.91,1.12)
+	var value=impulse*(1. if demo else damage_scale)
+	walk.hit(b,event[3],block)
 	if not block:health[b] = maxf(0.,health[b]-value)
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part)
@@ -365,11 +394,11 @@ func register_contact(event,at=Vector3.INF,part=-1):
 		hits[i] += 1
 		if b == 0:
 			secondary.blink = 1.0
-			secondary.flinch=clampf(value*.17,.32,1.)
+			secondary.flinch=clampf(impulse*.17,.32,1.)
 			audio.struck(event[4],event[3])
 	if practice:health[b]=maxf(health[b],1.)
 	var scripted_fall = demo and not practice and current in ["R_Hook","H_Uppercut"]
-	if not block and (scripted_fall or (not demo and (health[b]<=0 or (not fell[b] and health[b]<30 and value>4.75 and rng.randf()<.61)))):
+	if not block and (scripted_fall or (not demo and (health[b]<=0 or (not fell[b] and health[b]<30 and impulse>4.75 and rng.randf()<.61)))):
 
 		if phase=="clinch":
 			motion_layer.release_grip()
@@ -380,9 +409,8 @@ func register_contact(event,at=Vector3.INF,part=-1):
 		dynamics[b].start_fall(event[4],event[5],event[3],floor_restitution)
 		switch_motion("Down_"+str(b),.167)
 		var down = Motion.BOOK[current]
-		var origin = anchor
 		var k = down.root[roundi(3.84*Motion.RATE)]
-		var at_push = (origin + Vector3(k[0],0,k[1]).rotated(Vector3.UP,angle_start)).limit_length(.93)
+		var at_push=walk.landing(Vector3(k[0],0,k[1]),3.84)
 		dynamics[b].arms.pin(global_transform * Transform3D(Basis(Vector3.UP,angle_start),at_push))
 
 func preview_victory():
@@ -405,12 +433,17 @@ func begin_victory():
 	players[0].advance(0.)
 
 func decide():
+	if phase=="clinch":motion_layer.release_grip()
+	# Score only this round. Carried damage from an earlier round cannot
+	# award the same advantage again.
+	var taken=[opening_health[0]-health[0],opening_health[1]-health[1]]
+	var landed=[hits[0]-opening_hits[0],hits[1]-opening_hits[1]]
 	if knockout:
 		winner = 1-loser
-	elif abs(health[0]-health[1]) < .001:
-		winner = 0 if hits[0]>=hits[1] else 1
+	elif absf(taken[0]-taken[1]) < .001:
+		winner = 0 if landed[0]>=landed[1] else 1
 	else:
-		winner = 0 if health[0]>health[1] else 1
+		winner = 0 if taken[0]<taken[1] else 1
 	wins[winner] += 1
 	state("end" if knockout or wins[winner]>=2 or round_id>=3 else "break")
 	if phase=="break":
@@ -431,16 +464,19 @@ func simulate(dt):
 		if dyn.tick(dt):
 			audio.cue("thud",active_speed,clampf(.21+dyn.floor_speed*.196,.55,1.03))
 			camera.kick = .012
-	for i in 2:
-		var recovery = 9.5 if phase=="break" else 3.4 if phase=="clinch" else 6.6
-		if phase == "live" and Motion.BOOK[current].id == i:
-			recovery = 1.32
-		stamina[i] = minf(100,stamina[i]+dt*recovery)
-	if phase in ["live","clinch"]:
-		remaining = maxf(0,remaining-dt)
-		if remaining <= 0 and not demo:
-			decide()
-			return
+	if phase in ["live","clinch","down"]:
+		for i in 2:
+			var recovery=3.4 if phase=="clinch" else 4.46
+			if phase=="live" and current=="Guard":recovery=6.15
+			if phase=="live" and Motion.BOOK[current].id==i:recovery=1.05
+			stamina[i]=minf(100.,stamina[i]+dt*recovery)
+		remaining=maxf(0.,remaining-dt)
+		if not demo:
+			if remaining<.000001:
+				remaining=0.
+				if phase!="down":
+					decide()
+					return
 	if phase=="study":
 		if phase_time>=capture_layer.STUDY_TIME:
 			reset_match()
@@ -466,7 +502,7 @@ func simulate(dt):
 				if phase=="end" and winner==0 and i==0:continue
 				players[i].advance(clip_time-before)
 			pose_updated = true
-		apply_travel()
+		apply_travel(dt)
 		while event_index < entry.events.size() and float(entry.events[event_index][0]) <= clip_time:
 			var ev = entry.events[event_index]
 			event_index += 1
@@ -479,7 +515,10 @@ func simulate(dt):
 			"ready": switch_motion("Stance",.32)
 			"live": select_exchange()
 			"down":
-				stamina[loser] = 63
+				if remaining<=0. and not demo:
+					decide()
+					return
+				stamina[loser] = maxf(stamina[loser],32.)
 				if loser==0:audio.recovery(age)
 				next_attacker = loser
 				state("live")
@@ -502,12 +541,18 @@ func pose_frame(elapsed):
 			dyn.steps.apply(clip_time,elapsed)
 			motion_layer.posture(dyn,elapsed)
 			capture_layer.apply(dyn,self)
+			walk.place(dyn)
+			ropes.press(dyn,elapsed)
+		vision.track(elapsed)
 		for dyn in actors:
 			motion_layer.hands(dyn)
 			dyn.steps.support(self,elapsed)
+			ropes.edge_fit(dyn,elapsed)
 			dyn.finish_pose(clip_time,elapsed,false)
 		pose_updated = false
 		contacts.solve(elapsed)
+	ropes.update(elapsed)
+	secondary.mood(self,elapsed)
 	secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(elapsed / (1.0 if phase in ["ready","end"] else active_speed)),phase=="end" and winner==0,phase in ["live","clinch","study"])
 
 func _process(dt):

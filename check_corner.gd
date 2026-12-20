@@ -122,7 +122,7 @@ func run():
 				jumped=m.skip and m.length<7.1
 		if b.round_id==2 and b.phase=="live":break
 	verify(clock_delta>3.7 and paused and grip_frames>62 and m.ties==1,"one timed clinch")
-	verify(start_effort>.56 and m.effort[0].x<.15,"fatigue and recovery")
+	verify(start_effort>.56 and m.effort[0].x<start_effort and b.health[0]==minf(100.,m.rest_health[0]+25.),"fatigue and recovery")
 	verify(widest>4. and break_pause and jumped and at_corner,"rest and skip")
 	verify(m.rests==1 and b.round_id==2 and b.phase=="live","next bell")
 	verify(minf(k.chest_visible.x,k.chest_visible.y)>.18 and maxf(k.chest_visible.x,k.chest_visible.y)>.35,"marks retained")
@@ -153,10 +153,10 @@ func run():
 	b.toggle_play()
 	b.decide()
 	var ticks=0
-	while b.phase=="break" and ticks<750:
-		await advance()
+	while b.phase=="break" and ticks<630:
+		b._process(.1)
 		ticks+=1
-	verify(abs(ticks-720)<=1 and b.round_id==2,"full twelve-second interval")
+	verify(abs(ticks-600)<=1 and b.round_id==2,"full one-minute interval at 10 fps")
 	print("Full rest ticks ",ticks,", scheduled and reversed grip checked")
 	b.queue_free()
 	await process_frame

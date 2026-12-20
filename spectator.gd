@@ -90,6 +90,11 @@ func update_view(bout,dt):
 	var t = bout.age
 	var gap = bout.distance_between
 	var center = bout.pair.position
+	if bout.phase=="live" and not bout.demo:
+		var a=bout.dynamics[0]
+		var r=bout.dynamics[1]
+		var hips=(a.rig.global_transform*a.rig.get_bone_pose_position(a.hip)+r.rig.global_transform*r.rig.get_bone_pose_position(r.hip))*.5
+		center=center.lerp(hips,.57)
 	var yaw = bout.pair.rotation.y
 	var x_axis = bout.pair.basis.x
 	var spin = yaw + .282*sin(t*.418+.3)+.195*sin(t*.217)
@@ -111,7 +116,7 @@ func update_view(bout,dt):
 		2:
 			spin = yaw-.34
 			pitch = 1.093
-			distance = 5.55
+			distance = maxf(5.55,gap*1.07)
 			center *= .86
 			high = .64
 		4:
@@ -127,6 +132,10 @@ func update_view(bout,dt):
 			pitch = .122
 			high = 1.135
 			distance = 2.26+.08*gap
+	if mode in [0,1] and bout.phase=="live" and not bout.demo:
+		var near_edge=smoothstep(1.28,2.5,maxf(absf(center.x),absf(center.z)))
+		distance+=.28*near_edge+maxf(0.,gap-2.25)*.46
+		pitch+=.125*near_edge
 	if mode in [0,1] and bout.phase=="clinch":
 		var tie=bout.motion_layer.lock
 		distance-=tie*1.16
@@ -167,4 +176,5 @@ func walls(bout):
 	for side in 4:
 		var wall = bout.get_node("Ring/Ropes"+str(side))
 		var hide_wall = position.dot(Vector3.BACK.rotated(Vector3.UP,side*PI/2)) < -3.0
+		if bout.ropes and bout.ropes.cables[side].live and mode<7:hide_wall=false
 		wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hide_wall else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED

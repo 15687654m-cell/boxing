@@ -14,6 +14,10 @@ var next_tie=0.
 var lead=0
 var ties=0
 var rests=0
+var rest_health=[]
+var rest_stamina=[]
+var recovered=0.
+const REGAIN=25.
 var lock=0.
 var outside=0.
 var length=0.
@@ -77,9 +81,12 @@ func begin_clinch(who):
 
 func begin_break():
 	rests+=1
+	rest_health=game.health.duplicate()
+	rest_stamina=game.stamina.duplicate()
+	recovered=0.
 	skip=false
 	length=8. if game.demo else float(game.rest_seconds)
-	entry=CROSS_TIME
+	entry=CROSS_TIME if game.demo else minf(length*.38,CROSS_TIME+game.pair.position.length()*.54)
 	exit_time=length-CROSS_TIME
 	poses.chair.show()
 	game.switch_motion("Guard",.33,game.Motion.BOOK.Guard.duration/length)
@@ -127,8 +134,15 @@ func tick(dt):
 			game.select_exchange()
 			return true
 	else:
+		# Interpolate from the bell, including a shortened watch via Enter.
+		# Never stack recovery or lose it on the next round reset.
+		recovered=maxf(recovered,REGAIN*clampf(t/length,0.,1.))
+		if t>=length-.000001:recovered=REGAIN
+		for i in 2:
+			game.health[i]=minf(100.,rest_health[i]+recovered)
+			game.stamina[i]=minf(100.,rest_stamina[i]+recovered)
 		outside=smoothstep(.06,entry,t)*(1.-smoothstep(exit_time,length-.08,t))
-		if t>=length:
+		if t>=length-.000001:
 			outside=0.
 			game.round_id+=1
 			game.start_round()
@@ -149,7 +163,9 @@ func travel():
 		game.pair.rotation.y=lerp_angle(game.angle_start,diagonal,smoothstep(0.,entry,t))
 		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))+2.54*outside
 	elif game.phase=="clinch":
-		game.pair.position=game.anchor.lerp(Vector3.ZERO,.38*smoothstep(.12,1.3,game.phase_time))
+		var goal=game.anchor.clamp(Vector3(-1.86,0,-1.86),Vector3(1.86,0,1.86))
+		if game.demo:goal=game.anchor*.62
+		game.pair.position=game.anchor.lerp(goal,smoothstep(.12,1.3,game.phase_time))
 		game.pair.rotation.y=game.angle_start+(.224 if lead==0 else -.224)*smoothstep(.76,3.26,game.phase_time)
 		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.35,game.phase_time))-1.21*lock
 
@@ -307,6 +323,15 @@ func hands(d):
 	if d.falling:return
 	var f=d.facing
 	var t=game.phase_time
+	if game.phase=="end" and game.winner==1 and not d.id and not game.knockout:
+		# Let the guard drop as she exhales after a loss on points.
+		for arm in 2:
+			var side=1. if arm==0 else -1.
+			var shoulder_at=d.rig.get_bone_pose_position(shoulder(d,arm))
+			var release=smoothstep(.04+arm*.14,1.08+arm*.17,t)
+			var low=Vector3(.142+.031*sin(t*3.1+arm),-.515+.018*sin(4.2*t),side*.117)
+			place_hand(d,arm,shoulder_at+low,Vector3(-1.,-.37,side*1.17),release)
+		return
 	if game.phase=="clinch":
 		var other=game.dynamics[1-d.id]
 		for arm in 2:

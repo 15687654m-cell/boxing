@@ -529,8 +529,8 @@ func solve(dt:float):
 			a.refresh()
 	# When a clinch wedges a cuff between the other glove and the ribs,
 	# give the padded striking surface priority over the narrower wrist.
-	for iteration in 8:
-		if protect(iteration<5)<.000001:break
+	for iteration in 18:
+		if protect(iteration<5)<.00000025:break
 	if game.phase in ["study","end"] and history.size()==4:
 		for i in 4:
 			var a:Arm=arms[i]
