@@ -8,7 +8,7 @@ var rest=[]
 var joints={}
 var segments=[]
 var bust=[]
-var locks=[]
+var hair_guard
 var pelvis=[]
 var lean=Vector2.ZERO
 
@@ -23,11 +23,9 @@ func _init(actor):
 		if label.begins_with("cf_s_bust") or label.contains("bnip"):
 			var layer=0 if label.contains("bust01") else 1 if label.contains("bust02") else 2
 			bust.append([i,0 if label.ends_with("_R") else 1,layer])
-		elif label.begins_with("DEF-joint") and rest[i].origin.z<-.042:
-			var hair_weight=1.-smoothstep(.88,1.53,rest[i].origin.y)
-			if hair_weight>0.:locks.append([i,hair_weight])
 		elif rig.get_bone_parent(i)<0 and (label.begins_with("cf_s_siri") or label in ["cf_s_waist02","cf_j_ana","cf_j_kokan","DEF-Hips"]):
 			pelvis.append(i)
+	hair_guard=preload("res://hair_guard.gd").new(actor,rig,rest)
 	for side in 2:
 		var prefix="DEF-"+("Left " if side else "Right ")
 		var end="_L" if side else "_R"
@@ -145,13 +143,6 @@ func update(soft,middle,swing,trail,breath,sight,gaze):
 		layers.append([torso.translated_local(middle[j]*.18),torso.translated_local(middle[j]),
 			torso*at_point(rotation,outer,outer+soft[j])])
 	for row in bust:place(row[0],layers[row[1]][row[2]])
-	# The original long locks have multiple authored joints. Their roots stay on the skull.
 	lean=Vector2(swing,trail)
-	for row in locks:
-		var w=row[1]
-		var j=row[0]
-		var anchor=rest[j].origin
-		var pt=head.interpolate_with(torso,.74*w)*anchor
-		pt+=torso.basis*Vector3(swing*.062,0.,trail*.042)*w*w
-		place(j,at_point(head.basis.slerp(torso.basis,.69*w),anchor,pt))
 	for side in 2:limbs(side)
+	hair_guard.solve(self,head,torso,base,swing,trail,soft)

@@ -94,7 +94,7 @@ func mood():
 	game.stamina[0]=12.
 	for j in 45:game.advance_frame(1./60.)
 	verify(face.strain>.76 and body.get_blend_shape_value(face.keys["KK Eyebrows_worried_op"])>calm+.3,"health expression")
-	game.round_id=3
+	game.round_id=game.max_rounds
 	game.decide()
 	for j in 60:game.advance_frame(1./60.)
 	verify(game.dynamics[0].hands[0].global_position.y<joint(0,2).y-.21,"defeated guard lowers")

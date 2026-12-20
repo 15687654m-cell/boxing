@@ -34,13 +34,41 @@ func result(winner):
 		laughter=true
 		cue("win%d"%randi_range(0,2),1.,.88)
 
+var last_impact=""
+var last_take={}
+var roo_cooldown=0.
+var animal=AudioStreamPlayer.new()
+
+func take(prefix:String,first:int,count:int)->String:
+	var n=randi_range(first,first+count-1)
+	if last_take.get(prefix,-1)==n:n=first+(n-first+1)%count
+	last_take[prefix]=n
+	return prefix+str(n)
+
+func effort(speed):
+	if roo_cooldown>0. or muted or not enabled or voice_level<=.001:return
+	if randf()<.26:
+		cue(take("rooMove",0,8),speed,voice_level*.34)
+		roo_cooldown=2.2
+
 func punch(power,block,defender,speed):
-	var choice=randi_range(0,2) if block else randi_range(3,5) if power<5.4 else randi_range(6,8)
-	if choice==previous_mitt:choice=floori(choice/3.)*3+(choice+1)%3
-	previous_mitt=choice
-	sounds["guard" if block else "hit"]=sounds["mitt%d"%choice]
-	cue("guard" if block else "hit",speed,.61 if block else clampf(.69+power*.030,.71,.99))
-	if not block and defender==1:cue("roo%d"%randi_range(0,2),speed,.63)
+	if block:
+		var name_key=take("mitt",0,3)
+		previous_mitt=last_take.mitt
+		sounds.guard=sounds[name_key]
+		cue("guard",speed,.61)
+		return
+	var heavy=power>=5.4
+	if defender==1:
+		last_impact=take("pillow",1,2) if heavy else take("pillow",0,3)
+	else:
+		last_impact=take("leather",6 if heavy else 0,6)
+	sounds.hit=sounds[last_impact]
+	cue("hit",speed,clampf(.66+power*.035,.71,.99))
+	if defender==1 and reaction_level>.001 and not muted and enabled:
+		roo_cooldown=1.35
+		cue(take("rooHit",1,6) if heavy else take("rooHit",0,9),speed,reaction_level*(.64 if heavy else .45))
+
 var voice_level = .52
 var reaction_level = .86
 var pool = []
@@ -72,6 +100,11 @@ func _ready():
 	var extra=preload("res://Ringside.scn").instantiate()
 	add_child(extra)
 	for key in extra.get_resource_list():sounds[key]=extra.get_resource(key)
+	var impacts=preload("res://Impacts.scn").instantiate()
+	add_child(impacts)
+	for key in impacts.get_resource_list():sounds[key]=impacts.get_resource(key)
+	animal.name="RockyVoice"
+	add_child(animal)
 	for i in 6:reactions.append(sounds["hurt%d"%i])
 	sounds["swing"]=sounds["whoosh"]
 	voice.name = "BoxerVoice"
@@ -85,8 +118,10 @@ func cue(tag, speed=1.0, gain=1.0):
 	if muted or not enabled or not sounds.has(tag): return
 	var breath = tag.begins_with("breath") or tag.begins_with("win") or tag in ["inhale","exhale","power","jab"]
 	if breath and (voice_level <= .001 or active_voice() or pending != -1): return
-	var source = pool[index]
-	index = (index+1)%pool.size()
+	var is_roo=tag.begins_with("rooHit") or tag.begins_with("rooMove")
+	var source=animal if is_roo else pool[index]
+	if is_roo:animal.stop()
+	else:index=(index+1)%pool.size()
 	source.stream = sounds[tag]
 	source.volume_db = linear_to_db((voice_level if breath else 1.0)*gain)
 	source.pitch_scale = 1.0 if tag in ["bell","end"] else randf_range(.961,1.051)*pow(speed,.19)
@@ -103,6 +138,7 @@ func struck(kind, power):
 	intensity = clampf(.44+power*.055,.58,.93)
 
 func step(dt, speed):
+	roo_cooldown=maxf(0.,roo_cooldown-dt)
 	if pending < 0: return
 	delay -= dt
 	if delay > 0.000001: return
@@ -133,6 +169,7 @@ func mouth(dt):
 	return smoothstep(.0,.13,p)*(1.0-smoothstep(.38,.99,p))*(.72+.19*sin(13.0*p))
 
 func change_reactions(value):
+	if value<=.001:animal.stop()
 	reaction_level = value
 	if value <= .001:
 		voice.stop()
@@ -143,10 +180,16 @@ func change_reactions(value):
 
 func set_paused(value):
 	voice.stream_paused = value
+	animal.stream_paused=value
 	for source in pool:
 		source.stream_paused = value
 
 func reset():
+	roo_cooldown=0.
+	animal.stop()
+	animal.stream_paused=false
+	last_impact=""
+	last_take.clear()
 	laughter=false
 	last_sigh=-9.
 	music.stop()
@@ -162,6 +205,7 @@ func reset():
 func _exit_tree():
 	reset()
 	music.stream=null
+	animal.stream=null
 	voice.stream=null
 	for source in pool:
 		source.stream=null

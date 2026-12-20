@@ -38,6 +38,53 @@ float grain(vec2 q){
 	z += dot(z,z.yzx+33.33);
 	return fract((z.x+z.y)*z.z);
 }
+uniform mat4 hair_upper;
+uniform mat4 hair_pelvis;
+uniform vec3 hair_shoulder0;
+uniform vec3 hair_shoulder1;
+uniform vec3 hair_elbow0;
+uniform vec3 hair_elbow1;
+
+vec3 avoid_arm(vec3 world,vec3 a,vec3 b,vec3 side) {
+	vec3 axis=b-a;
+	float u=clamp(dot(world-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+	vec3 d=world-(a+u*axis);
+	float gap=length(d);
+	float limit=mix(.073,.051,u);
+	return world+normalize(d+side*.0001)*max(limit-gap,0.);
+}
+
+vec3 keep_hair_outside(vec3 world,vec3 tag) {
+	float weight=clamp(tag.r+tag.g,0.,1.);
+	if (weight<.001) return world;
+	vec3 front=vec3(hair_upper[0].z,hair_upper[1].z,hair_upper[2].z);
+	vec3 dir=tag.r>tag.g ? -front : front;
+	vec3 q=avoid_arm(world,hair_shoulder0,hair_elbow0,dir);
+	q=avoid_arm(q,hair_shoulder1,hair_elbow1,dir);
+	vec3 p=(hair_upper*vec4(q,1.)).xyz;
+	if(tag.r>tag.g) {
+		float upper=.109-.022*(1.-smoothstep(1.11,1.27,p.y));
+		upper-=.038*smoothstep(1.375,1.453,p.y);
+		q-=front*max(p.z+upper,0.)*smoothstep(.965,1.14,p.y);
+		vec3 low=(hair_pelvis*vec4(q,1.)).xyz;
+		vec3 forward=vec3(hair_pelvis[0].z,hair_pelvis[1].z,hair_pelvis[2].z);
+		float depth=.097+.073*(1.-smoothstep(.965,1.109,low.y));
+		q-=forward*max(low.z+depth,0.)*smoothstep(.44,.62,tag.b);
+	} else {
+		float skin=.054+.149*(1.-smoothstep(1.215,1.404,p.y));
+		float gap=skin-p.z;
+		for(int j=0;j<2;j++) {
+			vec3 center=j==0 ? chest_l.xyz : chest_r.xyz;
+			vec3 d=q-center;
+			float h=dot(d,front);
+			float cross_section=max(0.,.0112-dot(d,d)+h*h);
+			if(cross_section>0.) gap=max(gap,sqrt(cross_section)-h);
+		}
+		q+=front*max(0.,gap);
+	}
+	return mix(world,q,weight);
+}
+
 void vertex() {
 	rest_position=(head_to_rest*vec4(VERTEX,1.)).xyz;
 	float radius = fur ? .159 : .115;
@@ -48,6 +95,7 @@ void vertex() {
 		float fold = sin(dot(VERTEX-belly,up_axis)*318.+UV.x*21.);
 		VERTEX += (up_axis*.0022 + NORMAL*(.00075*fold+.0011))*strain;
 	}
+	if (hair) VERTEX=keep_hair_outside(VERTEX,COLOR.rgb);
 	if (!fur) {
 		if (skin_surface || fabric) {
 			float weight=1.-smoothstep(.025,.158,distance(VERTEX,belly));

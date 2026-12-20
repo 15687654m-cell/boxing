@@ -85,7 +85,7 @@ func mood(game,dt):
 	var over=game.phase=="end"
 	var resting=game.phase=="break"
 	var won=game.winner==0
-	var defeat=over and not won and not game.knockout
+	var defeat=over and game.winner==1 and not game.knockout
 	var active=game.phase in ["live","clinch"]
 	var progress=game.phase_time
 	var threat=0.
@@ -101,7 +101,7 @@ func mood(game,dt):
 	var tired_face=smoothstep(.13,.96,hurt*.86+tired*.39)
 	fatigue=lerpf(fatigue,tired_face,1.-exp(-3.2*dt))
 	strain=lerpf(strain,tired_face if active else .42*tired_face if resting else 0.,1.-exp(-5.*dt))
-	loss=lerpf(loss,1. if defeat else .29 if resting and not won else 0.,1.-exp(-3.4*dt))
+	loss=lerpf(loss,1. if defeat else .29 if resting and game.winner==1 else 0.,1.-exp(-3.4*dt))
 	relief=lerpf(relief,.38 if resting and won else 0.,1.-exp(-2.2*dt))
 	grit=lerpf(grit,punching,1.-exp(-19.*dt))
 	fear=lerpf(fear,threat*(.22+.78*strain),1.-exp(-17.*dt))

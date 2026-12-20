@@ -166,9 +166,11 @@ func setup(game,driver):
 	add_child(controller)
 	controller.setup(self,sim,built.bones)
 	controller.add_target_modifier()
-	controller.collision_layer=8
+	# Separate Jolt layers keep the two driven rigs from fighting the swept
+	# contact solver. Each rig may collide with its own non-adjacent links.
+	controller.collision_layer=32 if dyn.id else 8
 	controller.collision_mask=16
-	controller.self_collision=false
+	controller.self_collision=true
 	controller.frequency=16.
 	controller.pin_rate=18.
 	controller.pin_weights={"spine":.53,"head":.46,"legs":.42,"arms":.39}

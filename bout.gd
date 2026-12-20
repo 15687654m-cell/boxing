@@ -32,7 +32,9 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 
 @export_range(7,60,1) var rest_seconds: int = 60
 @export_range(10, 180, 5) var round_seconds: int = 180
-@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.50
+@export_range(1,12,1) var max_rounds:int=12:
+	set(value):max_rounds=clampi(value,1,12)
+@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.26
 ## Percent chance per streak of two clean hits by a rope. One series at most per round.
 @export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0
@@ -113,7 +115,7 @@ func _ready():
 	var mat=StaticBody3D.new()
 	mat.name="ContactPlane"
 	mat.collision_layer=16
-	mat.collision_mask=8
+	mat.collision_mask=8|32
 	var shape=CollisionShape3D.new()
 	shape.shape=WorldBoundaryShape3D.new()
 	mat.add_child(shape)
@@ -376,6 +378,7 @@ func apply_event(event):
 		contacts.queue_strike(series.punch(event) if series.striking else event)
 	elif sound == "swing":
 		var i = int(Motion.BOOK[current].id)
+		if i==1:audio.effort(active_speed)
 		if i >= 0:
 			stamina[i] = maxf(0,stamina[i] - rng.randf_range(7.5,11.0))
 	else:
@@ -474,16 +477,23 @@ func decide():
 		for d in dynamics:d.restore_pose()
 		pose_updated=false
 		winner = 1-loser
-	elif absf(taken[0]-taken[1]) < .001:
-		winner = 0 if landed[0]>=landed[1] else 1
+	elif absf(taken[0]-taken[1])>=.001:
+		winner=0 if taken[0]<taken[1] else 1
+	elif landed[0]!=landed[1]:
+		winner=0 if landed[0]>landed[1] else 1
 	else:
-		winner = 0 if taken[0]<taken[1] else 1
-	wins[winner] += 1
-	state("end" if knockout or wins[winner]>=2 or round_id>=3 else "break")
-	if phase=="break":
+		winner=-1
+	if winner>=0:wins[winner]+=1
+	# A KO always takes priority. At the final bell use all scored rounds.
+	if knockout:
+		state("end")
+	elif not demo and round_id>=max_rounds:
+		winner=-1 if wins[0]==wins[1] else (0 if wins[0]>wins[1] else 1)
+		state("end")
+		switch_motion("Guard" if winner<0 else "Win_"+str(winner),.29)
+	else:
+		state("break")
 		motion_layer.begin_break()
-	elif not knockout:
-		switch_motion("Win_"+str(winner),.29)
 	audio.cue("end")
 	if phase == "end":
 		if winner==0:begin_victory()
@@ -580,6 +590,7 @@ func pose_frame(elapsed):
 			capture_layer.apply(dyn,self)
 			walk.place(dyn)
 			boxing.body(dyn)
+			if series.striking:series.lean(dyn)
 			ropes.press(dyn,elapsed)
 		vision.track(elapsed)
 		for dyn in actors:

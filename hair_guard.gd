@@ -1,0 +1,91 @@
+extends RefCounted
+## Guide the five authored flowing sections after the combat pose is solved.
+## Keep the roots on the head, not on the hips. The surface pass also covers
+## skinned vertices between guides, where a coarse bone collider leaves gaps.
+var back=[]
+var front=[]
+var mesh:MeshInstance3D
+var to_upper=Transform3D.IDENTITY
+var to_lower=Transform3D.IDENTITY
+
+func _init(actor,rig,rest):
+	mesh=actor.get_node("Hair")
+	var flags={}
+	for i in rig.get_bone_count():
+		if not rig.get_bone_name(i).begins_with("DEF-joint"):continue
+		var p=rest[i].origin
+		if p.z<-.042:
+			back.append(i)
+			flags[i]=Vector2(1.,0.)
+		elif absf(p.x)>.065 and p.y<1.53:
+			front.append(i)
+			flags[i]=Vector2(0.,1.)
+	# Preserve the imported textures, indices, skin and UVs. Mark long strands
+	# separately so the vertex correction never pulls the bangs off the head.
+	var source=mesh.mesh
+	var arr=source.surface_get_arrays(0)
+	var pos=arr[Mesh.ARRAY_VERTEX]
+	var bone=arr[Mesh.ARRAY_BONES]
+	var weight=arr[Mesh.ARRAY_WEIGHTS]
+	var colors=PackedColorArray()
+	colors.resize(pos.size())
+	for i in pos.size():
+		var pair=Vector2.ZERO
+		for j in 4:
+			var n=4*i+j
+			pair+=flags.get(bone[n],Vector2.ZERO)*weight[n]
+		var w=1.-smoothstep(1.412,1.51,pos[i].y)
+		colors[i]=Color(pair.x*w,pair.y*w,clampf((1.50-pos[i].y)/.75,0.,1.),1.)
+	arr[Mesh.ARRAY_COLOR]=colors
+	var tagged=ArrayMesh.new()
+	tagged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	tagged.surface_set_material(0,source.surface_get_material(0))
+	mesh.mesh=tagged
+
+func solve(driver,head,torso,base,swing,trail,soft):
+	var rig=driver.rig
+	var frame=rig.global_transform
+	to_upper=torso.affine_inverse()
+	to_lower=base.affine_inverse()
+	for j in back:
+		var p=driver.rest[j].origin
+		var root=smoothstep(1.33,1.54,p.y)
+		var lower=1.-smoothstep(.93,1.18,p.y)
+		var w=1.-smoothstep(.88,1.52,p.y)
+		var tr=torso.interpolate_with(base,.88*lower).interpolate_with(head,root)
+		var q=to_upper*(tr*p)
+		q.x+=swing*.056*w*w
+		q.z+=trail*.036*w*w
+		# Skin thickness of the shoulder blades, narrowing to the lumbar region.
+		var curve=.142-.014*(1.-smoothstep(1.13,1.29,q.y))
+		var limit=-curve+.045*smoothstep(1.36,1.49,q.y)
+		q.z=lerpf(minf(q.z,limit),q.z,smoothstep(1.435,1.537,p.y))
+		var at=torso*q
+		if lower>0.:
+			var hp=to_lower*at
+			hp.z=minf(hp.z,-.124-.077*lower)
+			at=base*hp
+		driver.place(j,driver.at_point(tr.basis,p,at))
+	for j in front:
+		var p=driver.rest[j].origin
+		var w=1.-smoothstep(1.32,1.515,p.y)
+		var tr=head.interpolate_with(torso,w)
+		var q=to_upper*(tr*p)
+		var side=signf(p.x)
+		var fall=1.-smoothstep(1.20,1.416,p.y)
+		# Curve over the clavicle. Side locks move with the surface they rest on.
+		q.x=lerpf(q.x,side*(.092+.021*fall)+swing*.017*fall,w)
+		q.y+=.045*fall
+		var depth=.064+.166*(1.-smoothstep(1.20,1.41,q.y))
+		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
+		q+=soft[1 if side>0. else 0]*fall*.69
+		driver.place(j,driver.at_point(tr.basis,p,torso*q))
+	var mat=mesh.material_override
+	if mat is ShaderMaterial:
+		mat.set_shader_parameter("hair_upper",(frame*torso).affine_inverse())
+		mat.set_shader_parameter("hair_pelvis",(frame*base).affine_inverse())
+		for k in 2:
+			var shoulder=frame*driver.motion.get_bone_pose_position(6+k*6)
+			var elbow=frame*driver.motion.get_bone_pose_position(8+k*6)
+			mat.set_shader_parameter("hair_shoulder"+str(k),shoulder)
+			mat.set_shader_parameter("hair_elbow"+str(k),elbow)

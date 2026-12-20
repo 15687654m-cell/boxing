@@ -141,13 +141,18 @@ func play(id:int,ko:bool,wall:Vector3,variant:int):
 			if attempts<3:verify(b.phase=="live" and b.health[id]>0.,"premature knockdown")
 		if s.grip>.999:
 			held+=1
-			for arm in 2:
-				var p=b.pair.global_transform*b.contacts.arms[2*id+arm].glove.b
-				var x=p.dot(cable.tangent)
-				var bend=cable.profile(3,x)+cable.profile(7,x)
-				peak=maxf(peak,bend)
-				var gap=Vector2(p.dot(wall)-b.ropes.EDGE-bend,p.y-1.35+.135*bend).length()
-				furthest=maxf(furthest,gap)
+			var planted=b.contacts.arms[2*id+s.support]
+			var free=b.contacts.arms[2*id+1-s.support]
+			var p=b.pair.global_transform*planted.glove.b
+			var x=p.dot(cable.tangent)
+			var bend=cable.profile(2,x)+cable.profile(6,x)
+			peak=maxf(peak,bend)
+			var gap=Vector2(p.dot(wall)-b.ropes.EDGE-bend,p.y-1.05+.135*bend).length()
+			furthest=maxf(furthest,gap)
+			var skull=b.dynamics[id].rig.global_transform*b.dynamics[id].rig.get_bone_pose_position(b.dynamics[id].skull)
+			var guard=b.pair.global_transform*free.glove.b
+			verify(p.y<1.265 and guard.dot(wall)<p.dot(wall)-.12,"support below shoulder and other glove in front "+str([id,p,guard]))
+			verify(guard.distance_to(skull)<.42,"free glove guards face "+str([id,guard.distance_to(skull)]))
 			if held==15:
 				b.toggle_play()
 				var t=b.remaining
@@ -155,7 +160,7 @@ func play(id:int,ko:bool,wall:Vector3,variant:int):
 				verify(t==b.remaining and s.grip>.999,"pause during series")
 				b.toggle_play()
 		if not s.active:break
-	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"both gloves on loaded top rope")
+	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"one glove on loaded third rope")
 	verify(attempts==3 and landed>=2 and b.hits[1-id]==landed,"confirmed punches only")
 	verify(b.remaining<clock-2. and s.used and not s.consider(e),"clock or second series")
 	if ko:

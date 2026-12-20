@@ -80,7 +80,7 @@ func go():
 		verify(m.poses.chair.visible and m.poses.seating==0. and m.rests==0,"fixed empty chair after KO")
 	b.reset_match()
 	b.toggle_play()
-	b.round_id=3
+	b.round_id=b.max_rounds
 	b.health=[80.,50.]
 	b.decide()
 	for i in 260:b.advance_frame(1./60.)

@@ -16,6 +16,9 @@ var first_hitter=-1
 var side_at_hit=Vector3.ZERO
 var expires=0.
 var checked=false
+const SUPPORT_LEVEL=2
+var support:int:
+	get:return 1 if variant==1 or (variant==2 and defender==1) else 0
 var grip_arm=[0.,0.]
 var attacker=-1
 var defender=-1
@@ -197,20 +200,20 @@ func move_pair(gap:float):
 		var last=strikes.back()[0]
 		var release=minf(last+.60,b.Motion.BOOK[b.current].duration-.024)
 		for k in 2:
-			var late=k==int(variant==1)
+			var late=k==support
 			var delay=.095 if late else 0.
 			grip_arm[k]=smoothstep(.01+delay,.48+delay,t)*(1.-smoothstep(last+.056+delay,release,t))
 		grip=minf(grip_arm[0],grip_arm[1])
 		w.shape=gap
 		w.pos[defender]=finish+normal*(OPENING*.5)
 		# The original cross stopped at a raised guard. Step through the
-		# extra distance now that both defending gloves are on the rope.
+		# extra distance under the free arm when changing levels.
 		var step=0.
 		for i in strikes.size():
-			var reach=[.065,.25,.079][i] if variant!=1 else [.072,.19,.085][i]
+			var reach=[[.078,.25,.096],[.100,.19,.108],[.118,.25,.104]][variant][i]
 			step+=reach*(1.-smoothstep(.043,.33,absf(t-strikes[i][0])))
 		var roll=sin(PI*smoothstep(.12,last+.55,t))
-		var angle=[.035,-.083,.078][variant]*roll
+		var angle=[.035,-.083,-.045][variant]*roll
 		w.pos[attacker]=w.pos[defender]-normal.rotated(UP,angle)*(gap-step)
 	w.frame()
 
@@ -230,30 +233,55 @@ func after_punch(event):
 		b.health[defender]=0.
 		b.begin_fall(defender,last_hit)
 
+# One rear forearm bears the load, the opposite glove protects the jaw.
+# Sinking at the knees keeps the support elbow low, even as the head recoils.
+func lean(d):
+	if d.id!=defender or grip<=0.:return
+	var f=d.facing
+	var side=f*(1. if support==0 else -1.)
+	var hip=d.rig.get_bone_pose_position(d.hip)
+	var load=grip*(.80+.20*sin(b.clip_time*5.7))
+	var shift=Vector3(-f*.015,-.052,side*.018)*load
+	var tr=d.pivot(hip,Basis.from_euler(Vector3(side*.072,side*.116,-f*.091)*load))
+	tr.origin+=shift
+	d.rig.set_bone_pose_position(d.hip,hip+shift)
+	d.move_bones(d.torso_bones,tr)
+	d.move_bones(d.head_bones,tr)
+	for k in 2:
+		d.move_bones(d.left_arm if k else d.right_arm,tr)
+		d.hands[k].transform=tr*d.hands[k].transform
+		var j=69+12*k if d.id else 3+6*k
+		d.steps.align(j,d.rig.get_bone_pose_position(j)+shift,d.rig.get_bone_pose_position(j+2))
+
+func seat_position():
+	var side=b.pair.basis.z*(1. if not defender else -1.)*(1. if not support else -1.)
+	return finish.slide(normal)+side*(.385 if defender else .352)
+
 func brace(d):
 	if d.id!=defender or maxf(grip_arm[0],grip_arm[1])<=.0001:return
-	# Both padded fists rest over the loaded upper cable. The hand targets
-	# follow its actual deflection, in the same frame used by the elbow IK.
 	var inv=d.rig.global_transform.affine_inverse()
-	var center=finish.slide(normal)
-	for k in 2:
-		var sign_z=d.facing*(1. if k==0 else -1.)
-		var width=(.508 if d.id else .468)+(.028 if k==variant else -.016)
-		var grip_at=center+rail.tangent*signf(b.pair.basis.z.dot(rail.tangent))*sign_z*width
-		var x=grip_at.dot(rail.tangent)
-		var bend=clampf(rail.profile(3,x)+rail.profile(7,x),-.045,.255)
-		var goal=grip_at+normal*(b.ropes.EDGE-.047+bend)+UP*(b.ropes.LEVELS[3]+.087-bend*.135)
-		var pole=Vector3(d.facing*.28,-1.,sign_z*.44)
-		b.motion_layer.place_hand(d,k,inv*goal,pole,grip_arm[k])
+	var f=d.facing
+	var outward=f*(1. if not support else -1.)
+	var at=seat_position()
+	var x=at.dot(rail.tangent)
+	var bend=clampf(rail.profile(SUPPORT_LEVEL,x)+rail.profile(4+SUPPORT_LEVEL,x),-.045,.255)
+	var goal=at+normal*(b.ropes.EDGE-.042+bend)+UP*(b.ropes.LEVELS[SUPPORT_LEVEL]+.085-bend*.135)
+	var pole=Vector3(.32*f,-1.,outward*.48)
+	b.motion_layer.place_hand(d,support,inv*goal,pole,grip_arm[support])
+	# Fold the inside arm in front, avoiding a second raised hand behind the shoulder.
+	var front=1-support
+	var face=d.rig.get_bone_pose_position(d.skull)
+	var reach=.124 if d.id and variant==2 else (.16 if d.id else .126)
+	var near=face+Vector3(f*reach,-.105-.088*(1.-b.health[d.id]*.01)+.023*sin(7.*b.clip_time),-outward*.205)
+	b.motion_layer.place_hand(d,front,near,Vector3(.38*f,-1.,-outward*.15),grip_arm[front])
 
 func load_rope(side):
 	if side!=rail or grip<=0.:return
-	var k=4*defender+3
+	var k=4*defender+SUPPORT_LEVEL
 	var pulse=0.
 	for e in strikes:
 		var t=b.clip_time-e[0]
 		pulse=maxf(pulse,smoothstep(-.02,.067,t)*(1.-smoothstep(.067,.30,t)))
-	# A pinned glove follows the cable. Feeding its displaced position
-	# back as penetration would make the cable stretch to its hard stop.
-	side.at[k]=lerpf(side.at[k],finish.dot(side.tangent),grip)
+	# Load the cable under the planted glove without positive feedback.
+	side.at[k]=lerpf(side.at[k],seat_position().dot(side.tangent),grip)
 	side.load_at[k]=lerpf(side.load_at[k],.048+.073*pulse,grip)

@@ -119,7 +119,7 @@ func connect_controls(bout):
 	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
 	preferences = panel(Vector2(330,618))
 	caption(preferences,"НАСТРОЙКИ",9)
-	breath_label=caption(preferences,"Дыхание Шихо",35)
+	breath_label=caption(preferences,"Дыхание бойцов",35)
 	breath_slider = slider(preferences,54,0,100,52,breath_changed)
 	caption(preferences,"Голос после попадания",80)
 	reaction_slider = slider(preferences,99,0,100,86,reaction_changed)
@@ -471,7 +471,7 @@ func _draw():
 		draw_rect(Rect2(0,size.y-4-j*4,size.x,4),Color(.032,.022,.04,.61*pow(1-f,1.6)))
 	# Only the score and clock stay on screen. Wear and fatigue are read from the pose.
 	var rest=game.phase=="break"
-	var label="РАУНД  "+str(game.round_id)
+	var label="РАУНД  %d / %d"%[game.round_id,game.max_rounds]
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
 	if game.phase=="clinch":label="КЛИНЧ"
 	if game.series.striking:label="У КАНАТОВ"
@@ -492,10 +492,9 @@ func _draw():
 		draw_circle(Vector2(edge+20.*mirror,44),5.2,glove)
 		words(game.fighters[i].to_upper(),x+35,52,panel_width-70,24,align,PAPER,HEAVY)
 		words("ПОПАДАНИЯ   %d"%game.hits[i],x+35,72,panel_width-70,12,align,Color("d4cbd0"))
-		for j in 2:
-			var p=Vector2(edge+mirror*(236+21*j),51)
-			draw_circle(p,6.,AMBER if game.wins[i]>j else Color("443e46"))
-			draw_arc(p,6.,0.,TAU,24,AMBER if game.wins[i]>j else Color("817980"),1.,true)
+		var score_x=edge+mirror*244.
+		words("РАУНДЫ",score_x-40,41,80,10,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
+		words(str(game.wins[i]),score_x-40,68,80,23,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
 	draw_colored_polygon(PackedVector2Array([Vector2(mid-81,16),Vector2(mid+81,16),Vector2(mid+62,92),Vector2(mid-62,92)]),Color("16131bf5"))
 	words(label,mid-72,40,144,14,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
 	words(digits,mid-72,78,144,34,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
@@ -522,11 +521,12 @@ func _draw():
 	elif rest:
 		var back=game.phase_time>=game.motion_layer.exit_time
 		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
-		subtitle=("%s берёт раунд"%game.fighters[game.winner] if not back else "К центру") + "   ·   %d — %d" % game.wins
+		var result="Раунд вничью" if game.winner<0 else "%s берёт раунд"%game.fighters[game.winner]
+		subtitle=(result if not back else "К центру") + "   ·   %d — %d" % game.wins
 		if not game.demo and not back:subtitle+="   ·   Восстановление до +25 %"
 	elif game.phase=="end":
-		banner=game.fighters[game.winner].to_upper()
-		subtitle=("Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
+		banner="НИЧЬЯ" if game.winner<0 else game.fighters[game.winner].to_upper()
+		subtitle=("Равный счёт" if game.winner<0 else "Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
 	if view_panel.visible or locker.visible or preferences.visible:return
 	if game.camera.mode==3 and not rest:
 		words("WASD    Полёт      ·      Q / E    Вниз / вверх      ·      Shift    Быстрее      ·      ПКМ    Обзор      ·      1    Автокамера",0,size.y-105,size.x,15)
@@ -537,5 +537,6 @@ func _draw():
 	elif banner!="":
 		words(banner,0,155,size.x,44,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
 		if subtitle!="":
-			draw_rect(Rect2(mid-153,166,306,32),Color("181417da"))
-			words(subtitle,mid-153,189,306,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
+			var width=454. if rest else 306.
+			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
+			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)

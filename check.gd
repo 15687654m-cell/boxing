@@ -96,12 +96,14 @@ func run():
 	b.hud.restart()
 	check(b.phase=="ready" and b.active_speed==1,"reset")
 	for mode in 3:
+		b.max_rounds=[3,12,3][mode]
 		b.round_seconds=[60,10,60][mode]
 		b.damage_scale=[2.9,.55,1.0][mode]
 		b.toggle_play()
 		b.speed_index=4
 		var count=0
-		while b.phase!="end" and count<2700:
+		while b.phase!="end" and count<4500:
+			if b.phase=="break" and b.phase_time<.1:b.motion_layer.skip_break()
 			b.advance_frame(1.0/15)
 			count+=1
 			if count%60==0:
@@ -114,9 +116,12 @@ func run():
 					check(maxf(absf(centre.x),absf(centre.z))<3.19,"pelvis inside flexible ropes")
 				await process_frame
 		print("Match ",mode+1," — ",b.phase,", rounds ",b.wins,", hits ",b.hits,", KO ",b.knockout)
-		check(b.phase=="end" and b.winner in [0,1],"match result")
+		check(b.phase=="end" and b.winner in [-1,0,1],"match result")
 		check(b.hits[0]+b.hits[1]>0,"scoring")
-		if not b.knockout: check(b.wins.max()==2,"two rounds won")
+		if not b.knockout:
+			check(b.round_id==b.max_rounds and b.wins[0]+b.wins[1]<=b.max_rounds,"full distance")
+			check(b.winner==(-1 if b.wins[0]==b.wins[1] else b.wins.find(b.wins.max())),"scorecards")
+		if mode==1:check(b.round_id==12,"twelve rounds without an early points decision")
 		b.toggle_play()
 		check(b.phase=="intro" and b.wins==[0,0],"rematch")
 		b.reset_match()
