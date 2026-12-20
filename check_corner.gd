@@ -21,7 +21,7 @@ func joint(i,k):
 	return d.rig.global_transform*d.rig.get_bone_global_pose(j).origin
 
 func advance():
-	b._process(1./60.)
+	b.advance_frame(1./60.)
 	await process_frame
 
 func pause_motion():
@@ -36,7 +36,7 @@ func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=111
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	await physics_frame
@@ -154,7 +154,7 @@ func run():
 	b.decide()
 	var ticks=0
 	while b.phase=="break" and ticks<630:
-		b._process(.1)
+		b.advance_frame(.1)
 		ticks+=1
 	verify(abs(ticks-600)<=1 and b.round_id==2,"full one-minute interval at 10 fps")
 	print("Full rest ticks ",ticks,", scheduled and reversed grip checked")

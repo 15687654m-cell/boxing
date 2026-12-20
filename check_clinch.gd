@@ -22,7 +22,7 @@ func head(d):
 func exercise(who,style):
 	b.reset_match()
 	b.start_round()
-	for k in 36:b._process(1./60.)
+	for k in 36:b.advance_frame(1./60.)
 	var m=b.motion_layer
 	m.ties=0 if not style else (style+3-who)%3
 	if style and m.ties==0:m.ties=3
@@ -37,7 +37,7 @@ func exercise(who,style):
 	var last=[]
 	var paused=false
 	for i in 249:
-		b._process(1./60.)
+		b.advance_frame(1./60.)
 		if b.phase!="clinch":break
 		samples+=1
 		var hands=[]
@@ -65,7 +65,7 @@ func exercise(who,style):
 				b.toggle_play()
 				var t=b.phase_time
 				var g=b.dynamics[0].hands[0].global_position
-				b._process(.09)
+				b.advance_frame(.09)
 				verify(b.phase_time==t and g==b.dynamics[0].hands[0].global_position,"frozen at tie-up")
 				b.toggle_play()
 				paused=true
@@ -79,7 +79,7 @@ func details():
 	b.start_round()
 	b.state("live")
 	b.switch_motion("Guard",0.)
-	for k in 5:b._process(1./60.)
+	for k in 5:b.advance_frame(1./60.)
 	var kit=b.kit
 	var mat=b.secondary.get_node("Body").material_override
 	verify(mat.shader.get_shader_uniform_list().size()>=30,"shader parses")
@@ -92,7 +92,7 @@ func details():
 	var frame=head(b.dynamics[0])
 	b.register_contact([0,"hit",1,6.1,"cross",1],frame*Vector3(0.,-.034,.094))
 	b.register_contact([0,"hit",1,6.9,"hook",-1],frame*Vector3(-.061,.012,.07))
-	for k in 92:b._process(1./60.)
+	for k in 92:b.advance_frame(1./60.)
 	var marks=mat.get_shader_parameter("marks")
 	verify(marks.x>.3 and marks.y>.3 and marks.z<.001,"nose and correct brow")
 	verify(kit.bruises[0].size()==2 and mat.get_shader_parameter("contact_a").w>.1,"local bruising develops")
@@ -103,7 +103,7 @@ func details():
 	b.toggle_play()
 	var t=kit.drip_clock
 	var score=b.hits.duplicate()
-	for k in 6:b._process(.05)
+	for k in 6:b.advance_frame(.05)
 	verify(kit.drip_clock==t and kit.shown_cuts==marks,"pause holds droplets")
 	var key=InputEventKey.new()
 	key.pressed=true
@@ -118,7 +118,7 @@ func details():
 	verify(mat.get_shader_parameter("marks")==marks and kit.ringside_detail,"both restored")
 	b.toggle_play()
 	b.decide()
-	for i in 92:b._process(.1)
+	for i in 92:b.advance_frame(.1)
 	verify(kit.cuts.x<.01 and kit.cuts.y<marks.y,"corner care")
 	b.reset_match()
 	verify(kit.shown_cuts==Vector3.ZERO and kit.bruises[0].is_empty() and kit.damp[0]==0.,"rematch clean")
@@ -127,7 +127,7 @@ func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=654
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	for i in 2:

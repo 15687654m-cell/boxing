@@ -56,7 +56,7 @@ func exercise(i, kind, hand, fps, ko):
 	var dyn=game.dynamics[i]
 	var hold=false
 	for frame in range(6*fps):
-		game._process(1./fps)
+		game.advance_frame(1./fps)
 		if game.phase!="down": break
 		inspect(dyn,game.clip_time)
 		if game.clip_time>1.5: hold=true
@@ -64,7 +64,7 @@ func exercise(i, kind, hand, fps, ko):
 	verify(hold and dyn.landings==1,"one landing")
 	if ko:
 		var still=joint(dyn,dyn.skull)
-		for f in 18: game._process(.05)
+		for f in 18: game.advance_frame(.05)
 		verify(game.phase=="end" and game.winner==1-i,"KO outcome")
 		verify(still==joint(dyn,dyn.skull),"no recovery after KO")
 	else:
@@ -76,7 +76,7 @@ func run():
 	game=load("res://Match.tscn").instantiate()
 	game.random_seed=167
 	root.add_child(game)
-	game.set_process(false)
+	game.use_manual_clock()
 	game.audio.enabled=false
 	for i in 2:
 		for hand in [-1,1]:

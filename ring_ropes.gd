@@ -14,6 +14,7 @@ var dwell=[0.,0.]
 var peak=0.
 var curled=0.
 var curl_sign=1.
+var tail_dirs:Array[Vector3]=[]
 var last_sound=-2.
 
 class Side:
@@ -131,6 +132,8 @@ func reset():
 	peak=0.
 	last_sound=-2.
 	curled=0.
+	curl_sign=1.
+	tail_dirs.clear()
 
 func press(d,dt):
 	# A braced back and shoulder yield slightly under load.
@@ -160,7 +163,12 @@ func edge_fit(d,dt):
 			var safe=foot.clamp(Vector3(-2.992,0.,-2.992),Vector3(2.992,1.6,2.992))
 			if safe.distance_squared_to(foot)>.000001:
 				d.steps.align(j,d.rig.get_bone_pose_position(j),xf.affine_inverse()*safe)
-	if not d.id or d.falling:return
+	if not d.id:return
+	if not d.falling:curl_tail(d,dt,xf,hip,edge)
+	if edge>1.41:contain_tail(d,xf,dt)
+	else:tail_dirs.clear()
+
+func curl_tail(d,dt,xf,hip,edge):
 	# Turn the long tail parallel to the nearest rope, preserving segment lengths.
 	var edge_dir=b.walk.wall_normal(hip)
 	var side=xf.basis*Vector3.RIGHT
@@ -179,6 +187,52 @@ func edge_fit(d,dt):
 		current+=turn*(tr.origin-prev)
 		prev=tr.origin
 		d.rig.set_bone_pose(j,Transform3D(turn*tr.basis,current))
+
+# Follow the perimeter with the whole chain, including the release and
+# landing frames. Y stays with the floor solver. Rotate each link in XZ
+# rather than clamping the tip and shortening the tail.
+func contain_tail(d,xf:Transform3D,dt:float):
+	var inv=xf.affine_inverse()
+	var prev=xf*d.rig.get_bone_pose_position(93)
+	var at=prev
+	var next_dirs:Array[Vector3]=[]
+	for j in range(94,114):
+		var bone=d.rig.get_bone_pose(j)
+		var raw=xf*bone.origin
+		var step=raw-prev
+		prev=raw
+		var planar=step.slide(UP)
+		var length=planar.length()
+		var reach=EDGE-.048-.029*(114-j)/20.
+		var last=tail_dirs[j-94] if j-94<tail_dirs.size() else Vector3.ZERO
+		if length>.00001:
+			# Keep the bend on the same side of the rope when a falling
+			# pose turns through the normal. Limit only the swing, not Y.
+			if last.length_squared()>.9:
+				var turn=last.signed_angle_to(planar/length,UP)
+				planar=last.rotated(UP,clampf(turn,-dt*5.2,dt*5.2))*length
+			for n in NORMALS:
+				var room=reach-at.dot(n)
+				var outward=planar.dot(n)
+				if room>.39 or outward<=0.:continue
+				# Steer early enough to spread the bend over adjacent joints.
+				var allow=minf(maxf(room,0.),length*smoothstep(.02,.39,room))
+				if outward<=allow:continue
+				var tangent=UP.cross(n)
+				var sign_t=signf(tangent.dot(planar))
+				if absf(tangent.dot(planar))<.0002:sign_t=curl_sign
+				if absf(last.dot(tangent))>.01:sign_t=signf(last.dot(tangent))
+				if sign_t*at.dot(tangent)>reach-length:sign_t=-sign_t
+				planar=n*allow+tangent*sign_t*sqrt(maxf(0.,length*length-allow*allow))
+		next_dirs.append(planar.normalized() if length>.00001 else last)
+		var goal=planar+UP*step.y
+		at+=goal
+		if goal.distance_squared_to(step)>.000000001:
+			var swing=Basis(Quaternion(step.normalized(),goal.normalized()))
+			bone.basis=inv.basis*swing*xf.basis*bone.basis
+		bone.origin=inv*at
+		d.rig.set_bone_pose(j,bone)
+	tail_dirs=next_dirs
 
 func update(dt):
 	var active=b.phase in ["live","clinch","down"] and b.contacts.arms.size()==4

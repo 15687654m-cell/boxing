@@ -13,7 +13,7 @@ func run():
 	var game=load("res://Match.tscn").instantiate()
 	game.random_seed=9
 	root.add_child(game)
-	game.set_process(false)
+	game.use_manual_clock()
 	game.audio.enabled=false
 	await process_frame
 	var kit=game.kit
@@ -55,7 +55,7 @@ func run():
 	var worst=0.
 	var poses=0
 	for j in 145:
-		game._process(1./60)
+		game.advance_frame(1./60)
 		for i in 2:
 			var joint=sk.find_bone("DEF-"+("Left" if i else "Right")+" wrist")
 			var glove=game.dynamics[0].hands[i]
@@ -68,24 +68,24 @@ func run():
 	print(poses," joint samples, maximum wrist error ",worst*1000.," mm")
 	verify(worst<.0005,"wrists and cuffs")
 	game.register_contact([.0,"hit",1,5.0,"body",-1])
-	game._process(1./60)
+	game.advance_frame(1./60)
 	var channel=actor.keys["KK Eyes_squeeze_cl"]
 	var squint=body.get_blend_shape_value(channel)
 	verify(squint>.1 and body.get_blend_shape_value(actor.keys["KK Eyebrows_angry_op"])>.1,"facial reaction")
 	var hold=sk.get_bone_global_pose(sk.find_bone("DEF-Head"))
 	game.toggle_play()
-	for j in 8:game._process(1./60)
+	for j in 8:game.advance_frame(1./60)
 	verify(hold==sk.get_bone_global_pose(sk.find_bone("DEF-Head")) and squint==body.get_blend_shape_value(channel),"pause freezes face and rig")
 	game.toggle_play()
 	game.reset_match()
 	game.preview_victory()
-	for j in 45:game._process(1./60)
+	for j in 45:game.advance_frame(1./60)
 	verify(body.get_blend_shape_value(actor.keys["KK Mouth_smile_op"])>.4,"win expression")
 	game.reset_match()
 	game.toggle_play()
 	for i in 9:
 		h.select_view(i)
-		for j in 6:game._process(1./60)
+		for j in 6:game.advance_frame(1./60)
 		verify(c.global_transform.is_finite(),"camera")
 	print("GYM — ",errors," errors")
 	game.queue_free()

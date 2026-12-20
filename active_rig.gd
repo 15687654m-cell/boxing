@@ -245,7 +245,7 @@ func recenter():
 	time_in_mode=0.
 	sync=false
 
-func impulse(kind,hand,power,blocked,contact_point=Vector3.INF,part=-1):
+func impulse(kind,hand,power,blocked,contact_point=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	if dyn.gain<=0.:return
 	var k="guard" if blocked else kind if profiles.has(kind) else "cross"
 	var fist=bout.dynamics[1-dyn.id].hands[0 if hand<0 else 1]
@@ -254,7 +254,7 @@ func impulse(kind,hand,power,blocked,contact_point=Vector3.INF,part=-1):
 	if part>=0 and part<bodies.size():index=part
 	elif blocked:
 		index=5 if dyn.hands[0].global_position.distance_to(at)<dyn.hands[1].global_position.distance_to(at) else 11
-	pending.append([k,index,hand,power,at])
+	pending.append([k,index,hand,power,at,inward])
 
 func strike(job):
 	if not controller.is_puppet():return
@@ -267,7 +267,12 @@ func strike(job):
 	var axis=Vector3(-dyn.facing,hit.upward_bias,.105*sign_side)
 	if k=="hook":axis.z=sign_side*.89
 	if k=="body":axis.y=-.09
-	var force=dyn.actor.global_basis.orthonormalized()*axis.normalized()*hit.base_impulse*power*dyn.gain*minf(1.,speed_factor)
+	var direction=dyn.actor.global_basis.orthonormalized()*axis.normalized()
+	# The contact normal is measured in world space before switching clips.
+	# Let a glancing blow deflect the limb without reversing the punch.
+	if not job[5].is_zero_approx():
+		direction=direction.lerp(job[5],.48 if k=="guard" else .34).normalized()
+	var force=direction*hit.base_impulse*power*dyn.gain*minf(1.,speed_factor)
 	var center=bodies[part].global_position
 	var contact=job[4]-center
 	if contact.length_squared()<.00002:contact=Vector3(0,.025,.03*sign_side)

@@ -41,7 +41,7 @@ func run():
 	bout = load("res://Match.tscn").instantiate()
 	bout.random_seed = 150
 	root.add_child(bout)
-	bout.set_process(false)
+	bout.use_manual_clock()
 	await process_frame
 	var audio = bout.audio
 	require(audio.reactions.size()==15,"voice pack")
@@ -72,12 +72,12 @@ func run():
 	var before_end=false
 	for f in 2850:
 		if not bout.demo: break
-		bout._process(1./60)
+		bout.advance_frame(1./60)
 		if not bout.demo: break
 		if audio.pending>=0 and not did_pause:
 			var pending = audio.delay
 			bout.toggle_play()
-			for k in 16: bout._process(1./60)
+			for k in 16: bout.advance_frame(1./60)
 			require(audio.delay==pending and voiced.is_empty(),"pause keeps pending voice")
 			bout.toggle_play()
 			did_pause=true
@@ -114,7 +114,7 @@ func run():
 	require(did_pause and did_slow,"pause and quarter speed")
 	print("Max head step %.4f m at 60 fps" % step_max)
 	bout.toggle_demo()
-	bout._process(.05)
+	bout.advance_frame(.05)
 	bout.toggle_demo()
 	require(not bout.demo and bout.phase=="ready","cancel demo")
 	# Let the audio thread retire pending samples before stopping this accelerated test.

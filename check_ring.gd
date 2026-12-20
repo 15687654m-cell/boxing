@@ -62,7 +62,7 @@ func walls():
 		var deflection=0.
 		var anchored=0.
 		for k in 30:
-			game._process(1./60.)
+			game.advance_frame(1./60.)
 			for j in s.rest.size():
 				var distance=s.verts[j].distance_to(s.rest[j])
 				deflection=maxf(deflection,distance)
@@ -70,7 +70,7 @@ func walls():
 			if k==10:
 				var p=s.verts.duplicate()
 				game.toggle_play()
-				game._process(.05)
+				game.advance_frame(.05)
 				verify(p==s.verts,"rope motion pauses")
 				game.toggle_play()
 		print("Side ",side," bend ",snappedf(deflection,.001)," m, rebound ",w.rope_rebounds)
@@ -88,26 +88,26 @@ func mood():
 	game.switch_motion("Guard",0.)
 	var face=game.secondary
 	var body=face.get_node("Body")
-	for j in 35:game._process(1./60.)
+	for j in 35:game.advance_frame(1./60.)
 	var calm=body.get_blend_shape_value(face.keys["KK Eyebrows_worried_op"])
 	game.health[0]=10.
 	game.stamina[0]=12.
-	for j in 45:game._process(1./60.)
+	for j in 45:game.advance_frame(1./60.)
 	verify(face.strain>.76 and body.get_blend_shape_value(face.keys["KK Eyebrows_worried_op"])>calm+.3,"health expression")
 	game.round_id=3
 	game.decide()
-	for j in 60:game._process(1./60.)
+	for j in 60:game.advance_frame(1./60.)
 	verify(game.dynamics[0].hands[0].global_position.y<joint(0,2).y-.21,"defeated guard lowers")
 	verify(game.winner==1 and face.loss>.86 and face.smile<.01 and face.sight.y<-.17,"defeat by points")
 	game.reset_match()
 	game.preview_victory()
-	for j in 48:game._process(1./60.)
+	for j in 48:game.advance_frame(1./60.)
 	verify(face.smile>.8 and face.loss<.01 and body.get_blend_shape_value(face.keys["KK Mouth_smile_op"])>.50,"winner smiles")
 	game.reset_match()
 	game.start_round()
 	game.health[0]=.1
 	game.register_contact([0.,"hit",1,7.,"hook",1])
-	for j in 45:game._process(.06)
+	for j in 45:game.advance_frame(.06)
 	verify(game.knockout and game.winner==1 and face.lids==1. and face.jaw==0.,"KO eyes closed")
 
 func interval():
@@ -115,14 +115,14 @@ func interval():
 	game.stamina=[96.,13.]
 	game.decide()
 	verify(game.phase=="break","first bell")
-	for i in 300:game._process(.1)
+	for i in 300:game.advance_frame(.1)
 	verify(absf(game.health[0]-50.5)<.01 and absf(game.stamina[1]-25.5)<.01,"gradual recovery")
 	game.toggle_play()
 	var t=game.phase_time
-	for frame in 6:game._process(.1)
+	for frame in 6:game.advance_frame(.1)
 	verify(game.phase_time==t,"break paused")
 	game.toggle_play()
-	for i in 300:game._process(.1)
+	for i in 300:game.advance_frame(.1)
 	verify(game.round_id==2 and game.phase=="intro" and game.remaining==180.,"60 s interval")
 	verify(game.health==[63.,100.] and game.stamina==[100.,38.],"25 point cap and carry")
 	game.health=[61.,85.]
@@ -131,7 +131,7 @@ func interval():
 	verify(game.winner==0 and game.phase=="break","round-local score")
 	game.motion_layer.skip_break()
 	for i in 85:
-		game._process(.1)
+		game.advance_frame(.1)
 		if game.phase!="break":break
 	verify(game.round_id==3 and game.health==[86.,100.] and game.stamina==[65.,38.],"skip only shortens the wait")
 	game.reset_match()
@@ -141,7 +141,7 @@ func run():
 	game=load("res://Match.tscn").instantiate()
 	game.random_seed=265
 	root.add_child(game)
-	game.set_process(false)
+	game.use_manual_clock()
 	game.audio.enabled=false
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
@@ -155,7 +155,7 @@ func run():
 	game.toggle_play()
 	var result=0.
 	for n in 1870:
-		game._process(.1)
+		game.advance_frame(.1)
 		if game.phase=="live":observe()
 		if game.phase in ["break","end"]:
 			result=game.age

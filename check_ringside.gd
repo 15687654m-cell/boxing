@@ -11,7 +11,7 @@ func run():
 	var b=load("res://Match.tscn").instantiate()
 	b.random_seed=1502
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	await process_frame
 	await physics_frame
 	var hud=b.hud
@@ -66,7 +66,7 @@ func run():
 		if i in [172,492,780,905]:hud.select_view(8 if i==172 or i==780 else 7)
 		if i==310:hud.paint(2,1)
 		if i==440:hud.paint(2,0)
-		b._process(1./60)
+		b.advance_frame(1./60)
 		await process_frame
 		if not b.demo:break
 		for dr in b.dynamics:
@@ -98,7 +98,7 @@ func run():
 			b.toggle_play()
 			var before=b.camera.global_position
 			for r in 5:
-				b._process(1./60)
+				b.advance_frame(1./60)
 				await process_frame
 			drift=b.camera.global_position.distance_to(before)
 			b.toggle_play()
@@ -119,7 +119,7 @@ func run():
 		verify(d.steps.shift_peak>.008,"weight transfer")
 	print("Camera min ",minheight," paused drift ",drift," head in front ",angles,"/",shots," hair ",peak," abdomen ",abs_peak)
 	hud.select_view(0)
-	b._process(.016)
+	b.advance_frame(.016)
 	verify(b.camera.get_cull_mask_value(2) and b.camera.get_cull_mask_value(3),"both models visible")
 	verify(k.wear[0]==Vector3.ZERO,"clean rematch")
 	hud.buttons.Training.pressed.emit()
@@ -127,7 +127,7 @@ func run():
 	var visited={}
 	for k2 in 1400:
 		if not b.demo:break
-		b._process(1./30.)
+		b.advance_frame(1./30.)
 		if b.phase=="live":visited[b.current]=1
 		if k2%60==0:await process_frame
 	verify(visited.size()==14 and b.phase=="ready","both fighters complete seven drills")

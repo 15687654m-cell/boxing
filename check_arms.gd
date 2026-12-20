@@ -51,11 +51,11 @@ func inspect_arm(dyn,side):
 func run():
 	var game=load("res://Match.tscn").instantiate()
 	root.add_child(game)
-	game.set_process(false)
+	game.use_manual_clock()
 	game.audio.enabled=false
 	game.toggle_demo()
 	for f in 2360:
-		game._process(1./60)
+		game.advance_frame(1./60)
 		if not game.demo: break
 		for dyn in game.dynamics:
 			for side in 2: inspect_arm(dyn,side)
@@ -66,7 +66,7 @@ func run():
 			var before=detail.hair.value
 			var cuff=game.dynamics[0].hands[0].global_transform
 			game.toggle_play()
-			for i in 12: game._process(.05)
+			for i in 12: game.advance_frame(.05)
 			verify(before==detail.hair.value and cuff==game.dynamics[0].hands[0].global_transform,"frozen at pause")
 			game.toggle_play()
 		if f%90==0: await process_frame
@@ -79,7 +79,7 @@ func run():
 	verify(forces.x<.0451 and forces.y<.0116,"damped motion")
 	game.secondary.chest_response=0
 	game.secondary.hair_response=0
-	game._process(1./60)
+	game.advance_frame(1./60)
 	verify(game.secondary.transfer.lean==Vector2.ZERO and game.secondary.soft[0]==Vector3.ZERO and game.secondary.soft[1]==Vector3.ZERO,"response controls")
 	print("Wrist error %.4f mm, support drift %.3f mm, min. clearance %.3f mm" % [1000.*max_wrist_error,1000.*max_slip,1000.*floor_min])
 	print("Support frames ",supported,", peak angular step %.2f degrees at 60 fps" % largest_turn)

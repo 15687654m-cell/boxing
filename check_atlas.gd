@@ -12,7 +12,7 @@ func go():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=654
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	var c=b.camera
@@ -43,7 +43,7 @@ func go():
 	verify(c.velocity.length()>2.2 and b.paused and b.phase_time==0.,"fly on pause")
 	b.hud.select_view(0)
 	b.toggle_play()
-	for i in 235:b._process(1./60.)
+	for i in 235:b.advance_frame(1./60.)
 	verify(d.steps.lock_count>0 and r.steps.lock_count>0,"support on both sides")
 	print("Support locks ",d.steps.lock_count," / ",r.steps.lock_count)
 	var wins=[]
@@ -56,7 +56,7 @@ func go():
 		var old=d.hands[0].position
 		var step=0.
 		for k in 270:
-			b._process(1./60.)
+			b.advance_frame(1./60.)
 			peak=maxf(d.hands[0].position.y,peak)
 			peak_l=maxf(d.hands[1].position.y,peak_l)
 			height=maxf(height,d.rig.get_bone_pose_position(0).y)
@@ -71,10 +71,10 @@ func go():
 	for i in 2:
 		b.reset_match()
 		b.toggle_play()
-		for j in 40:b._process(1./60.)
+		for j in 40:b.advance_frame(1./60.)
 		m.begin_clinch(i)
 		b.health[1-i]=.1
-		for j in 315:b._process(1./60.)
+		for j in 315:b.advance_frame(1./60.)
 		verify(b.phase=="end" and b.knockout and b.winner==i and m.lock==0.,"inside knockout")
 		verify(b.dynamics[1-i].rig.get_bone_pose_position(b.dynamics[1-i].hip).y<.51,"loser stays down")
 		verify(not m.poses.chair.visible,"no rest after KO")
@@ -83,7 +83,7 @@ func go():
 	b.round_id=3
 	b.health=[80.,50.]
 	b.decide()
-	for i in 260:b._process(1./60.)
+	for i in 260:b.advance_frame(1./60.)
 	verify(b.phase=="end" and not b.preview and b.winner==0,"points victory")
 	print("ATLAS — ",errors," errors")
 	b.queue_free()

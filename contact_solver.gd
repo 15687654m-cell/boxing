@@ -594,14 +594,9 @@ func solve(dt:float):
 		if contact.result=="guard":
 			confirmed[3]=minf(ev[3],.53)
 		elif contact.region==BODY:confirmed[4]="body"
+		elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
 		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward)
-		if game.phase=="down":
-			# play()/advance(0) writes the raw fall keys. Restore this impact
-			# sample until the next pose pass so skin and glove never separate.
-			for d in game.dynamics:
-				for n in d.shown_pose.size():d.rig.set_bone_pose(n,d.shown_pose[n])
-				for k in 2:d.hands[k].transform=d.shown_hands[k]
-			break
+		if game.phase=="down":break
 	previous=[core[0],core[1]]
 	history=arms.duplicate()
 	if viewer and viewer.visible:viewer.draw_volumes(self)
@@ -656,7 +651,12 @@ func resolve(ev):
 		result.region=z.kind
 		var arm_part=n-core[j].size()
 		result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0) if block else (2 if z.kind==HEAD else 1)
-		result.point=z.closest(fist.a)+normal*z.r
+		# Use the surface at first contact, not the end of the swing.
+		var first=z.a if prev==z else prev.a.lerp(z.a,u)
+		var axis=(z.b if prev==z else prev.b.lerp(z.b,u))-first
+		var point=old.a.lerp(fist.a,u)
+		var along=clampf((point-first).dot(axis)/maxf(.0000001,axis.length_squared()),0.,1.)
+		result.point=first+axis*along+normal*z.r
 		result.gap=gap
 	result.nearest=nearest
 	return result

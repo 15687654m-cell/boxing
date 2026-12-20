@@ -11,7 +11,7 @@ func go():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=293
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	var c=b.capture_layer
@@ -38,12 +38,12 @@ func go():
 	var swing_speed=0.
 	for frame in 800:
 		if b.phase!="study":break
-		b._process(1./60)
+		b.advance_frame(1./60)
 		if frame==201:
 			b.toggle_play()
 			var t=b.phase_time
 			var mark=b.dynamics[0].hands[1].global_transform
-			for i in 25:b._process(1./60)
+			for i in 25:b.advance_frame(1./60)
 			verify(t==b.phase_time and mark==b.dynamics[0].hands[1].global_transform,"study pause")
 			b.toggle_play()
 		if b.phase!="study":break
@@ -78,7 +78,7 @@ func go():
 	prev=[]
 	for frame in 2500:
 		if not b.demo:break
-		b._process(1./60.)
+		b.advance_frame(1./60.)
 		if b.phase!="live":continue
 		var hands=[]
 		for d in b.dynamics:
@@ -97,10 +97,10 @@ func go():
 	verify(c.max_contact_shift<.009,"preserved hit timing and position")
 	verify(peak<.22,"no wrist jumps at 60 fps")
 	h.buttons.Mocap.pressed.emit()
-	for i in 30:b._process(1./60.)
+	for i in 30:b.advance_frame(1./60.)
 	verify(c.influence==0.,"off")
 	h.buttons.Mocap.pressed.emit()
-	for i in 30:b._process(1./60.)
+	for i in 30:b.advance_frame(1./60.)
 	verify(c.influence==1.,"on")
 	b.queue_free()
 	await process_frame

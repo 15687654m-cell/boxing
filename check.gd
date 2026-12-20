@@ -21,7 +21,7 @@ func run():
 	var b = load(main_path).instantiate()
 	b.random_seed = 8675309
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled = false
 	await process_frame
 	check(b.phase=="ready","start phase")
@@ -74,17 +74,17 @@ func run():
 		print(actor.name, " — ",skel.get_bone_count()," joints, ",player.get_animation_list().size()," clips verified")
 	b.reset_match()
 	var first=b.secondary.get_node("RightGlove").position
-	for n in 28: b._process(1.0/60)
+	for n in 28: b.advance_frame(1.0/60)
 	check(first.distance_to(b.secondary.get_node("RightGlove").position)>.006,"glove moves")
 	b.toggle_play()
-	for n in 65: b._process(1.0/60)
+	for n in 65: b.advance_frame(1.0/60)
 	check(b.phase=="live","opening bell")
 	b.toggle_play()
 	var stop=b.clip_time
 	var clock=b.remaining
 	for i in 9:
 		b.hud.select_view(i)
-		b._process(.05)
+		b.advance_frame(.05)
 		check(b.camera.transform.is_finite(),"camera "+str(i))
 	check(b.clip_time==stop and b.remaining==clock,"pause")
 	check(b.get_node("Ring").visible and b.has_node("Ring/Hall"),"indoor ring")
@@ -102,7 +102,7 @@ func run():
 		b.speed_index=4
 		var count=0
 		while b.phase!="end" and count<2700:
-			b._process(1.0/15)
+			b.advance_frame(1.0/15)
 			count+=1
 			if count%60==0:
 				if b.phase=="clinch":

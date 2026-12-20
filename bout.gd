@@ -74,7 +74,7 @@ var angle_start = 0.0
 var distance_between = 1.85
 var previous_gap = 1.85
 var transition_duration = 0.0
-var tick_bank = 0.0
+var manual_bank=0.
 var active_speed: float:
 	get: return SPEEDS[speed_index]
 
@@ -136,6 +136,7 @@ func adjust_light():
 	lighting.adjust(self)
 
 func reset_match():
+	camera.kick=0.
 	kit.clear()
 	preview=false
 	motion_layer.clear()
@@ -174,7 +175,7 @@ func reset_round(returned=false):
 	opponent_can_reply = false
 	pair.transform = Transform3D.IDENTITY
 	distance_between = 1.85
-	if not returned:tick_bank = 0.
+
 	motion_layer.rest_drives()
 	if not returned:secondary.restart()
 	for dyn in dynamics:
@@ -376,17 +377,19 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	var block = event[1] == "guard"
 	var impulse=event[3]*rng.randf_range(.91,1.12)
 	var value=impulse*(1. if demo else damage_scale)
-	walk.hit(b,event[3],block)
+	walk.hit(b,event[3],block,inward)
 	if not block:health[b] = maxf(0.,health[b]-value)
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
-	dynamics[b].contact(event[4],event[5],event[3],block,at,part)
+	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
 	if not block:
 		kit.hit(b,event[4],event[5],event[3],at)
 		if b==0:
-			var axis=Vector3(1.,-.66 if event[4]=="up" else .06,-event[5]*(.81 if event[4]=="hook" else .14))
+			var axis=Vector3(-1.,.66 if event[4]=="up" else -.06,event[5]*(.81 if event[4]=="hook" else .14))
+			axis=pair.global_basis.orthonormalized()*axis.normalized()
+			if not inward.is_zero_approx():axis=axis.lerp(inward,.45).normalized()
 			if event[4]=="body" and part in [-1,1]:secondary.body_hit(at,inward,reaction_strength*event[3]/6.)
-			secondary.chains.struck(pair.global_basis.orthonormalized()*axis.normalized(),reaction_strength*event[3]/6.)
+			secondary.chains.struck(axis,reaction_strength*event[3]/6.)
 	camera.kick = .002 if block else .009
 	if block:
 		next_attacker = b
@@ -413,6 +416,8 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 		var k = down.root[roundi(3.84*Motion.RATE)]
 		var at_push=walk.landing(Vector3(k[0],0,k[1]),3.84)
 		dynamics[b].arms.pin(global_transform * Transform3D(Basis(Vector3.UP,angle_start),at_push))
+		# Don't expose the raw Down animation during the contact frame.
+		for d in dynamics:d.restore_pose()
 
 func preview_victory():
 	if phase not in ["end","ready"]:return
@@ -440,6 +445,10 @@ func decide():
 	var taken=[opening_health[0]-health[0],opening_health[1]-health[1]]
 	var landed=[hits[0]-opening_hits[0],hits[1]-opening_hits[1]]
 	if knockout:
+		# The final animation sample has not gone through floor IK yet. Keep
+		# both last solved poses; only the winner may animate after this point.
+		for d in dynamics:d.restore_pose()
+		pose_updated=false
 		winner = 1-loser
 	elif absf(taken[0]-taken[1]) < .001:
 		winner = 0 if landed[0]>=landed[1] else 1
@@ -491,6 +500,7 @@ func simulate(dt):
 	if phase == "intro" and phase_time >= .83:
 		state("live")
 		select_exchange()
+		return
 	if phase in ["clinch","break"] and motion_layer.tick(dt):return
 	var old = current
 	var entry = Motion.BOOK[current]
@@ -556,25 +566,45 @@ func pose_frame(elapsed):
 	secondary.mood(self,elapsed)
 	secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(elapsed / (1.0 if phase in ["ready","end"] else active_speed)),phase=="end" and winner==0,phase in ["live","clinch","study"])
 
+# Combat, IK and the Jolt bodies use the same fixed physics clock. A fast
+# playback tick can contain two pose solves. Sample every pending strike
+# before continuing so a blocked glove cannot travel past the guard.
+func _physics_process(dt):
+	if paused:return
+	var elapsed=dt*(1. if phase in ["ready","end"] else active_speed)
+	var left=elapsed
+	var span=0.
+	while left>.00000001:
+		var step=minf(1./120.,left)
+		simulate(step)
+		left-=step
+		span+=step
+		if span>=1./60.-.00000001 or not contacts.pending.is_empty() or left<=.00000001:
+			pose_frame(span)
+			kit.update(span)
+			span=0.
+	if phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
+
+# Camera and interface continue to respond at display rate, even on pause.
 func _process(dt):
-	var real_time = minf(.1,dt)
-	if not paused:
-		var elapsed = real_time * (1.0 if phase in ["ready","end"] else active_speed)
-		# Integrate with a bounded step and consume the fractional frame as well.
-		var span=0.
-		tick_bank += elapsed
-		while tick_bank > .00000001:
-			var dt_s = minf(1.0/120.0,tick_bank)
-			tick_bank -= dt_s
-			simulate(dt_s)
-			span+=dt_s
-			if not contacts.pending.is_empty():
-				pose_frame(span)
-				span=0.
-		if span>.00000001:pose_frame(span)
-	if not paused and phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
+	var real_time=minf(.1,dt)
 	audio.music_tick(real_time,phase=="ready")
-	kit.update(0. if paused else real_time*active_speed)
+	if paused:kit.update(0.)
 	lighting.shadows(self)
 	camera.update_view(self,real_time)
 	hud.refresh(self)
+
+# Offline replay drives the same two callbacks with a synthetic frame clock.
+func use_manual_clock():
+	set_physics_process(false)
+	set_process(false)
+	manual_bank=0.
+
+func advance_frame(seconds:float):
+	var step=1./Engine.physics_ticks_per_second
+	if not paused:
+		manual_bank+=seconds
+		while manual_bank>=step-.00000001:
+			manual_bank-=step
+			_physics_process(step)
+	_process(seconds)

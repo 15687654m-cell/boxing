@@ -65,6 +65,7 @@ func rest_drives():
 		drives[i].velocity=Vector3.ZERO
 		effort[i]=Vector3.ZERO
 	poses.chair.hide()
+	poses.seating=0.
 	plan.clear()
 	contacts.clear()
 	next_tie=game.age+game.rng.randf_range(17.,23.)
@@ -178,10 +179,7 @@ func release_grip():
 	lock=0.
 	plan.clear()
 	contacts.clear()
-	for d in game.dynamics:
-		for j in d.shown_pose.size():d.shown_pose[j]=d.actor.transform*d.shown_pose[j]
-		for k in d.shown_hands.size():d.shown_hands[k]=d.actor.transform*d.shown_hands[k]
-		d.actor.transform=Transform3D.IDENTITY
+	for d in game.dynamics:d.bake_stance()
 
 func transition(seconds):
 	blending=seconds>0. and game.phase not in ["down","end"]

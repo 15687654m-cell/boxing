@@ -87,6 +87,11 @@ func reset():
 	guard = 0.0
 	guard_v = 0.0
 	landings = 0
+	age = 0.
+	travel = Vector3.ZERO
+	slip = Vector3.ZERO
+	turn = 0.
+	floor_speed = 0.
 	falling = false
 	landed = false
 	fade = 0
@@ -118,10 +123,10 @@ func smooth_pose(t):
 	for i in 2:
 		hands[i].transform = from_hands[i].interpolate_with(hands[i].transform,weight)
 
-func contact(kind, hand, force, block, at=Vector3.INF, part=-1):
+func contact(kind, hand, force, block, at=Vector3.INF, part=-1, inward=Vector3.ZERO):
 	var k = gain*clampf(force/7.0,.35,1.22)
 	var side = facing*hand
-	if motors:motors.impulse(kind,hand,force,block,at,part)
+	if motors:motors.impulse(kind,hand,force,block,at,part,inward)
 	if block:
 		guard_v += 3.0*gain
 		spine_v.z += .46*gain*facing
@@ -230,6 +235,19 @@ func remember():
 	shown_pose.resize(rig.get_bone_count())
 	for j in rig.get_bone_count():shown_pose[j]=rig.get_bone_pose(j)
 	shown_hands=[hands[0].transform,hands[1].transform]
+
+func bake_stance():
+	# Store the exact world-space stance once when leaving independent
+	# footwork or a clinch. A transition starts with an identity actor.
+	for i in shown_pose.size():shown_pose[i]=actor.transform*shown_pose[i]
+	for i in shown_hands.size():shown_hands[i]=actor.transform*shown_hands[i]
+	actor.transform=Transform3D.IDENTITY
+
+func restore_pose():
+	# AnimationPlayer.advance() replaces the IK solution with the raw key.
+	# Restore the complete last contact pose, including the glove transforms.
+	for j in shown_pose.size():rig.set_bone_pose(j,shown_pose[j])
+	for i in shown_hands.size():hands[i].transform=shown_hands[i]
 
 func pose_body(t):
 	smooth_pose(t)

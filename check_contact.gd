@@ -45,6 +45,15 @@ func fixture():
 			z.a=Vector3(0,0,2)
 			z.b=z.a
 	verify(c.resolve(ev).result=="hit","fast glove crossing the head")
+	# A retreating head was further forward when the glove first touched it.
+	# The impulse belongs on that surface, not on the final head position.
+	c.previous[1]=[one_sphere(Vector3(.04,1.35,0.),.10,Solver.HEAD)]
+	var moving=c.resolve(ev)
+	var t=(.76-.09-.10-Solver.TOUCH)/(1.26-.16)
+	var surface=Vector3(.04+.16*t-.10,1.35,0.)
+	verify(moving.result=="hit" and moving.point.distance_to(surface)<.00001,"moving target contact point")
+	verify(moving.inward.dot(Vector3.RIGHT)>.999,"impulse direction at first touch")
+	c.previous[1]=[head]
 	var guard=Solver.Zone.new(Vector3(-.2,1.1,0),Vector3(-.2,1.52,0),.042,Solver.GUARD)
 	c.arms[2].lower=guard
 	verify(c.resolve(ev).result=="guard","forearm arrives first")
@@ -85,24 +94,24 @@ func run():
 	game=load("res://Match.tscn").instantiate()
 	game.random_seed=654
 	root.add_child(game)
-	game.set_process(false)
+	game.use_manual_clock()
 	game.audio.enabled=false
 	c=game.contacts
 	await process_frame
-	game._process(1./60)
+	game.advance_frame(1./60)
 	game.paused=true
 	var key=InputEventKey.new()
 	key.pressed=true
 	key.keycode=KEY_F2
 	game.hud._input(key)
-	game._process(1./60)
+	game.advance_frame(1./60)
 	verify(c.viewer and c.viewer.visible and c.viewer.lines.get_surface_count()==1,"F2 hitbox overlay while paused")
 	game.hud._input(key)
 	verify(c.viewer and not c.viewer.visible,"F2 hides overlay")
 	game.paused=false
 	# A scripted strike at the starting distance must not damage either boxer.
 	game.apply_event([.0,"hit",1,7.,"jab",1])
-	game._process(1./60)
+	game.advance_frame(1./60)
 	verify(c.last.result=="miss" and game.hits==[0,0] and game.health==[100.,100.],"no phantom punch")
 	verify(game.audio.pending<0 and game.kit.wear[0]==Vector3.ZERO,"no false reaction")
 	fixture()
@@ -112,7 +121,7 @@ func run():
 		var before=c.serial
 		var hp=game.health.duplicate()
 		var counters=game.hits.duplicate()
-		game._process(1./30.)
+		game.advance_frame(1./30.)
 		if not game.demo:break
 		if game.phase=="live":inspect()
 		if c.serial==before:continue
@@ -128,7 +137,7 @@ func run():
 	game.reset_match()
 	game.toggle_demo()
 	for i in 450:
-		game._process(1./60.)
+		game.advance_frame(1./60.)
 		if game.phase=="clinch":inspect()
 		if game.phase=="live" and game.demo_index>2:break
 	print("Samples ",samples," / hits ",scored," / guards ",blocked," / misses ",missed)

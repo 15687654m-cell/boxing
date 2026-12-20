@@ -18,7 +18,7 @@ func trial(who,slow,ko):
 	b.pair.rotation.y=.72 if who==0 else -.28
 	b.switch_motion("R_Hook" if who==0 else "H_Uppercut",0.)
 	for f in 18:
-		b._process(1./60.)
+		b.advance_frame(1./60.)
 		await process_frame
 	b.speed_index=2 if slow else 4
 	b.demo=not ko
@@ -34,7 +34,7 @@ func trial(who,slow,ko):
 	var mask=0
 	b.register_contact([0,"hit",1-who,7.23,"hook" if not who else "up",1])
 	for f in 620:
-		b._process(1./60.)
+		b.advance_frame(1./60.)
 		await process_frame
 		if b.phase!="down":break
 		if m.mode=="fall":
@@ -49,7 +49,7 @@ func trial(who,slow,ko):
 			var hold=m.controller._t
 			var pose=d.rig.get_bone_pose(d.skull)
 			for j in 12:
-				b._process(1./60.)
+				b.advance_frame(1./60.)
 				await process_frame
 			verify(hold==m.controller._t and d.rig.get_bone_pose(d.skull)==pose,"pause")
 			b.toggle_play()
@@ -70,7 +70,7 @@ func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=9491
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	await physics_frame
@@ -79,7 +79,7 @@ func run():
 		for slow in [false,true]:
 			await trial(i,slow,slow==bool(i))
 	b.reset_match()
-	b._process(1./60.)
+	b.advance_frame(1./60.)
 	await process_frame
 	for d in b.dynamics:
 		verify(d.motors.controller.is_puppet() and d.motors.mode=="tracking","rematch")

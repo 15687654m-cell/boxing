@@ -89,11 +89,7 @@ func begin():
 	if b.demo:return
 	if b.phase!="live":
 		if moving:
-			for d in b.dynamics:
-				var k=d.id
-				var offset=Vector3(-d.facing*(b.distance_between-shape)*.5,0,0)
-				for i in d.shown_pose.size():d.shown_pose[i].origin+=offset
-				for i in d.shown_hands.size():d.shown_hands[i].origin+=offset
+			for d in b.dynamics:d.bake_stance()
 			moving=false
 		return
 	if not moving:
@@ -154,9 +150,12 @@ func rebound(i,normal,amount):
 	rope_rebounds[i]+=1
 	if initiative!=i:press_until=minf(press_until,b.age+.61)
 
-func hit(i,power,blocked):
+func hit(i,power,blocked,inward=Vector3.ZERO):
 	if not moving:return
 	var dir=(pos[i]-pos[1-i]).normalized()
+	var normal=inward.slide(UP)
+	if normal.length_squared()>.01:
+		dir=dir.lerp(normal.normalized(),.36 if blocked else .48).normalized()
 	push[i]+=dir*clampf(power*.119,.15,.93)*(.43 if blocked else 1.)
 
 func limit(p):

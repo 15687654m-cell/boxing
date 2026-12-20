@@ -60,7 +60,7 @@ func run():
 	var b=load("res://Match.tscn").instantiate()
 	b.random_seed=111
 	root.add_child(b)
-	b.set_process(false)
+	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
 	var sk=b.secondary
@@ -87,7 +87,7 @@ func run():
 	var difference=0.
 	var tissue_peak=0.
 	for i in 179:
-		b._process(1./60.)
+		b.advance_frame(1./60.)
 		if i<120:before=maxf(before,absf(sk.soft[0].y))
 		if i in range(128,168):
 			after=maxf(after,absf(sk.soft[0].y))
@@ -99,7 +99,7 @@ func run():
 			var scores=b.hits.duplicate()
 			var health=b.health.duplicate()
 			var support=t.support.duplicate()
-			for k in 6:b._process(.05)
+			for k in 6:b.advance_frame(.05)
 			verify(sk.soft==snapshot and sk.soft[0].length()>.003,"freeze at contact")
 			var rig=sk.get_node("Rigify")
 			var id=rig.find_bone("cf_s_bust03_R")
