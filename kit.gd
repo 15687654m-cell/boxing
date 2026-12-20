@@ -4,6 +4,18 @@ const NAMES = ["Янтарь","Алый","Синий","Мята","Фиолето
 const KEY = "user://ringside_solo.cfg"
 var quality=1
 var motion_on=true
+var visible_cuts=true
+var ringside_detail=true
+var flush=[Vector3.ZERO,Vector3.ZERO]
+var developed=[Vector3.ZERO,Vector3.ZERO]
+var bruises=[[],[]]
+var drip_clock=0.
+# x is the nose, y/z the left and right brow. Intensity is independent of
+# score and only changes on a confirmed contact with the head.
+var cuts=Vector3.ZERO
+var shown_cuts=Vector3.ZERO
+var face_joint=-1
+var face_bind=Transform3D.IDENTITY
 var outfit = -1
 var picks = [0,1]
 var gloves = []
@@ -20,16 +32,20 @@ var contact_local=[Vector3.INF,Vector3.INF]
 var last_contacts=[Vector3.INF,Vector3.INF]
 var fold = 0.
 var damp = [0.,0.]
-var hit_age = 0.
 var volatile_run = false
 
 func _init(bout):
 	game = bout
+	var skin=game.secondary.get_node("Rigify")
+	face_joint=skin.find_bone("DEF-Head")
+	face_bind=skin.get_bone_global_rest(face_joint).affine_inverse()
 	volatile_run = DisplayServer.get_name()=="headless"
 	var cfg=ConfigFile.new()
 	if not volatile_run and cfg.load(KEY)==OK:
 		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
 		motion_on=bool(cfg.get_value("look","motion",true))
+		visible_cuts=bool(cfg.get_value("look","cuts",true))
+		ringside_detail=bool(cfg.get_value("look","wear",true))
 		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
 		game.light_scale=clampf(float(cfg.get_value("look","light",1.)),.65,1.30)
 		score=clampf(float(cfg.get_value("look","music",.25)),0.,1.)
@@ -69,6 +85,8 @@ func save():
 	var cfg=ConfigFile.new()
 	cfg.set_value("look","quality",quality)
 	cfg.set_value("look","motion",motion_on)
+	cfg.set_value("look","cuts",visible_cuts)
+	cfg.set_value("look","wear",ringside_detail)
 	cfg.set_value("look","outfit",outfit)
 	cfg.set_value("look","music",score)
 	for i in 2:cfg.set_value("look","color%d"%i,picks[i])
@@ -88,6 +106,13 @@ func set_outfit(choice,store=true):
 	if store:save()
 
 func clear():
+	flush.fill(Vector3.ZERO)
+	developed.fill(Vector3.ZERO)
+	bruises=[[],[]]
+	drip_clock=0.
+	cuts=Vector3.ZERO
+	shown_cuts=Vector3.ZERO
+	game.secondary.get_node("Body").material_override.set_shader_parameter("marks",Vector3.ZERO)
 	contact_local.fill(Vector3.INF)
 	wear=[Vector3.ZERO,Vector3.ZERO]
 	fresh=[0.,0.]
@@ -106,9 +131,31 @@ func hit(i,kind,hand,damage,at=Vector3.INF):
 	fresh[i]=minf(force,1.2)
 	torso[i]=kind=="body"
 	side[i]=0 if hand<0 else 1
+	if not torso[i] and contact_local[i].is_finite() and absf(contact_local[i].x)>.017:
+		side[i]=int(contact_local[i].x>0.)
 	var region=2 if torso[i] else side[i]
+	flush[i][region]=minf(1.,flush[i][region]+force*.72)
+	# Keep several hit centres in the receiving bone's space. Repeated blows
+	# deepen the same bruise. A distant contact starts its own patch.
+	if contact_local[i].is_finite():
+		var found=false
+		for patch in bruises[i]:
+			if patch.bone==joint and patch.where.distance_squared_to(contact_local[i])<.0019:
+				patch.amount=minf(1.,patch.amount+.38*force)
+				patch.age=maxf(patch.age,.65)
+				found=true
+				break
+		if not found:
+			if bruises[i].size()>=4:bruises[i].pop_front()
+			bruises[i].append({"bone":joint,"where":contact_local[i],"age":0.,"amount":.46*force})
 	wear[i][region]=minf(1.,wear[i][region]+force*.26)
 	if i==0:
+		if not torso[i] and damage>=4.65:
+			var p=contact_local[0]
+			var wide=kind in ["hook","overhand"] or (p.is_finite() and absf(p.x)>.056)
+			var left=p.x<0. if p.is_finite() else hand<0
+			var channel=(1 if left else 2) if wide else 0
+			cuts[channel]=minf(1.,cuts[channel]+clampf((damage-3.1)*.177,.30,.68))
 		fold=maxf(fold,minf(1.,force))
 		if torso[i]:
 			# One glove can land on either side as the defender leans away.
@@ -121,7 +168,24 @@ func hit(i,kind,hand,damage,at=Vector3.INF):
 
 func v4(p,amp):return Vector4(p.x,p.y,p.z,amp)
 
+func face_marks(dt):
+	var mat=game.secondary.get_node("Body").material_override
+	if game.phase=="break" and game.motion_layer.poses.seating>.78:
+		cuts.x=move_toward(cuts.x,0.,dt*.23)
+		cuts.y=move_toward(cuts.y,0.,dt*.032)
+		cuts.z=move_toward(cuts.z,0.,dt*.032)
+	shown_cuts=shown_cuts.lerp(cuts,1.-exp(-3.45*dt))
+	if not ringside_detail and (not visible_cuts or shown_cuts.length_squared()<.00001):
+		mat.set_shader_parameter("marks",Vector3.ZERO)
+		return
+	var rig=game.secondary.get_node("Rigify")
+	var pose=rig.global_transform*rig.get_bone_global_pose(face_joint)*face_bind
+	mat.set_shader_parameter("head_to_rest",pose.affine_inverse())
+	mat.set_shader_parameter("marks",shown_cuts if visible_cuts else Vector3.ZERO)
+
 func update(dt):
+	face_marks(dt)
+	if game.phase not in ["ready","end"]:drip_clock+=dt
 	game.capture_layer.influence=move_toward(game.capture_layer.influence,1. if motion_on else 0.,dt*4.)
 	fold*=exp(-5.4*dt)
 	chest_visible=chest_visible.lerp(chest_marks,1.-exp(-1.85*dt))
@@ -132,8 +196,18 @@ func update(dt):
 			damp[i]=clampf(damp[i]+dt*(.009+.00028*(100.-game.stamina[i])),0.,1.)
 		var d=game.dynamics[i]
 		var rig=d.rig
+		flush[i]*=exp(-.30*dt)
+		developed[i]=developed[i].lerp(wear[i],1.-exp(-.72*dt))
 		var head=rig.global_transform*rig.get_bone_global_pose(d.skull)
 		var body=rig.global_transform*rig.get_bone_global_pose(1 if i==0 else 5)
+		var marks_local=[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO]
+		for k in bruises[i].size():
+			var patch=bruises[i][k]
+			patch.age+=dt
+			var tr=head if patch.bone==d.skull else body
+			var level=patch.amount*smoothstep(.04,1.73,patch.age)
+			marks_local[k]=v4(tr*patch.where,level)
+		var shade=(developed[i]*1.18+flush[i]*.32).clamp(Vector3.ZERO,Vector3.ONE) if ringside_detail else wear[i]
 		var cheek=[head*Vector3(-.045,-.045,.090),head*Vector3(.045,-.045,.090)]
 		var belly=body*Vector3(0,.098,.086) if i==0 else body.origin
 		var rib=belly+body.basis.y*.041
@@ -155,13 +229,20 @@ func update(dt):
 			var mat=entry[1]
 			mat.set_shader_parameter("spot",v4(punch,fresh[i]))
 			mat.set_shader_parameter("omit",v4(head.origin+head.basis.z*(.106 if i else .0),(.239 if i else .137) if game.camera.mode==7+i else 0.))
+			mat.set_shader_parameter("cheek_l",v4(cheek[0],shade.x))
+			mat.set_shader_parameter("cheek_r",v4(cheek[1],shade.y))
+			mat.set_shader_parameter("ribs",v4(rib,shade.z))
+			mat.set_shader_parameter("ringside_detail",ringside_detail)
+			mat.set_shader_parameter("sweat",damp[i])
+			if ringside_detail and (i or entry[0].name=="Body"):
+				mat.set_shader_parameter("contact_a",marks_local[0])
+				mat.set_shader_parameter("contact_b",marks_local[1])
+				mat.set_shader_parameter("contact_c",marks_local[2])
+				mat.set_shader_parameter("contact_d",marks_local[3])
+				mat.set_shader_parameter("drip_clock",drip_clock)
 			if i:continue
-			mat.set_shader_parameter("cheek_l",v4(cheek[0],wear[i].x))
-			mat.set_shader_parameter("cheek_r",v4(cheek[1],wear[i].y))
-			mat.set_shader_parameter("ribs",v4(rib,wear[i].z))
 			mat.set_shader_parameter("chest_l",v4(left,chest_visible.x))
 			mat.set_shader_parameter("chest_r",v4(right,chest_visible.y))
-			mat.set_shader_parameter("sweat",damp[i])
 			mat.set_shader_parameter("strain",minf(1.,fold+absf(game.secondary.abs_shift)*.46))
 			mat.set_shader_parameter("abdomen",game.secondary.abs_shift)
 			mat.set_shader_parameter("belly",belly)

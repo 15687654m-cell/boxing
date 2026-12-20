@@ -115,31 +115,51 @@ func connect_controls(bout):
 		option.add_theme_constant_override("h_separation",10)
 	caption(view_panel,"Приближение",419)
 	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
-	preferences = panel(Vector2(330,584))
+	preferences = panel(Vector2(330,618))
 	caption(preferences,"НАСТРОЙКИ",16)
-	breath_label=caption(preferences,"Дыхание Шихо",59)
-	breath_slider = slider(preferences,84,0,100,52,breath_changed)
-	caption(preferences,"Голос после попадания",121)
-	reaction_slider = slider(preferences,146,0,100,86,reaction_changed)
-	caption(preferences,"Музыка меню",179)
-	slider(preferences,204,0,100,game.kit.score*100.,music_changed)
-	impact_label=caption(preferences,"",239)
-	impact_slider=slider(preferences,264,0,135,game.reaction_strength*100.,impact_changed)
+	breath_label=caption(preferences,"Дыхание Шихо",45)
+	breath_slider = slider(preferences,67,0,100,52,breath_changed)
+	caption(preferences,"Голос после попадания",97)
+	reaction_slider = slider(preferences,119,0,100,86,reaction_changed)
+	caption(preferences,"Музыка меню",149)
+	slider(preferences,171,0,100,game.kit.score*100.,music_changed)
+	impact_label=caption(preferences,"",201)
+	impact_slider=slider(preferences,223,0,135,game.reaction_strength*100.,impact_changed)
 	impact_changed(impact_slider.value)
-	light_label=caption(preferences,"",299)
-	light_slider=slider(preferences,324,65,130,game.light_scale*100.,light_changed)
+	light_label=caption(preferences,"",253)
+	light_slider=slider(preferences,275,65,130,game.light_scale*100.,light_changed)
 	light_label.text="Освещение   %d %%"%int(light_slider.value)
-	button(preferences,"Quality","",294,change_quality).position=Vector2(18,353)
-	button(preferences,"Mocap","",294,change_mocap).position=Vector2(18,397)
-	button(preferences,"Fullscreen","На весь экран     F",294,fullscreen).position=Vector2(18,441)
+	button(preferences,"Quality","",294,change_quality).position=Vector2(18,315)
+	button(preferences,"Mocap","",294,change_mocap).position=Vector2(18,357)
+	button(preferences,"Marks","",294,toggle_marks).position=Vector2(18,399)
+	button(preferences,"Wear","",294,toggle_wear).position=Vector2(18,441)
+	button(preferences,"Fullscreen","На весь экран     F",294,fullscreen).position=Vector2(18,482)
 	update_options()
-	button(preferences,"Hide","Скрыть интерфейс     H",294,toggle_hud).position=Vector2(18,485)
-	button(preferences,"Restart","Сначала",294,restart).position=Vector2(18,529)
-	for key in ["Quality","Mocap","Fullscreen","Hide","Restart"]:buttons[key].size.y=38
+	button(preferences,"Hide","Скрыть интерфейс     H",294,toggle_hud).position=Vector2(18,524)
+	button(preferences,"Restart","Сначала",294,restart).position=Vector2(18,566)
+	for key in ["Quality","Mocap","Marks","Wear","Fullscreen","Hide","Restart"]:buttons[key].size.y=38
 	layout()
 	resized.connect(layout)
 
+func toggle_marks():
+	game.kit.visible_cuts=not game.kit.visible_cuts
+	game.kit.face_marks(0.)
+	game.kit.save()
+	update_options()
+	toast=buttons.Marks.text
+	toast_time=1.6
+
+func toggle_wear():
+	game.kit.ringside_detail=not game.kit.ringside_detail
+	game.kit.update(0.)
+	game.kit.save()
+	update_options()
+	toast=buttons.Wear.text
+	toast_time=1.6
+
 func update_options():
+	buttons.Wear.text="Пот и синяки   ·   "+("Усил." if game.kit.ringside_detail else "Обыч.")+"   U"
+	buttons.Marks.text="Следы крови   ·   "+("Вкл." if game.kit.visible_cuts else "Выкл.")+"   J"
 	buttons.Quality.text="Графика    ·    "+game.lighting.modes[game.kit.quality]+"    G"
 	buttons.Mocap.text="Мокап в бою    ·    "+("Вкл." if game.kit.motion_on else "Выкл.")+"    N"
 
@@ -248,7 +268,7 @@ func layout():
 	buttons.Options.position = Vector2(x-148,y)
 	buttons.Return.position = Vector2(x-207,y)
 	view_panel.position = Vector2(20,y-520)
-	preferences.position = Vector2(x-350,y-596)
+	preferences.position = Vector2(x-350,y-627)
 	queue_redraw()
 
 func toggle_views():
@@ -350,6 +370,8 @@ func _input(event):
 					toast="Хитбоксы   ·   Удар — оранжевый, защита — зелёный, цель — голубой" if game.contacts.toggle_view() else "Хитбоксы скрыты"
 					toast_time=2.8
 				KEY_G: change_quality()
+				KEY_J: toggle_marks()
+				KEY_U: toggle_wear()
 				KEY_N: change_mocap()
 				KEY_K: toggle_kit()
 				KEY_M: sound()

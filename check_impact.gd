@@ -5,6 +5,7 @@ var voiced = []
 var played = []
 var bout
 var contacts = []
+var clinch_contacts = []
 var lands = []
 
 func require(ok, msg):
@@ -17,6 +18,8 @@ func _initialize():
 
 func note(tag, _gain, _pitch):
 	played.append(tag)
+	if bout.phase=="clinch" and tag in ["hit","guard"]:
+		clinch_contacts.append([tag,bout.contacts.last.region])
 	if tag == "hit": contacts.append(bout.age)
 	if tag == "thud":
 		lands.append(bout.loser)
@@ -102,8 +105,10 @@ func run():
 		if f%120==0: await process_frame
 	require(before_end and bout.phase=="ready" and not bout.demo,"get-up and exit")
 	require(lands==[0,1],"two ground contacts")
-	require(played.count("guard")==1 and contacts.size()==8,"eight hits and one block")
-	require(voiced.size()==5,"only five accepted hits to Shiho")
+	# The return punch in this demo now meets the covering arm first.
+	require(clinch_contacts==[["hit",bout.contacts.BODY],["guard",bout.contacts.GUARD]],"first punch lands, return is covered")
+	require(played.count("guard")==2 and contacts.size()==7,"seven hits and two blocks")
+	require(voiced.size()==4,"only four accepted hits to Shiho")
 	require(step_max<.16,"no abrupt head jumps")
 	require(audio.pending==-1 and not audio.voice.playing,"stop on reset")
 	require(did_pause and did_slow,"pause and quarter speed")

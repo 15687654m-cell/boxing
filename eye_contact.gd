@@ -38,9 +38,14 @@ func track(dt):
 		var frame=(parent.basis*skull.basis).orthonormalized()
 		var local=frame.transposed()*dir
 		var tracking=smoothstep(.04,.31,distance)*(1.-smoothstep(.028,.19,d.neck.length())*.89)
-		if b.phase=="clinch":tracking*=1.-.52*b.motion_layer.lock
+		if b.phase=="clinch":tracking*=1.-.89*b.motion_layer.lock
 		var aim=angles(local)
 		var look=(aim*.82).clamp(Vector2(-.58,-.34),Vector2(.58,.47))*tracking
+		if b.phase=="clinch":
+			# As the gap closes, tuck the chin beside the opponent's shoulder
+			# and angle the long muzzle off the line between the two heads.
+			var turn=-b.motion_layer.grip_side*(.31 if i else .115)
+			look.x=lerpf(look.x,turn,b.motion_layer.lock)
 		neck[i]=neck[i].lerp(look,1.-exp(-14.*dt))
 		var r=rotation(neck[i])
 		var pivot=skull.basis.orthonormalized()

@@ -1,0 +1,144 @@
+extends SceneTree
+## Regression tests for both entries, pressure and release, and optional visuals.
+var b
+var errors=0
+var samples=0
+var deepest=0.
+var glove_gap=0.
+var smallest=9.
+var largest=0.
+var fastest=0.
+
+func verify(ok,label):
+	if not ok:
+		if errors<10:printerr("FAIL ",label)
+		errors+=1
+
+func _initialize():run.call_deferred()
+
+func head(d):
+	return d.rig.global_transform*d.rig.get_bone_pose(d.skull)
+
+func exercise(who,style):
+	b.reset_match()
+	b.start_round()
+	for k in 36:b._process(1./60.)
+	var m=b.motion_layer
+	m.ties=0 if not style else (style+3-who)%3
+	if style and m.ties==0:m.ties=3
+	if style:
+		b.pair.rotation.y=1.42 if who else -.32
+		b.pair.position=Vector3(1.71,0.,1.62)
+	m.begin_clinch(who)
+	var c=b.contacts
+	var before=c.serial
+	var planned=m.plan.size()
+	var covered=0
+	var last=[]
+	var paused=false
+	for i in 249:
+		b._process(1./60.)
+		if b.phase!="clinch":break
+		samples+=1
+		var hands=[]
+		for j in 4:
+			var a=c.arms[j]
+			var d=b.dynamics[a.owner]
+			var shown=d.actor.transform*d.hands[a.side].position
+			verify(a.hand.is_finite() and shown.distance_to(a.hand)<.0006,"glove follows hand")
+			if last.size():fastest=maxf(fastest,60.*a.hand.distance_to(last[j]))
+			hands.append(a.hand)
+			for k in range(j+1,4):
+				var z=c.arms[k].glove
+				glove_gap=maxf(glove_gap,z.r+a.glove.r-c.offset(z,a.glove).length())
+		last=hands
+		for a in c.core[0]:
+			for z in c.core[1]:
+				deepest=maxf(deepest,a.r+z.r-c.offset(a,z).length())
+		if m.lock>.94:
+			var l=(head(b.dynamics[0]).origin-head(b.dynamics[1]).origin).length()
+			smallest=minf(smallest,l)
+			largest=maxf(largest,l)
+			if m.clinch.controlled[0] and m.clinch.controlled[1]:
+				covered+=1
+			if not paused:
+				b.toggle_play()
+				var t=b.phase_time
+				var g=b.dynamics[0].hands[0].global_position
+				b._process(.09)
+				verify(b.phase_time==t and g==b.dynamics[0].hands[0].global_position,"frozen at tie-up")
+				b.toggle_play()
+				paused=true
+	verify(planned==2-style and (c.serial-before)==planned,"inside opportunities")
+	verify(b.phase=="live" and m.lock<.001 and covered>0,"separate and reset")
+	verify(b.walk.moving and b.distance_between>1.3,"return to independent movement")
+	if not planned:verify(b.hits==[0,0] and b.health==[100.,100.],"tied arms do not score")
+
+func details():
+	b.reset_match()
+	b.start_round()
+	b.state("live")
+	b.switch_motion("Guard",0.)
+	for k in 5:b._process(1./60.)
+	var kit=b.kit
+	var mat=b.secondary.get_node("Body").material_override
+	verify(mat.shader.get_shader_uniform_list().size()>=30,"shader parses")
+	verify(kit.visible_cuts and kit.ringside_detail,"both visual options on")
+	b.register_contact([0,"guard",1,.53,"hook",1])
+	b.apply_event([0,"miss",1,7.,"jab",1])
+	verify(kit.bruises[0].is_empty() and kit.cuts==Vector3.ZERO,"guard and miss stay clean")
+	b.register_contact([0,"hit",1,6.,"body",-1])
+	verify(kit.cuts==Vector3.ZERO,"body contacts spare the face")
+	var frame=head(b.dynamics[0])
+	b.register_contact([0,"hit",1,6.1,"cross",1],frame*Vector3(0.,-.034,.094))
+	b.register_contact([0,"hit",1,6.9,"hook",-1],frame*Vector3(-.061,.012,.07))
+	for k in 92:b._process(1./60.)
+	var marks=mat.get_shader_parameter("marks")
+	verify(marks.x>.3 and marks.y>.3 and marks.z<.001,"nose and correct brow")
+	verify(kit.bruises[0].size()==2 and mat.get_shader_parameter("contact_a").w>.1,"local bruising develops")
+	verify(mat.get_shader_parameter("sweat")>.01,"sweat after work")
+	var tr=mat.get_shader_parameter("head_to_rest")
+	var reference=Vector3(0.,1.548,-.018)
+	verify((tr*head(b.dynamics[0]).origin).distance_to(reference)<.001,"marks track the head")
+	b.toggle_play()
+	var t=kit.drip_clock
+	var score=b.hits.duplicate()
+	for k in 6:b._process(.05)
+	verify(kit.drip_clock==t and kit.shown_cuts==marks,"pause holds droplets")
+	var key=InputEventKey.new()
+	key.pressed=true
+	key.keycode=KEY_J
+	b.hud._input(key)
+	verify(mat.get_shader_parameter("marks")==Vector3.ZERO and kit.ringside_detail,"J only hides cuts")
+	b.hud.buttons.Wear.pressed.emit()
+	verify(not mat.get_shader_parameter("ringside_detail") and b.hits==score,"normal detail toggle")
+	key.keycode=KEY_U
+	b.hud._input(key)
+	b.hud.buttons.Marks.pressed.emit()
+	verify(mat.get_shader_parameter("marks")==marks and kit.ringside_detail,"both restored")
+	b.toggle_play()
+	b.decide()
+	for i in 92:b._process(.1)
+	verify(kit.cuts.x<.01 and kit.cuts.y<marks.y,"corner care")
+	b.reset_match()
+	verify(kit.shown_cuts==Vector3.ZERO and kit.bruises[0].is_empty() and kit.damp[0]==0.,"rematch clean")
+
+func run():
+	b=load("res://Match.tscn").instantiate()
+	b.random_seed=654
+	root.add_child(b)
+	b.set_process(false)
+	b.audio.enabled=false
+	await process_frame
+	for i in 2:
+		for variant in 3:
+			exercise(i,variant)
+			await process_frame
+	print("Clinch samples ",samples," head gap ",smallest," to ",largest," glove speed ",fastest," penetration ",deepest," / ",glove_gap)
+	verify(smallest>.205 and largest<.68,"sustained close position")
+	verify(deepest<.005 and glove_gap<.005,"no interpenetration in pressure and exit")
+	details()
+	b.queue_free()
+	await process_frame
+	print("CLINCH — ",errors," errors")
+	quit(1 if errors else 0)

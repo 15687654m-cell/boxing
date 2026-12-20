@@ -17,6 +17,15 @@ uniform vec4 cheek_r = vec4(0.);
 uniform vec4 ribs = vec4(0.);
 uniform vec4 chest_l = vec4(0.);
 uniform vec4 chest_r = vec4(0.);
+uniform mat4 head_to_rest;
+uniform vec3 marks=vec3(0.);
+varying vec3 rest_position;
+uniform bool ringside_detail=true;
+uniform vec4 contact_a=vec4(0.);
+uniform vec4 contact_b=vec4(0.);
+uniform vec4 contact_c=vec4(0.);
+uniform vec4 contact_d=vec4(0.);
+uniform float drip_clock=0.;
 uniform float sweat = 0.;
 uniform float strain = 0.;
 uniform float abdomen = 0.;
@@ -29,6 +38,7 @@ float grain(vec2 q){
 	return fract((z.x+z.y)*z.z);
 }
 void vertex() {
+	rest_position=(head_to_rest*vec4(VERTEX,1.)).xyz;
 	float radius = fur ? .159 : .115;
 	float d = distance(VERTEX,spot.xyz)/radius;
 	float compression=1.-smoothstep(.08,1.0,d);
@@ -52,6 +62,45 @@ float contusion(vec4 center,vec2 coord) {
 	float n=grain(floor(coord*94.0))-.5;
 	float outline=length(d+h*.24*up_axis)*mix(1.05,.86,center.w)+.005*n;
 	return center.w*(1.-smoothstep(.012,.077,outline));
+}
+// Short, antialiased traces on the face in its bind pose, in metres.
+// The outside ends of the brows are above the eye masks.
+float trace_line(vec2 p,vec2 a,vec2 b,float start_width,float end_width,float aa) {
+	vec2 path=b-a;
+	float u=clamp(dot(p-a,path)/max(.0000001,dot(path,path)),0.,1.);
+	float dist=length(p-a-u*path);
+	float width=mix(start_width,end_width,u);
+	return 1.-smoothstep(width-aa,width+aa,dist);
+}
+vec3 facial_marks(vec3 base,vec3 p,vec3 amount,float aa){
+	float signed_side=sign(p.x);
+	vec2 brow=vec2(abs(p.x)-.048,p.y-1.534);
+	float bruise=signed_side<0.?amount.y:amount.z;
+	float line=trace_line(brow,vec2(-.008,.003),vec2(.006,-.001),.0014,.0020,aa);
+	line=max(line,trace_line(brow,vec2(.006,-.001),vec2(.012,-.005),.0018,.0006,aa));
+	float tail=trace_line(brow,vec2(.011,-.004),vec2(.014,-.005-.018*bruise),.00105,.00066,aa);
+	float nose=trace_line(p.xy,vec2(.005,1.480),vec2(.0057,1.476-.009*amount.x),.00166,.00105,aa);
+	nose=max(nose,trace_line(p.xy,vec2(.0057,1.476-.009*amount.x),vec2(.007,1.475-.013*amount.x),.0011,.00072,aa));
+	float tint=bruise*(1.-smoothstep(.001,.019,length(brow*vec2(.7,1.38))));
+	float front=smoothstep(.033,.050,p.z)*(1.-smoothstep(.080,.093,p.z));
+	base*=mix(vec3(1.),vec3(.86,.43,.48),front*tint*.58);
+	float strength=front*max(amount.x*nose,bruise*max(line,tail*smoothstep(.30,.75,bruise)));
+	return mix(base,vec3(.21,.006,.009),min(strength*1.52,.88));
+}
+float recent_marks(vec2 uv) {
+	float k=max(contusion(contact_a,uv),contusion(contact_b,uv));
+	return max(k,max(contusion(contact_c,uv),contusion(contact_d,uv)));
+}
+// Tiny highlights move down two independent tracks. Local coordinates
+// keep them on the temples as the camera or the fighter turns.
+float bead(vec3 p,float seed,float clock,float heat,float aa){
+	float u=fract(clock*(.213+.043*seed)+seed);
+	vec2 at=vec2(.055+.006*seed+.003*sin(u*5.2),1.547-.082*u);
+	float fade=smoothstep(.02,.18,u)*(1.-smoothstep(.77,1.,u));
+	vec2 q=vec2(abs(p.x),p.y)-at;
+	float tip=1.-smoothstep(.0012-aa,.0026+aa,length(q*vec2(1.,.73)));
+	float trail=trace_line(q,vec2(0.),vec2(.001,.012*u),.0014,.0002,aa);
+	return (tip+.24*trail)*heat*fade*smoothstep(.026,.046,p.z);
 }
 void fragment() {
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
@@ -83,7 +132,14 @@ void fragment() {
 		}
 	}
 	if (skin_surface){
+		float aa=clamp(length(fwidth(rest_position.xy))*.43,.00027,.004);
+		if(dot(marks,marks)>.00001){
+			c=facial_marks(c,rest_position,marks,aa);
+		}
 		float bruising = max(max(mark(cheek_l,.054),mark(cheek_r,.054)),mark(ribs,.104));
+		if (ringside_detail) {
+			bruising=max(bruising,recent_marks(UV));
+		}
 		float flush = mark(spot,.117);
 		float noise = grain(floor(UV*490.));
 		vec3 hue=mix(vec3(.94,.39,.33),vec3(.39,.20,.43),smoothstep(.38,1.,bruising));
@@ -93,9 +149,28 @@ void fragment() {
 		c*=mix(vec3(1.),tint,clamp(chest*(.93+.09*noise),0.,.9));
 		vec2 grid = UV * vec2(430.,324.);
 		float drops = smoothstep(.91,.975,grain(floor(grid))) * (1.-smoothstep(.06,.27,length(fract(grid)-.5)));
+		if (ringside_detail) {
+			float dry=1.-sweat;
+			float heat=1.-dry*dry;
+			float fresnel=pow(grazing,2.);
+			float area=1.-smoothstep(.5,1.65,length(fwidth(grid)));
+			vec2 cells=UV*vec2(233.,202.);
+			vec2 q=fract(cells)-.5;
+			float offset=grain(floor(cells));
+			q+=vec2(.22,-.25)*(offset-.5);
+			float beads=smoothstep(.79,.92,offset)*(1.-smoothstep(.034,.232,length(q*vec2(1.,.86))));
+			float run=bead(rest_position,rest_position.x>0.?.17:.71,drip_clock,heat,aa);
+			c=c*(1.-heat*.049)+vec3(.055,.058,.069)*heat*(.23+fresnel);
+			c+=vec3(.37,.408,.44)*(beads*heat*area+run*.91);
+			drops=max(drops,beads*area);
+		}
 		c+=vec3(.14,.155,.17)*sweat*drops;
 		ROUGHNESS = clamp(.83-sweat*(.29+drops*.14),.36,1.);
 		SPECULAR = .16+sweat*.13;
+		if (ringside_detail) {
+			ROUGHNESS=max(.225,ROUGHNESS-sweat*.162);
+			SPECULAR+=.135*sweat;
+		}
 	} else {
 		float fold = sin(dot(world_pos-belly,up_axis)*318.+UV.x*21.);
 		if (kit_mask>.24){c*=1.-strain*.061*(1.-fold);}
@@ -103,6 +178,13 @@ void fragment() {
 		ROUGHNESS=fur?.9:.73;
 		SPECULAR=.23;
 		if (strands>.32) { ROUGHNESS=.49; SPECULAR=.33; }
+		if (ringside_detail && fur) {
+			float impact=max(max(mark(cheek_l,.059),mark(cheek_r,.059)),recent_marks(UV));
+			c*=mix(vec3(1.),vec3(.78,.45,.45),impact*.8)*(1.-sweat*.077);
+			ROUGHNESS-=.23*sweat;
+			SPECULAR+=.09*sweat;
+		}
+		if (ringside_detail && kit_mask>.24) { ROUGHNESS-=.1*sweat; }
 	}
 	// Compress only the brightest texels, preserving the original hue.
 	float peak=max(c.r,max(c.g,c.b));

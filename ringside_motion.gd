@@ -1,7 +1,6 @@
 extends RefCounted
 ## Motion layers in the local frame of the two synchronized clips.
 const Spring=preload("res://addons/second_order_dynamics/dynamics_vector3.gd")
-const HOLD_TIME=3.88
 const CROSS_TIME=2.28
 var game
 const Source=preload("res://mocap.gd")
@@ -12,6 +11,11 @@ var drives=[]
 var effort=[Vector3.ZERO,Vector3.ZERO]
 var next_tie=0.
 var lead=0
+var clinch
+var plan=[]
+var grip_side=1.
+var shoulder_turn=0.
+var weight_shift=0.
 var ties=0
 var rests=0
 var rest_health=[]
@@ -33,6 +37,7 @@ var blending=false
 func _init(bout):
 	game=bout
 	poses=preload("res://retarget.gd").new(game)
+	clinch=preload("res://boxing_clinch.gd").new(game,self)
 	for i in 2:
 		var spring=Spring.new()
 		spring.start_position=Vector3.ZERO
@@ -60,6 +65,7 @@ func rest_drives():
 		drives[i].velocity=Vector3.ZERO
 		effort[i]=Vector3.ZERO
 	poses.chair.hide()
+	plan.clear()
 	contacts.clear()
 	next_tie=game.age+game.rng.randf_range(17.,23.)
 
@@ -72,12 +78,14 @@ func wants_clinch():
 
 func begin_clinch(who):
 	lead=who
-	contacts=[[1.49,lead],[2.30,1-lead]]
+	grip_side=1. if who==0 else -1.
+	clinch.begin()
+	contacts=plan.duplicate(true)
 	ties+=1
-	length=HOLD_TIME
+	length=clinch.duration
 	game.state("clinch")
 	game.switch_motion("Guard",.32,game.Motion.BOOK.Guard.duration/length)
-	steps=[[.25,"step"],[.56,"hop"],[.92,"step"],[1.13,"mitt0"],[1.34,"swing"],[1.96,"step"],[2.15,"swing"],[2.62,"exhale"],[3.14,"step"],[3.45,"hop"]]
+	steps=clinch.sounds()
 
 func begin_break():
 	rests+=1
@@ -117,9 +125,10 @@ func tick(dt):
 		if cue=="breathing":game.audio.recovery(game.age)
 		else:game.audio.cue(cue,game.active_speed,.44 if cue=="mitt0" else .62)
 	if game.phase=="clinch":
-		lock=smoothstep(.12,1.14,t)*(1.-smoothstep(2.61,3.75,t))
+		clinch.phase(t)
 		while not contacts.is_empty() and t>=contacts[0][0]:
 			var striker=contacts.pop_front()[1]
+			if clinch.controlled[striker]:continue
 			var impact=game.rng.randf_range(1.95,2.85)
 			game.stamina[striker]=maxf(0.,game.stamina[striker]-3.2)
 			game.contacts.queue_strike([t,"hit",striker,impact,"body",1 if lead==0 else -1])
@@ -163,14 +172,11 @@ func travel():
 		game.pair.rotation.y=lerp_angle(game.angle_start,diagonal,smoothstep(0.,entry,t))
 		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))+2.54*outside
 	elif game.phase=="clinch":
-		var goal=game.anchor.clamp(Vector3(-1.86,0,-1.86),Vector3(1.86,0,1.86))
-		if game.demo:goal=game.anchor*.62
-		game.pair.position=game.anchor.lerp(goal,smoothstep(.12,1.3,game.phase_time))
-		game.pair.rotation.y=game.angle_start+(.224 if lead==0 else -.224)*smoothstep(.76,3.26,game.phase_time)
-		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.35,game.phase_time))-1.21*lock
+		clinch.travel()
 
 func release_grip():
 	lock=0.
+	plan.clear()
 	contacts.clear()
 	for d in game.dynamics:
 		for j in d.shown_pose.size():d.shown_pose[j]=d.actor.transform*d.shown_pose[j]
@@ -242,30 +248,35 @@ func posture(d,dt):
 	var travel_x=0.
 	var step_cycles=1.
 	if close:
-		var centered=-f*.31-rig.get_bone_pose_position(d.hip).x
-		travel_x=lerpf(f*.593,centered,tie)+(.015 if lead==0 else -.015)
+		var centered=-f*(.307+.008*weight_shift)-rig.get_bone_pose_position(d.hip).x
+		travel_x=lerpf(f*.586,centered,tie)+grip_side*.013
+		step_cycles=1.
 	elif rest:
 		travel_x=-f*(1.55 if i==0 else .99)
 		step_cycles=3. if not i else 2.
-	d.actor.position.x=travel_x*rate
-	d.actor.position.z=f*tie*(.121+.012*sway)
+	var step_in=clinch.entry(i,t) if close else rate
+	d.actor.position.x=travel_x*step_in
+	d.actor.position.z=f*tie*grip_side*(.124+.005*sway)
 	var hip=rig.get_bone_pose_position(d.hip)
 	var settle=Vector3(f*(.023*tired+.019*hurt_tilt*sway),-.039*tired-.043*hurt_tilt,.026*hurt_tilt*sway)
-	settle.y+=breath*(.006*tired+.012*low)-.047*tie-.029*low
+	settle.y+=breath*(.006*tired+.012*low)-(.057 if i==lead else .043)*tie-.029*low
 	settle.x+=f*(.018*sin(5.2*t)*tie-.023*away)
 	var pitch=.113*tired+.074*hurt_tilt+.093*low+.022*low*breath
-	pitch+=tie*(.171 if i==0 else .091)+tie*sin(4.4*t+float(i))*.024
+	pitch+=tie*(.184 if i==0 else .089)+tie*sin(4.4*t+float(i))*.014
 	var idle_u=fposmod(clock*.62+i*.31,1.)
 	var guard=Source.at("fighting-idle",idle_u,1)-Source.at("fighting-idle",0.,1)
-	var body_pulse=poses.inside(i,t,lead) if close else Vector3.ZERO
+	var body_pulse=clinch.strike(i,t) if close else Vector3.ZERO
 	settle+=Vector3(f*guard.x,guard.y,guard.z*f)*.28*room*intro
 	settle.x+=f*body_pulse.x*.024
 	pitch+=body_pulse.x*.062
-	var roll=.062*hurt_tilt*sway+f*tie*.087
-	var top=d.pivot(hip,Basis.from_euler(Vector3(roll,.05*hurt_tilt*sway+(.11 if lead else -.11)*body_pulse.x,-f*pitch)))
+	if close:
+		settle.x+=tie*(.018*grip_side*weight_shift+.009*f*shoulder_turn)
+		settle.z+=tie*grip_side*.014*shoulder_turn
+	var roll=.062*hurt_tilt*sway+f*tie*grip_side*(.124+.012*weight_shift)
+	var top=d.pivot(hip,Basis.from_euler(Vector3(roll,.05*hurt_tilt*sway+grip_side*(tie*(.055+.043*shoulder_turn)-.19*body_pulse.x),-f*pitch)))
 	top.origin+=settle
 	var skull=rig.get_bone_pose_position(d.skull)
-	var nod=d.pivot(skull-Vector3.UP*.14,Basis(Vector3.BACK,-f*(.129*tired+.158*hurt_tilt+.16*low+.143*tie)))
+	var nod=d.pivot(skull-Vector3.UP*.14,Basis(Vector3.BACK,-f*(.129*tired+.158*hurt_tilt+.16*low+.218*tie)))
 	d.move_bones(d.torso_bones,top)
 	d.move_bones(d.head_bones,top*nod)
 	for arm in 2:
@@ -283,13 +294,15 @@ func posture(d,dt):
 		for foot in 2:
 			var j=69+12*foot if i else 3+6*foot
 			var target=rig.get_bone_pose_position(j+2)
-			var cycle=step_cycles*rate
+			var cycle=step_cycles*step_in
 			var phase=fposmod(cycle,1.)
-			var ahead=(foot==1)==close
-			var half=smoothstep(0.,.61,phase) if ahead else smoothstep(.39,1.,phase)
-			var step=(floorf(cycle)+half)/step_cycles
-			target.x+=clampf(travel_x*(step-rate),-.147,.147)
-			target.y+=sin(half*PI)*(.064 if i else .073)
+			if close:
+				target=clinch.foot(d,foot,target,t,step_in,travel_x)
+			else:
+				var half=smoothstep(0.,.61,phase) if foot==0 else smoothstep(.39,1.,phase)
+				var step=(floorf(cycle)+half)/step_cycles
+				target.x+=clampf(travel_x*(step-rate),-.147,.147)
+				target.y+=sin(half*PI)*(.064 if i else .073)
 			d.steps.align(j,rig.get_bone_pose_position(j)+settle,target)
 
 	if rest:poses.sit(d,t,entry,exit_time)
@@ -333,35 +346,7 @@ func hands(d):
 			place_hand(d,arm,shoulder_at+low,Vector3(-1.,-.37,side*1.17),release)
 		return
 	if game.phase=="clinch":
-		var other=game.dynamics[1-d.id]
-		for arm in 2:
-			var sign_z=f*(1. if arm==0 else -1.)
-			var high=arm==lead
-			var j=shoulder(other,1-arm)
-			var at=other.rig.get_bone_pose_position(j)+other.actor.position-d.actor.position
-			var reach=Vector3(.092*f,.045+.016*sin(t*4.),.088*sign_z)
-			var pole=Vector3(-f,-.5,sign_z*1.94)
-			if not high:
-				reach=Vector3(-.118*f,-.171+.018*sin(t*5.),.089*sign_z)
-				pole=Vector3(-f,-1.7,.73*sign_z)
-				var strike=poses.inside(d.id,t,lead)
-				var torso=other.rig.get_bone_pose_position(other.hip)+other.actor.position-d.actor.position
-				if other.id:
-					var ribs=other.rig.get_bone_pose_position(6).lerp(other.rig.get_bone_pose_position(9),.29)
-					torso=ribs+other.actor.position-d.actor.position+Vector3(-f*.25,.025,sign_z*.060)
-				else:
-					var ribs=other.rig.get_bone_pose(1)*Vector3(.097,.248,.106)
-					torso=ribs+other.actor.position-d.actor.position+Vector3(-f*.219,.015,sign_z*.014)
-				var free=at+reach
-				free.x-=f*.137*strike.y
-				free.y-=.066*strike.y
-				# Hold the free glove outside the ribs until the short punch starts.
-				free.z+=sign_z*(strike.z+.08*strike.y+(.076 if d.id else .025))
-				reach=free.lerp(torso,strike.x)-at
-				pole.z+=sign_z*(.74*strike.x+.8*strike.y)
-			var clasp=smoothstep(.17,.95,lock)
-			at.z+=.125*sign_z*sin(PI*clasp)
-			place_hand(d,arm,at+reach,pole,clasp)
+		clinch.hands(d,t)
 	elif game.phase=="break":
 		for arm in 2:
 			var s=f*(1. if arm==0 else -1.)

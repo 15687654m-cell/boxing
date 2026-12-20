@@ -14,8 +14,7 @@ func _init(bout):
 	chair=preload("res://corner_chair.gd").new()
 	bout.add_child(chair)
 
-func inside(id,t,lead):
-	var time=t-(1.49 if id==lead else 2.30)
+func inside(time,lead):
 	if time<-.34 or time>.43:return Vector3.ZERO
 	var name="punch-jab" if lead==0 else "punch-cross"
 	var mark=.26 if lead==0 else .30

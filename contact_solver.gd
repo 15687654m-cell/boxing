@@ -213,9 +213,7 @@ func queue_strike(event):
 
 func planned():
 	if game.phase=="clinch":
-		var lead=game.motion_layer.lead
-		var first=game.phase_time<1.90
-		return [1.49 if first else 2.30,"hit",lead if first else 1-lead,0.,"body",1 if lead==0 else -1]
+		return game.motion_layer.clinch.planned()
 	if game.phase!="live":return []
 	var closest=.29
 	var ev=[]
@@ -251,7 +249,7 @@ func guide(ev):
 			score=gap
 			target=z
 	if inside:
-		target=core[other][3 if other else 4]
+		target=core[other][3 if other or game.motion_layer.lead==1 else 4]
 		score=target.gap(fist,arm.glove.r)
 	if not target or score>.179:return
 	var center=target.closest(fist)
@@ -400,6 +398,21 @@ func write_arm(a:Arm):
 
 func protect(cuffs:bool):
 	var largest=0.
+	if game.phase=="clinch":
+		# A glove pressing into an elbow in a crowded guard has to slide
+		# around the bent arm. Split the correction at the elbow and cuff.
+		for a:Arm in arms:
+			for other:Arm in arms:
+				if a==other:continue
+				var fix=shove(a.glove,other.lower,Vector3.UP)
+				var high=shove(a.glove,other.upper,Vector3.UP)
+				if high.length_squared()>fix.length_squared():fix=high
+				if fix.length_squared()<.000001:continue
+				largest=maxf(largest,fix.length_squared())
+				a.hand+=fix*.79
+				other.elbow-=fix*.21
+				a.refresh()
+				other.refresh()
 	# Final projection for the knuckles, including the glove cuff.
 	for a:Arm in arms:
 		if a.mobility<=0.:continue
@@ -520,7 +533,14 @@ func solve(dt:float):
 			for k in range(j+1,4):clear_arms(arms[j],arms[k])
 	for a:Arm in arms:elbows(a)
 	for i in 4:commit_arm(arms[i],i,dt)
-	if game.phase=="clinch":short_punch(ev_plan)
+	if game.phase=="clinch" and not ev_plan.is_empty():short_punch(ev_plan)
+	if game.phase=="clinch" and history.size()==4:
+		for i in 4:
+			var a:Arm=arms[i]
+			var max_rate=4.4 if a.force>.1 else 2.58
+			a.hand=history[i].hand.move_toward(a.hand,dt*max_rate)
+			a.elbow=history[i].elbow.move_toward(a.elbow,dt*3.1)
+			a.refresh()
 	if game.phase=="study" and history.size()==4:
 		for i in 4:
 			var a:Arm=arms[i]
@@ -538,6 +558,20 @@ func solve(dt:float):
 				var speed=8.6 if game.phase=="study" else 5.7
 				a.hand=history[i].hand.move_toward(a.hand,dt*speed)
 				a.refresh()
+	if game.phase=="clinch":
+		# Refit a compressed forearm without moving a glove off its contact.
+		for a:Arm in arms:
+			var d=game.dynamics[a.owner]
+			var low=a.hand.distance_to(a.elbow)
+			var top=a.elbow.distance_to(a.shoulder)
+			var amount=1.-smoothstep(.17,.285,minf(low,top+.043))
+			if amount<.001:continue
+			var hint=a.elbow-a.shoulder
+			var elbow=d.arms.elbow_ik(a.shoulder,a.hand,hint)
+			a.elbow=a.elbow.lerp(elbow,amount)
+			a.refresh()
+		for n in 5:
+			if protect(false)<.00000025:break
 	for a:Arm in arms:
 		if a.mobility>0.:write_arm(a)
 		else:rising_arm(a,dt)
