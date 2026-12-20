@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://bout.gd" id="1_bout"]
-[ext_resource type="PackedScene" path="res://Rina.scn" id="2_h"]
+[ext_resource type="PackedScene" path="res://Boxer.scn" id="2_h"]
 [ext_resource type="PackedScene" path="res://Rocky.scn" id="3_r"]
 [ext_resource type="PackedScene" path="res://Ring.scn" id="5_a"]
 [ext_resource type="PackedScene" path="res://Spectator.tscn" id="6_s"]

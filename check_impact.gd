@@ -46,7 +46,7 @@ func run():
 		require(take is AudioStreamWAV and take.get_length()>.20 and take.get_length()<1.25 and take.data.size()>12000,"sample")
 	for e in [[0,"guard",1,.24,"jab",1],[0,"miss",1,0.,"cross",-1],[0,"hit",0,6.6,"cross",-1]]:
 		bout.apply_event(e)
-		require(audio.pending==-1,"no reaction to guard, miss or Rina attacking")
+		require(audio.pending==-1,"no reaction to guard, miss or Shiho attacking")
 	bout.hud.reaction_slider.value=0
 	bout.apply_event([0,"hit",1,4.0,"jab",1])
 	require(audio.pending==-1,"volume at zero")
@@ -102,7 +102,7 @@ func run():
 	require(before_end and bout.phase=="ready" and not bout.demo,"get-up and exit")
 	require(lands==[0,1],"two ground contacts")
 	require(played.count("guard")==1 and contacts.size()==8,"eight hits and one block")
-	require(voiced.size()==5,"only five accepted hits to Rina")
+	require(voiced.size()==5,"only five accepted hits to Shiho")
 	require(step_max<.16,"no abrupt head jumps")
 	require(audio.pending==-1 and not audio.voice.playing,"stop on reset")
 	require(did_pause and did_slow,"pause and quarter speed")

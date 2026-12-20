@@ -15,7 +15,7 @@ var record_sample=0
 var victory_id=-1
 var preview=false
 var motion_layer
-var fighters = ["Рина", "Рокки"]
+var fighters = ["Шихо", "Рокки"]
 const LOW_COST = ["Jab", "Probe", "Slip", "Cover", "Pull"]
 const COMBOS = ["Double", "HighLow", "Inside", "Pressure", "OneTwo", "Rush", "Pivot", "Flurry"]
 const SINGLE = ["Hook", "Uppercut", "Body", "Cross", "Jab"]
@@ -108,6 +108,7 @@ func _ready():
 		add_child(rig)
 		dynamics[i].motors=rig
 		rig.setup(self,dynamics[i])
+	secondary.sync_pose()
 	camera.update_view(self, 2.0)
 	hud.refresh(self)
 
@@ -361,6 +362,7 @@ func register_contact(event):
 		hits[i] += 1
 		if b == 0:
 			secondary.blink = 1.0
+			secondary.flinch=clampf(value*.17,.32,1.)
 			audio.struck(event[4],event[3])
 	if practice:health[b]=maxf(health[b],1.)
 	var scripted_fall = demo and not practice and current in ["R_Hook","H_Uppercut"]
@@ -511,7 +513,7 @@ func _process(dt):
 				dyn.steps.support(self,elapsed)
 				dyn.finish_pose(clip_time,elapsed)
 			pose_updated = false
-		secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(real_time))
+		secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(real_time),phase=="end" and winner==0,phase in ["live","clinch","study"])
 	if not paused and phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
 	audio.music_tick(real_time,phase=="ready")
 	kit.update(0. if paused else real_time*active_speed)

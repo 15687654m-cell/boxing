@@ -13,7 +13,7 @@ func _initialize():
 func run():
 	var main_path = ProjectSettings.get_setting("application/run/main_scene")
 	check(main_path == "res://Match.tscn" and FileAccess.file_exists(main_path), "main scene at project root")
-	for scene_file in ["Rina.scn","Rocky.scn","Ring.scn","Samples.scn","Ringside.scn"]:
+	for scene_file in ["Boxer.scn","Rocky.scn","Ring.scn","Samples.scn","Ringside.scn"]:
 		var dependencies = ResourceLoader.get_dependencies("res://"+scene_file)
 		for path in dependencies:
 			var resolved=path.split("::")[-1]
@@ -40,13 +40,16 @@ func run():
 		var material = actor.get_node("LeftGlove/Leather").get_active_material(0)
 		check(material is ShaderMaterial and material.get_shader_parameter("leather") != null,"glove material")
 	check(b.hud.size.x>=1200,"UI covers the viewport")
-	for part in ["Face","Body"]:
+	var atlas_widths={"Body":6144,"Outfit":8192,"Hair":4096,"Tongue":260}
+	for part in atlas_widths:
 		var section=b.secondary.get_node(part)
-		check(section.get_blend_shape_count()==10,"motion channels "+part)
-		check(section.skin==b.secondary.get_node("Body").skin and section.skin.get_bind_count()==15,"rig "+part)
-		check(section.mesh.surface_get_array_len(0)>1800,"geometry "+part)
-		check(section.get_active_material(0).get_shader_parameter("atlas").get_width()==4096,"atlas")
-	check(b.secondary.get_node("Skeleton3D").get_bone_count()==15,"Rina rig")
+		check(section.get_blend_shape_count()==(13 if part=="Body" else 0),"motion channels "+part)
+		check(section.skin==b.secondary.get_node("Body").skin and section.skin.get_bind_count()==289,"rig "+part)
+		check(section.skeleton==NodePath("../Rigify") and section.mesh.surface_get_array_len(0)>100,"skinned geometry "+part)
+		check(section.get_active_material(0).get_shader_parameter("atlas").get_width()==atlas_widths[part],"atlas "+part)
+	check(b.secondary.get_node("Skeleton3D").get_bone_count()==15,"physics targets")
+	var native=b.secondary.get_node("Rigify")
+	check(native.get_bone_count()==289 and native.find_bone("DEF-Head")>=0,"Shiho Rigify")
 	check(b.get_node("Formation/Rocky/Skeleton3D").get_bone_count()==114,"kangaroo rig")
 	for i in 2:
 		var actor=b.pair.get_child(i)

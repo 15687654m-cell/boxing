@@ -1,7 +1,7 @@
 @tool
 extends Node3D
 ## Independent follow-through for hair and the supported chest.
-## Both are driven by their own animated attachment via existing mesh shape keys.
+## The visible character uses only the author’s original deform rig and facial targets.
 const Spring = preload("res://secondary_motion.gd")
 @export_range(0.0,1.5,.05) var hair_response: float = 1.0
 @export_range(0.0,1.5,.05) var chest_response: float = 1.0
@@ -17,11 +17,23 @@ var lids=0.
 var jaw=0.
 var soft=[Vector3.ZERO,Vector3.ZERO]
 var soft_v=[Vector3.ZERO,Vector3.ZERO]
-var layers=[]
+var transfer
+var flinch=0.
+var smile=0.
+var focus=0.
+var keys={}
+var swing_amount=0.
+var trail_amount=0.
+var sight=Vector2.ZERO
+var gaze=Vector2.ZERO
+var opponent: Skeleton3D
 
 func _ready():
-	layers=[$Body,$Face]
 	if not Engine.is_editor_hint():
+		opponent=get_node("../Rocky/Skeleton3D")
+		transfer=preload("res://rigify_motion.gd").new(self)
+		for j in $Body.get_blend_shape_count():
+			keys[$Body.mesh.get_blend_shape_name(j)]=j
 		chains=preload("res://springs.gd").new()
 		chains.name="ResponseRig"
 		add_child(chains)
@@ -36,8 +48,18 @@ func restart():
 	chest.reset()
 	blink = 0
 	exhale = 0
+	flinch=0.
+	focus=0.
+	smile=0.
+	jaw=0.
+	lids=0.
+	swing_amount=0.
+	trail_amount=0.
+	sight=Vector2.ZERO
+	gaze=Vector2.ZERO
+	if transfer:face()
 
-func follow(dt,age,energy,eyes_closed,voiced=0.0):
+func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=false):
 	if dt <= .000001: return
 	var head = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(2)
 	var thorax = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)
@@ -73,11 +95,47 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0):
 		if chest_response==0.:
 			soft[j]=Vector3.ZERO
 			soft_v[j]=Vector3.ZERO
-	for layer in layers:
-		layer.set_blend_shape_value(0,.91*sin(breath_phase))
-		layer.set_blend_shape_value(1,abs_shift)
-		layer.set_blend_shape_value(2,swing)
-		layer.set_blend_shape_value(3,trail)
-		for j in 2:
-			for k in 3:
-				layer.set_blend_shape_value(4+3*j+k,clampf(soft[j][k]/[.017,.018,.011][k],-1.,1.))
+	swing_amount=swing
+	trail_amount=trail
+	flinch=move_toward(flinch,0.,dt*2.7)
+	smile=move_toward(smile,1. if celebrating else 0.,dt*2.1)
+	focus=move_toward(focus,1. if fighting else 0.,dt*3.1)
+	if eyes_closed:jaw=0.
+	else:jaw=clampf(jaw+.03+.08*(.5+.5*sin(breath_phase))*(.24+effort),0.,1.)
+	# Keep the chin tucked while looking at the opponent. Let recoil and falls take over.
+	var look=Vector2.ZERO
+	if fighting and not eyes_closed:
+		var aim=opponent.global_transform*opponent.get_bone_global_pose(28).origin
+		var offset=head.affine_inverse()*aim
+		var engage=smoothstep(.95,1.30,head.origin.y)*smoothstep(.10,.51,offset.z)*(1.-flinch)
+		look=Vector2(atan2(offset.x,offset.z),atan2(offset.y,Vector2(offset.x,offset.z).length()))*engage
+	var neck=Vector2(clampf(look.x*.4,-.115,.115),clampf(look.y*.65,-.10,.275))
+	sight=sight.lerp(neck,1.-exp(-12.*dt))
+	var eye_shift=(look-sight).limit_length(.118)*(1.-lids)
+	gaze=gaze.lerp(eye_shift,1.-exp(-23.*dt))
+	face()
+	sync_pose()
+
+func sync_pose():
+	transfer.update(soft,swing_amount,trail_amount,sin(breath_phase),sight,gaze)
+
+func expression(key,weight):
+	$Body.set_blend_shape_value(keys[key],clampf(weight,0.,1.))
+
+func face():
+	# Closed lids, expression and speech each share a limited weight budget.
+	var opened=1.-lids
+	var calm=(1.-flinch)*(1.-smile)
+	expression("KK Eyes_default_cl",lids*(1.-flinch))
+	expression("KK Eyes_squeeze_cl",lids*flinch)
+	expression("KK Eyes_serious_op",opened*focus*calm*.68)
+	expression("KK Eyes_pain_op",opened*flinch)
+	expression("KK Eyes_smile_op",opened*smile*.7)
+	expression("KK Eyebrows_serious_op",focus*calm*.44)
+	expression("KK Eyebrows_angry_op",flinch*.42)
+	expression("KK Eyebrows_worried_op",flinch*.21)
+	expression("KK Mouth_smile_op",smile*.71)
+	expression("KK Mouth_a_small_op",jaw*(1.-smile)*.74)
+	expression("KK Mouth_u_small_op",jaw*(1.-smile)*.24)
+	expression("KK Mouth_angry_op",flinch*(1.-jaw)*.75)
+	expression("KK Mouth_serious_2_cl",focus*calm*(1.-jaw)*.51)

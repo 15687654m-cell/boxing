@@ -94,7 +94,6 @@ func slider(where,y,start,stop,value,action):
 func connect_controls(bout):
 	game = bout
 	button(self,"Camera","Автокамера",189,toggle_views)
-	button(self,"Fighter","Мира",126,cycle_boxer)
 	button(self,"Start","НАЧАТЬ БОЙ",254,game.toggle_play,true)
 	button(self,"Demo","Демо   D",117,game.toggle_demo)
 	button(self,"SkipRest","Пропустить   Enter",196,game.motion_layer.skip_break)
@@ -118,7 +117,7 @@ func connect_controls(bout):
 	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
 	preferences = panel(Vector2(330,584))
 	caption(preferences,"НАСТРОЙКИ",16)
-	breath_label=caption(preferences,"Дыхание "+game.kit.GENITIVE[game.kit.chosen],59)
+	breath_label=caption(preferences,"Дыхание Шихо",59)
 	breath_slider = slider(preferences,84,0,100,52,breath_changed)
 	caption(preferences,"Голос после попадания",121)
 	reaction_slider = slider(preferences,146,0,100,86,reaction_changed)
@@ -176,11 +175,9 @@ func build_kit():
 	var close=button(locker,"CloseKit","×",40,close_panels)
 	close.size.y=35
 	close.position=Vector2(390,10)
-	for i in game.kit.BOXERS.size():
-		var tab=button(locker,"Boxer"+str(i),game.kit.BOXERS[i],132,pick_boxer.bind(i))
-		tab.position=Vector2(18+140*i,54)
-		tab.size.y=42
-		tab.tooltip_text=game.kit.LOOKS[i]
+	var original=button(locker,"Original","Вернуть исходный цвет бикини",412,restore_suit)
+	original.position=Vector2(18,54)
+	original.size.y=42
 	for i in 3:
 		var y=110+82*i
 		kit_names.append(caption(locker,"",y))
@@ -197,20 +194,16 @@ func build_kit():
 	study.position=Vector2(235,363)
 	study.size.y=43
 	study.tooltip_text="Показ записей захвата движений CMU"
-	var note=caption(locker,"8  ·  Глазами девушки       9  ·  Глазами Рокки",423)
+	var note=caption(locker,"8  ·  Глазами Шихо       9  ·  Глазами Рокки",423)
 	note.add_theme_color_override("font_color",PAPER)
 	refresh_kit()
 
 func refresh_kit():
-	var chosen=game.kit.chosen
-	var who=game.kit.GENITIVE[chosen]
-	for i in game.kit.BOXERS.size():
-		var tab=buttons["Boxer"+str(i)]
-		tab.text=("●   " if i==chosen else "")+game.kit.BOXERS[i]
-		tab.add_theme_color_override("font_color",AMBER if i==chosen else PAPER)
+	buttons.Original.text="●    Исходный цвет бикини" if game.kit.outfit<0 else "Вернуть исходный цвет бикини"
 	for i in 3:
 		var selection=game.kit.picks[i] if i<2 else game.kit.outfit
-		kit_names[i].text=["Перчатки "+who,"Перчатки Рокки",("Форма " if chosen==0 else "Бикини ")+who][i]+"    /    "+game.kit.NAMES[selection]
+		var shade=game.kit.NAMES[selection] if selection>=0 else "Оригинал"
+		kit_names[i].text=["Перчатки Шихо","Перчатки Рокки","Бикини Шихо"][i]+"    /    "+shade
 		for state in ["normal","hover","pressed"]:
 			for k in swatches[i].size():
 				var col=Color(game.kit.COLORS[k])
@@ -241,7 +234,6 @@ func layout():
 	var y = size.y - 84.0
 	buttons.SkipRest.position=Vector2(x*.5-98,y-79)
 	buttons.Camera.position = Vector2(20,y)
-	buttons.Fighter.position = Vector2(217,y)
 	buttons.Start.position = Vector2(x*.5-190,y-4)
 	buttons.Demo.position = Vector2(x*.5+74,y)
 	buttons.Pause.position = Vector2(x*.5-157,y)
@@ -280,15 +272,9 @@ func select_view(index):
 	game.camera.choose(index)
 	close_panels()
 
-func cycle_boxer():
-	pick_boxer((game.kit.chosen+1)%game.kit.BOXERS.size())
-
-func pick_boxer(index):
-	game.kit.choose(index)
-	for i in [5,7]:buttons["View"+str(i)].text=str(i+1)+"    "+game.camera.names[i]
-	breath_label.text="Дыхание "+game.kit.GENITIVE[game.kit.chosen]
+func restore_suit():
+	game.kit.set_outfit(-1)
 	refresh_kit()
-	refresh(game)
 
 func speed():
 	game.speed_index = (game.speed_index+1)%game.SPEEDS.size()
@@ -358,7 +344,6 @@ func _input(event):
 				KEY_D: game.toggle_demo()
 				KEY_T: game.toggle_demo(true)
 				KEY_C: select_view((game.camera.mode+1)%9)
-				KEY_L: cycle_boxer()
 				KEY_P: game.preview_victory()
 				KEY_B: game.toggle_study()
 				KEY_G: change_quality()
@@ -410,7 +395,7 @@ func _unhandled_input(event):
 
 func refresh(bout):
 	var starting = bout.phase in ["ready","end"]
-	for key in ["Camera","Fighter","Sound","Options","Kit"]:
+	for key in ["Camera","Sound","Options","Kit"]:
 		buttons[key].visible = ui_visible
 	buttons.Return.visible = not ui_visible
 	buttons.SkipRest.visible=ui_visible and bout.phase=="break" and not bout.paused and not bout.motion_layer.skip and bout.phase_time<bout.motion_layer.exit_time and not locker.visible and not view_panel.visible and not preferences.visible
@@ -428,8 +413,6 @@ func refresh(bout):
 	buttons.Rate.text = str(bout.active_speed).trim_suffix(".0").replace(".",",")+"×"
 	buttons.Sound.text = "Звук выкл." if bout.audio.muted else "Звук вкл."
 	buttons.Camera.text = bout.camera.names[bout.camera.mode]+"   ▴"
-	buttons.Fighter.text = bout.fighters[0]+"   ›"
-	buttons.Fighter.tooltip_text="L   Следующая боксёрша   ·   K   Выбор модели и формы"
 	buttons.Demo.text="Демо" if bout.camera.mode==3 else "Демо   D"
 	toast_time = maxf(0.0,toast_time-get_process_delta_time())
 	queue_redraw()
@@ -481,7 +464,7 @@ func _draw():
 		banner="ПАУЗА"
 		subtitle="Камера доступна"
 	elif game.phase=="ready" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
-		words("B   Мокап     ·     D   Демо     ·     K   Форма     ·     L   Боксёрша     ·     4   Полёт     ·     8 / 9   Вид из глаз     ·     P   Победа",0,size.y-109,size.x,15)
+		words("B   Мокап     ·     D   Демо     ·     K   Форма     ·     4   Полёт     ·     8 / 9   Вид из глаз     ·     P   Победа",0,size.y-109,size.x,15)
 	elif game.phase=="study" and game.camera.mode!=3:
 		words("Захват движений   /   CMU   143_23   +   80_10        ·        B   Выход",0,size.y-105,size.x,15)
 	elif game.phase=="intro":

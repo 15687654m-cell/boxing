@@ -80,7 +80,7 @@ func run():
 	game.secondary.chest_response=0
 	game.secondary.hair_response=0
 	game._process(1./60)
-	verify(game.secondary.get_node("Face").get_blend_shape_value(2)==0 and game.secondary.get_node("Body").get_blend_shape_value(5)==0,"response controls")
+	verify(game.secondary.transfer.lean==Vector2.ZERO and game.secondary.soft[0]==Vector3.ZERO and game.secondary.soft[1]==Vector3.ZERO,"response controls")
 	print("Wrist error %.4f mm, support drift %.3f mm, min. clearance %.3f mm" % [1000.*max_wrist_error,1000.*max_slip,1000.*floor_min])
 	print("Support frames ",supported,", peak angular step %.2f degrees at 60 fps" % largest_turn)
 	print("ARMS — ",errors," errors")

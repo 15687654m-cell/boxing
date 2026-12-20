@@ -37,42 +37,52 @@ func run():
 	c.walls(game)
 	for j in 4:
 		verify(ring.get_node("Ropes"+str(j)).cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED,"visible ropes")
-	verify(kit.chosen==1 and game.fighters[0]=="Мира","default")
+	verify(game.fighters==["Шихо","Рокки"] and not h.buttons.has("Fighter"),"single pairing")
+	var actor=game.secondary
+	var sk=actor.get_node("Rigify")
+	var body=actor.get_node("Body")
+	var fabric=actor.get_node("Outfit").material_override
+	verify(kit.outfit==-1 and not fabric.get_shader_parameter("custom_color"),"original colors")
 	h.toggle_kit()
 	h.buttons.Dye2_3.pressed.emit()
 	h.buttons.Dye0_2.pressed.emit()
-	var player=game.secondary.get_node("AnimationPlayer")
-	var bones=game.secondary.get_node("Skeleton3D")
-	var sections=[]
-	for i in [1,2,0]:
-		h.buttons["Boxer"+str(i)].pressed.emit()
-		verify(kit.chosen==i and c.names[5]==kit.BOXERS[i] and h.buttons.View7.text.ends_with(kit.GENITIVE[i]),"model and UI")
-		verify(game.secondary.get_node("AnimationPlayer")==player and game.secondary.get_node("Skeleton3D")==bones,"shared rig")
-		var count=0
-		for key in ["Face","Body"]:
-			var part=game.secondary.get_node(key)
-			var mat=part.material_override
-			verify(part.get_blend_shape_count()==10 and part.skin.get_bind_count()==15,"shape keys and binds")
-			verify(mat.get_shader_parameter("fighter_style")==i,"style")
-			verify(mat.get_shader_parameter("team_color")==Color(kit.COLORS[3]) and kit.picks[0]==2,"palette retained")
-			var arr=part.mesh.surface_get_arrays(0)
-			count+=arr[Mesh.ARRAY_INDEX].size()/3
-			var w=arr[Mesh.ARRAY_WEIGHTS]
-			var id=arr[Mesh.ARRAY_BONES]
-			for j in range(0,w.size(),4):
-				verify(absf(w[j]+w[j+1]+w[j+2]+w[j+3]-1.)<.001,"normalized weights")
-				for k in 4:verify(id[j+k]>=0 and id[j+k]<15,"bone index")
-		sections.append(count)
-		print(kit.BOXERS[i]," ",count," triangles")
-	verify(sections[0]>sections[1] and sections[1]>100000 and sections[2]==146711,"three silhouettes")
+	verify(kit.picks[0]==2 and kit.outfit==3 and fabric.get_shader_parameter("custom_color"),"palette")
+	h.buttons.Original.pressed.emit()
+	verify(kit.picks[0]==2 and kit.outfit==-1 and not fabric.get_shader_parameter("custom_color"),"reset only clothing")
 	h.close_panels()
+	verify(sk.get_bone_count()==289 and actor.keys.size()==13,"original skin and face")
 	game.toggle_play()
-	for j in 120:game._process(1./60)
-	var rem=game.remaining
-	var now=game.current
-	var pose=bones.get_bone_global_pose(1)
-	h.buttons.Fighter.pressed.emit()
-	verify(kit.chosen==1 and game.current==now and rem==game.remaining and bones.get_bone_global_pose(1)==pose,"instant in-place switch")
+	var worst=0.
+	var poses=0
+	for j in 145:
+		game._process(1./60)
+		for i in 2:
+			var joint=sk.find_bone("DEF-"+("Left" if i else "Right")+" wrist")
+			var glove=game.dynamics[0].hands[i]
+			var target=glove.position-glove.basis.y.normalized()*.098
+			worst=maxf(worst,target.distance_to(sk.get_bone_global_pose(joint).origin))
+		if j%8==0:
+			for n in sk.get_bone_count():
+				verify(sk.get_bone_global_pose(n).is_finite(),"finite skeleton")
+				poses+=1
+	print(poses," joint samples, maximum wrist error ",worst*1000.," mm")
+	verify(worst<.0005,"wrists and cuffs")
+	game.apply_event([.0,"hit",1,5.0,"body",-1])
+	game._process(1./60)
+	var channel=actor.keys["KK Eyes_squeeze_cl"]
+	var squint=body.get_blend_shape_value(channel)
+	verify(squint>.1 and body.get_blend_shape_value(actor.keys["KK Eyebrows_angry_op"])>.1,"facial reaction")
+	var hold=sk.get_bone_global_pose(sk.find_bone("DEF-Head"))
+	game.toggle_play()
+	for j in 8:game._process(1./60)
+	verify(hold==sk.get_bone_global_pose(sk.find_bone("DEF-Head")) and squint==body.get_blend_shape_value(channel),"pause freezes face and rig")
+	game.toggle_play()
+	game.reset_match()
+	game.preview_victory()
+	for j in 45:game._process(1./60)
+	verify(body.get_blend_shape_value(actor.keys["KK Mouth_smile_op"])>.4,"win expression")
+	game.reset_match()
+	game.toggle_play()
 	for i in 9:
 		h.select_view(i)
 		for j in 6:game._process(1./60)

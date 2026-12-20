@@ -20,12 +20,12 @@ func run():
 	verify(is_equal_approx(b.dynamics[0].gain,.45) and is_equal_approx(b.dynamics[1].gain,.45),"impact setting")
 	hud.impact_slider.value=100.
 	var actor=b.secondary
-	verify(actor.get_node("Body").visible and not actor.has_node("Boots"),"uploaded model without footwear")
+	verify(actor.get_node("Outfit").visible and actor.get_node("Rigify").get_bone_count()==289,"downloaded outfit")
 	hud.buttons.Kit.pressed.emit()
 	verify(hud.locker.visible,"wardrobe")
 	for i in 8:
 		hud.swatches[2][i].pressed.emit()
-		verify(k.outfit==i and actor.get_node("Body").material_override.get_shader_parameter("team_color")==Color(k.COLORS[i]),"clothing palette")
+		verify(k.outfit==i and actor.get_node("Outfit").material_override.get_shader_parameter("team_color")==Color(k.COLORS[i]),"clothing palette")
 	for who in 2:
 		for i in 8:
 			var untouched=k.picks[1-who]

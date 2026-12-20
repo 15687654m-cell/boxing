@@ -2,16 +2,14 @@ shader_type spatial;
 render_mode world_vertex_coords, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
 uniform vec4 albedo : source_color = vec4(1.);
-uniform int fighter_style=0;
+uniform bool hair=false;
+uniform bool skin_surface=false;
+uniform bool custom_color=false;
 uniform bool athlete=false;
 uniform bool full_lighting=true;
 uniform vec4 team_color : source_color=vec4(1.,.51,.07,1.);
-uniform float close_eyes=0.;
-uniform float speak=0.;
-uniform bool lining = false;
 uniform bool fabric = false;
 uniform bool fur = false;
-uniform bool cutout = false;
 uniform vec4 omit = vec4(0.);
 uniform vec4 spot = vec4(0.);
 uniform vec4 cheek_l = vec4(0.);
@@ -35,8 +33,7 @@ void vertex() {
 	float d = distance(VERTEX,spot.xyz)/radius;
 	float compression=1.-smoothstep(.08,1.0,d);
 	VERTEX -= normalize(NORMAL)*compression*spot.w*.016;
-	bool suit=fighter_style==0 ? (UV.y<.593 || UV.y>.701 && UV.y<.90) : (UV.y<.727 || UV.y>.822);
-	if (fabric || (athlete && UV.y>.5 && suit)){
+	if (fabric && UV2.x>.5){
 		float fold = sin(dot(VERTEX-belly,up_axis)*318.+UV.x*21.);
 		VERTEX += (up_axis*.0022 + NORMAL*(.00075*fold+.0011))*strain;
 	}
@@ -58,34 +55,15 @@ float contusion(vec4 center,vec2 coord) {
 }
 void fragment() {
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
-	vec2 p=UV;
-	bool face=athlete && p.x<.50 && p.y<.50;
-	if(face){
-		float lid=1.-smoothstep(.017,.041,abs(p.y-.268));
-		p.y+=(p.y-.268)*close_eyes*4.*lid;
-		float jaw=1.-smoothstep(.004,.023,abs(p.y-.359));
-		p.y-=(p.y-.359)*speak*.71*jaw;
-	}
-	vec4 tex = texture(atlas, p);
-	if (cutout && tex.a<.38){discard;}
-	vec3 c = (lining ? vec3(1.) : tex.rgb)*albedo.rgb;
-	float kit_mask=athlete ? tex.a : 0.;
-	float strands=athlete ? smoothstep(.23,.71,UV2.x) : 0.;
-	if (athlete){
-		c*=mix(vec3(1.),team_color.rgb,kit_mask);
-		// Red-brown root colour, strand highlight and baked soft occlusion.
-		float fiber=UV.x*438.+4.1*sin(UV.y*23.+UV.x*18.);
-		float shine=exp(-pow(abs((UV.y-.182)*13.),2.));
-		float sheen=clamp(UV2.y*.92+.105*shine+.038*sin(fiber),0.,1.);
-		float shade=1.-clamp(UV2.y,0.,1.);
-		c*=mix(vec3(1.),vec3(.54,.42,.41),shade*.89);
-		vec3 locks=mix(vec3(.105,.009,.017),vec3(.76,.107,.049),sheen);
-		if(fighter_style==1)locks=mix(vec3(.008,.009,.028),vec3(.11,.145,.32),sheen*sheen);
-		if(fighter_style==2)locks=mix(vec3(.25,.125,.095),vec3(1.,.876,.62),sheen);
-		if(fighter_style==2 && face && abs(p.y-.268)<.025 && abs(abs(p.x-.25)-.062)<.021 && c.b>c.r*1.35){
-			c=vec3(c.g,c.r,c.b*.68);
-		}
-		c=mix(c,locks,strands);
+	if (athlete && omit.w>0. && UV2.y>.5) { discard; }
+	vec4 tex = texture(atlas, UV);
+	if (athlete && tex.a<.38){discard;}
+	vec3 c=tex.rgb*albedo.rgb;
+	float kit_mask=fabric ? UV2.x : 0.;
+	float strands=hair ? 1. : 0.;
+	if (custom_color && kit_mask>.5){
+		float lightness=clamp(.65+1.6*max(c.r,max(c.g,c.b)),.55,1.42);
+		c=team_color.rgb*lightness;
 	}
 	if(!FRONT_FACING){ NORMAL=-NORMAL; }
 	float grazing=1.-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.,1.);
@@ -95,7 +73,7 @@ void fragment() {
 		if (strands>.35) {
 			float thread=sin(UV.x*1487.+cos(UV.y*94.)*2.7);
 			c*=1.+thread*.04*fine;
-			c+=rim*(fighter_style==1 ? vec3(.035,.044,.086) : vec3(.082,.036,.023));
+			c+=rim*vec3(.035,.044,.086);
 		} else if (kit_mask>.31) {
 			float fabric_lod=1.-smoothstep(.00014,.00064,length(fwidth(UV)));
 			float thread=sin(UV.y*8260.)*sin(UV.x*5750.);
@@ -104,7 +82,7 @@ void fragment() {
 			c+=rim*vec3(.034,.012,.007);
 		}
 	}
-	if (!fabric && !fur && kit_mask<.24 && strands<.32 && (face || !athlete || UV.y>.5 || UV.x>.5)){
+	if (skin_surface){
 		float bruising = max(max(mark(cheek_l,.054),mark(cheek_r,.054)),mark(ribs,.104));
 		float flush = mark(spot,.117);
 		float noise = grain(floor(UV*490.));
@@ -120,7 +98,7 @@ void fragment() {
 		SPECULAR = .16+sweat*.13;
 	} else {
 		float fold = sin(dot(world_pos-belly,up_axis)*318.+UV.x*21.);
-		if (fabric || kit_mask>.24){c*=1.-strain*.061*(1.-fold);}
+		if (kit_mask>.24){c*=1.-strain*.061*(1.-fold);}
 		if(strands>.32){c*=.95+.045*cos(UV.x*1074.+sin(UV.y*80.));}
 		ROUGHNESS=fur?.9:.73;
 		SPECULAR=.23;

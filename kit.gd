@@ -1,21 +1,10 @@
 extends RefCounted
 const COLORS = ["ff962b","eb273b","3377ff","13c8a6","ac58ea","f95fa0","faf4dc","282938"]
 const NAMES = ["Янтарь","Алый","Синий","Мята","Фиолетовый","Розовый","Белый","Графит"]
-const BOXERS=["Рина","Мира","Вега"]
-const GENITIVE=["Рины","Миры","Веги"]
-const LOOKS=["Короткие рыжие волосы, спортивная форма","Высокий хвост, спортивное бикини","Светлое каре, спортивное бикини"]
-var chosen=1
-var base_mesh={}
-var base_atlas
-var models={
-	"Body":preload("res://assets/MiraBody.res"),
-	"Face":preload("res://assets/MiraFace.res")
-}
-var new_atlas=preload("res://assets/MiraColor.res")
-const KEY = "user://gym.cfg"
+const KEY = "user://ringside_solo.cfg"
 var quality=1
 var motion_on=true
-var outfit = 0
+var outfit = -1
 var picks = [0,1]
 var gloves = []
 var game
@@ -38,10 +27,9 @@ func _init(bout):
 	volatile_run = DisplayServer.get_name()=="headless"
 	var cfg=ConfigFile.new()
 	if not volatile_run and cfg.load(KEY)==OK:
-		chosen=clampi(int(cfg.get_value("look","boxer",1)),0,BOXERS.size()-1)
 		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
 		motion_on=bool(cfg.get_value("look","motion",true))
-		outfit=clampi(int(cfg.get_value("look","outfit",0)),0,7)
+		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
 		game.light_scale=clampf(float(cfg.get_value("look","light",1.)),.65,1.30)
 		score=clampf(float(cfg.get_value("look","music",.25)),0.,1.)
 		for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,i)),0,COLORS.size()-1)
@@ -60,45 +48,24 @@ func _init(bout):
 			var base=mesh.get_active_material(0)
 			var mat=ShaderMaterial.new()
 			mat.shader=preload("res://surface.gdshader")
+			mat.set_shader_parameter("atlas",base.albedo_texture)
 			if i==0:
-				base_mesh[str(mesh.name)]=mesh.mesh
-				base_atlas=base.get_shader_parameter("atlas")
-				mat.set_shader_parameter("atlas",base_atlas)
 				mat.set_shader_parameter("athlete",true)
+				mat.set_shader_parameter("fabric",mesh.name=="Outfit")
+				mat.set_shader_parameter("hair",mesh.name=="Hair")
+				mat.set_shader_parameter("skin_surface",mesh.name=="Body")
 			else:
-				mat.set_shader_parameter("atlas",base.albedo_texture)
 				mat.set_shader_parameter("albedo",base.albedo_color)
 				mat.set_shader_parameter("fur",true)
 			mesh.material_override=mat
 			surface[i].append([mesh,mat])
-	choose(chosen,false)
 	set_outfit(outfit,false)
 	game.audio.music_level=score
 	game.capture_layer.influence=1. if motion_on else 0.
 
-# Only replace skinned surfaces. The skeleton, gloves, pose, impacts and score stay alive.
-func choose(index,store=true):
-	chosen=clampi(index,0,BOXERS.size()-1)
-	for entry in surface[0]:
-		var part=entry[0]
-		var key=str(part.name)
-		if chosen==0:
-			part.mesh=base_mesh[key]
-		elif chosen==2 and key=="Face":
-			part.mesh=base_mesh[key]
-		else:
-			part.mesh=models[key]
-		entry[1].set_shader_parameter("atlas",base_atlas if chosen==0 else new_atlas)
-		entry[1].set_shader_parameter("fighter_style",chosen)
-	game.fighters[0]=BOXERS[chosen]
-	game.camera.names[5]=BOXERS[chosen]
-	game.camera.names[7]="Глазами "+GENITIVE[chosen]
-	if store:save()
-
 func save():
 	if volatile_run:return
 	var cfg=ConfigFile.new()
-	cfg.set_value("look","boxer",chosen)
 	cfg.set_value("look","quality",quality)
 	cfg.set_value("look","motion",motion_on)
 	cfg.set_value("look","outfit",outfit)
@@ -114,7 +81,9 @@ func tint(index,choice,store=true):
 
 func set_outfit(choice,store=true):
 	outfit=choice
-	for e in surface[0]:e[1].set_shader_parameter("team_color",Color(COLORS[choice]))
+	for e in surface[0]:
+		e[1].set_shader_parameter("custom_color",choice>=0)
+		e[1].set_shader_parameter("team_color",Color(COLORS[choice]) if choice>=0 else Color.WHITE)
 	if store:save()
 
 func clear():
@@ -140,7 +109,7 @@ func hit(i,kind,hand,damage):
 			# Use the last displayed position, not the raw track being advanced now.
 			var point=last_contacts[side[i]]
 			if point.is_finite() and point.z>.02 and point.z<.29 and absf(point.x)<.19 and absf(point.y-.30)<.18:
-				side[i]=0 if point.distance_squared_to(Vector3(-.044,.344,.147))<point.distance_squared_to(Vector3(.046,.338,.15)) else 1
+				side[i]=0 if point.distance_squared_to(Vector3(-.118,.239,.147))<point.distance_squared_to(Vector3(.118,.239,.147)) else 1
 			var h=side[i]
 			chest_marks[h]=minf(1.,chest_marks[h]+.61*force)
 
@@ -170,8 +139,8 @@ func update(dt):
 			for hand in 2:
 				var glove=game.dynamics[1].hands[hand]
 				last_contacts[hand]=inv*(glove.global_position+glove.global_basis.y*.060)
-		var left=body*Vector3(-.044,.344,.147)
-		var right=body*Vector3(.046,.338,.15)
+		var left=body*Vector3(-.118,.239,.147)
+		var right=body*Vector3(.118,.239,.147)
 		if torso[i] and not i:
 			punch=rib.lerp(left if side[i]==0 else right,.68)
 		for entry in surface[i]:
@@ -180,8 +149,6 @@ func update(dt):
 			mat.set_shader_parameter("spot",v4(punch,fresh[i]))
 			mat.set_shader_parameter("omit",v4(head.origin+head.basis.z*(.106 if i else .0),(.239 if i else .137) if game.camera.mode==7+i else 0.))
 			if i:continue
-			mat.set_shader_parameter("close_eyes",game.secondary.lids)
-			mat.set_shader_parameter("speak",game.secondary.jaw)
 			mat.set_shader_parameter("cheek_l",v4(cheek[0],wear[i].x))
 			mat.set_shader_parameter("cheek_r",v4(cheek[1],wear[i].y))
 			mat.set_shader_parameter("ribs",v4(rib,wear[i].z))

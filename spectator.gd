@@ -1,5 +1,5 @@
 extends Camera3D
-var names = ["Автокамера", "Вблизи", "Сверху", "Свободная", "За Рокки", "Рина", "Рокки","Глазами Рины","Глазами Рокки"]
+var names = ["Автокамера", "Вблизи", "Сверху", "Свободная", "За Рокки", "Шихо", "Рокки","Глазами Шихо","Глазами Рокки"]
 var last_view=-1
 var sight=Vector3.ZERO
 var mode = 0
@@ -73,7 +73,7 @@ func update_view(bout,dt):
 	if changed:
 		set_cull_mask_value(2,mode!=7)
 		set_cull_mask_value(3,mode!=8)
-		for key in ["Face"]:
+		for key in ["Hair","Tongue"]:
 			bout.secondary.get_node(key).layers=2
 		bout.pair.get_child(1).get_node("Lashes").layers=4
 		last_view=mode

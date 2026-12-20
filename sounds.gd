@@ -93,7 +93,7 @@ func cue(tag, speed=1.0, gain=1.0):
 	if has_output:source.play()
 	cue_started.emit(tag,db_to_linear(source.volume_db),source.pitch_scale)
 
-# Called only for successful, unblocked blows to Rina.
+# Called only for successful, unblocked blows to Shiho.
 func struck(kind, power):
 	if muted or not enabled or reaction_level <= .001: return
 	var options = (SOFT if kind=="jab" else (HEAVY if kind=="body" or power>=7.0 else SHORT)).duplicate()

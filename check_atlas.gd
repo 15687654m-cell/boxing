@@ -19,9 +19,8 @@ func go():
 	var m=b.motion_layer
 	var d=b.dynamics[0]
 	var r=b.dynamics[1]
-	b.hud.pick_boxer(0)
 	var tri=0
-	for key in ["Face","Body"]:
+	for key in ["Body","Outfit","Hair","Tongue"]:
 		var mesh=b.secondary.get_node(key).mesh
 		var arr=mesh.surface_get_arrays(0)
 		tri+=arr[Mesh.ARRAY_INDEX].size()/3
@@ -29,8 +28,8 @@ func go():
 		var ix=arr[Mesh.ARRAY_BONES]
 		for k in range(0,w.size(),4):
 			verify(absf(w[k]+w[k+1]+w[k+2]+w[k+3]-1.)<.001,"normalized skin")
-			for j in 4:verify(ix[k+j]>=0 and ix[k+j]<15,"bone index")
-	verify(tri==146711,"optimized FBX")
+			for j in 4:verify(ix[k+j]>=0 and ix[k+j]<289,"bone index")
+	verify(tri==149050,"Shiho body, outfit, hair, tongue")
 	print("Skin verified ",tri," triangles")
 	b.toggle_play()
 	b.toggle_play()
