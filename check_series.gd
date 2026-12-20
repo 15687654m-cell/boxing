@@ -1,0 +1,151 @@
+extends SceneTree
+## The corner, the per-round lottery and both possible finishes on each side.
+const DT=1./60.
+var b
+var failures=0
+var chair
+var fixed
+
+func _initialize():run.call_deferred()
+
+func verify(ok:bool,what:String):
+	if ok:return
+	if failures<10:printerr("FAIL ",what)
+	failures+=1
+
+func step():
+	b.advance_frame(DT)
+	verify(chair.visible and chair.global_transform.is_equal_approx(fixed),"seat moved")
+	verify(b.phase=="break" or b.motion_layer.poses.seating==0.,"sitting outside break")
+
+func corner(angle:float):
+	b.reset_match()
+	b.start_round()
+	b.state("live")
+	b.pair.rotation.y=angle
+	b.pair.position=Vector3(1.05,0.,-.84)
+	b.switch_motion("Guard",0.)
+	for frame in 6:step()
+	b.decide()
+	var d=b.dynamics[0]
+	var seated=0
+	for frame in 660:
+		step()
+		if b.phase!="break":break
+		for j in [5,11]:
+			var foot=chair.to_local(d.rig.global_transform*d.rig.get_bone_pose_position(j))
+			if absf(foot.z)<.30:verify(foot.x>.30,"foot crossed chair "+str(foot))
+			if b.motion_layer.outside>.99:
+				var thigh=chair.to_local(d.rig.global_transform*d.rig.get_bone_pose_position(j-2))
+				var knee=chair.to_local(d.rig.global_transform*d.rig.get_bone_pose_position(j-1))
+				verify(knee.x>=(thigh.x+foot.x)*.5-.01,"backwards knee at chair")
+		if b.phase_time<b.motion_layer.entry+1.2:continue
+		if seated<30:
+			var hip=chair.to_local(d.rig.global_transform*d.rig.get_bone_pose_position(d.hip))
+			verify(absf(hip.x)<.14 and absf(hip.z)<.13 and absf(hip.y-.565)<.039,"seat contact")
+			seated+=1
+			if seated==30:b.motion_layer.skip_break()
+	verify(seated==30 and b.round_id==2 and b.phase=="intro","return after seated pause")
+
+func lottery():
+	var enabled=0
+	var knockouts=0
+	var count=10000
+	var s=b.series
+	b.reset_match()
+	b.rng.seed=739
+	verify(b.rope_series_chance==3.,"default chance")
+	for k in count:
+		b.rng.randi()
+		s.schedule()
+		if is_finite(s.due):enabled+=1
+		if s.draw_knockout():knockouts+=1
+		s.clear()
+	print("Selected ",enabled," / ",count,". KO rolls ",knockouts," / ",count)
+	verify(enabled>225 and enabled<375 and knockouts>4800 and knockouts<5200,"per-round and KO draws")
+	b.rope_series_chance=0.
+	b.start_round()
+	verify(is_inf(s.due),"disabled series")
+	b.rope_series_chance=100.
+	b.start_round()
+	verify(is_finite(s.due),"forced series")
+	b.reset_match()
+	b.toggle_demo()
+	verify(is_inf(s.due),"demo unaffected")
+	b.reset_match()
+
+func play(id:int,ko:bool,wall:Vector3):
+	b.reset_match()
+	b.start_round()
+	b.state("live")
+	b.pair.rotation.y=atan2(-wall.z,wall.x)+(0. if id else PI)
+	b.switch_motion("Guard",0.)
+	for k in 6:step()
+	var s=b.series
+	var prev=b.contacts.serial
+	var held=0
+	var attempts=0
+	var landed=0
+	var peak=0.
+	var furthest=0.
+	b.health[id]=97. if ko else 1.
+	s.begin(id,wall)
+	s.outcome=ko
+	var cable=s.rail
+	var clock=b.remaining
+	for k in 480:
+		step()
+		if b.contacts.serial>prev:
+			attempts+=1
+			prev=b.contacts.serial
+			if b.contacts.last.result=="hit":landed+=1
+			if attempts<3:verify(b.phase=="live" and b.health[id]>0.,"premature knockdown")
+		if s.grip>.999:
+			held+=1
+			for arm in 2:
+				var p=b.pair.global_transform*b.contacts.arms[2*id+arm].glove.b
+				var x=p.dot(cable.tangent)
+				var bend=cable.profile(3,x)+cable.profile(7,x)
+				peak=maxf(peak,bend)
+				var gap=Vector2(p.dot(wall)-b.ropes.EDGE-bend,p.y-1.35+.135*bend).length()
+				furthest=maxf(furthest,gap)
+			if held==15:
+				b.toggle_play()
+				var t=b.remaining
+				b.advance_frame(.5)
+				verify(t==b.remaining and s.grip>.999,"pause during series")
+				b.toggle_play()
+		if not s.active:break
+	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"both gloves on loaded top rope")
+	verify(attempts==3 and landed>=2 and b.hits[1-id]==landed,"confirmed punches only")
+	verify(b.remaining<clock-2. and is_inf(s.due),"clock or second series")
+	if ko:
+		for k in 150:step()
+		verify(b.phase=="end" and b.winner==1-id and b.knockout and b.health[id]==0.,"KO result")
+		verify(b.dynamics[id].landings==1 and b.motion_layer.rests==0,"single fall and no break after KO")
+	else:
+		verify(b.phase=="live" and b.health[id]==1. and not b.knockout,"survival at low HP")
+		verify(b.walk.rope_rebounds[id]>0,"rope release")
+		for k in 48:step()
+		verify(b.walk.pos[id].dot(wall)<2.78 and not s.active,"step away after release")
+	print("Defender ",id," side ",wall," knockout ",ko," hits ",landed," held ",held," frames, max cable distance ",furthest)
+
+func run():
+	b=load("res://Match.tscn").instantiate()
+	b.random_seed=111
+	root.add_child(b)
+	b.use_manual_clock()
+	b.audio.enabled=false
+	await process_frame
+	chair=b.motion_layer.poses.chair
+	fixed=chair.global_transform
+	verify(chair.visible and fixed.origin.x<-2.35 and fixed.origin.z>2.35,"permanent seat")
+	verify(b.walk.limit(fixed.origin).distance_to(fixed.origin)>.8,"corner reserved")
+	for angle in [PI*.25,-PI*.75,PI*.75]:corner(angle)
+	lottery()
+	for i in 2:
+		for j in 4:play(i,j%2==1,b.ropes.NORMALS[j])
+	b.queue_free()
+	await process_frame
+	print("SERIES — ",failures," errors")
+	quit(1 if failures else 0)

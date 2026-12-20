@@ -64,7 +64,6 @@ func rest_drives():
 		drives[i].compute_constants()
 		drives[i].velocity=Vector3.ZERO
 		effort[i]=Vector3.ZERO
-	poses.chair.hide()
 	poses.seating=0.
 	plan.clear()
 	contacts.clear()
@@ -95,10 +94,10 @@ func begin_break():
 	recovered=0.
 	skip=false
 	length=8. if game.demo else float(game.rest_seconds)
-	entry=CROSS_TIME if game.demo else minf(length*.38,CROSS_TIME+game.pair.position.length()*.54)
+	entry=CROSS_TIME if game.demo else minf(length*.38,CROSS_TIME+.67+game.pair.position.length()*.46+absf(angle_difference(game.pair.rotation.y,poses.CORNER_ANGLE))*.43)
 	exit_time=length-CROSS_TIME
-	poses.chair.show()
-	game.switch_motion("Guard",.33,game.Motion.BOOK.Guard.duration/length)
+	var rate=game.Motion.BOOK.Guard.duration/length
+	game.switch_motion("Guard",.36*rate,rate)
 	steps=[]
 	for i in 5:steps.append([.31+.361*i,"step" if i%2==0 else "hop"])
 	steps.append([2.31,"breathing"])
@@ -151,7 +150,7 @@ func tick(dt):
 		for i in 2:
 			game.health[i]=minf(100.,rest_health[i]+recovered)
 			game.stamina[i]=minf(100.,rest_stamina[i]+recovered)
-		outside=smoothstep(.06,entry,t)*(1.-smoothstep(exit_time,length-.08,t))
+		outside=smoothstep(.06,entry-.36,t)*(1.-smoothstep(exit_time+.12,length-.08,t))
 		if t>=length-.000001:
 			outside=0.
 			game.round_id+=1
@@ -161,17 +160,12 @@ func tick(dt):
 
 func travel():
 	if game.phase=="break":
-		var diagonal=PI*.25+roundf((game.angle_start-PI*.25)/(PI*.5))*PI*.5
 		var t=game.phase_time
-		poses.chair.rotation.y=diagonal
-		poses.chair.position=Vector3(-2.51,0,0).rotated(Vector3.UP,diagonal)
-		# Slide the seat in and take it out along the corner diagonal.
-		var show=smoothstep(.04,1.25,t)*(1.-smoothstep(exit_time+.18,exit_time+1.44,t))
-		poses.chair.visible=show>.001
-		poses.chair.position+=Vector3(-1.73,0,0).rotated(Vector3.UP,diagonal)*(1.-show)
-		game.pair.position=game.anchor*(1.-smoothstep(0.,entry,t))
-		game.pair.rotation.y=lerp_angle(game.angle_start,diagonal,smoothstep(0.,entry,t))
-		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))+2.54*outside
+		# Return from the ropes before opening up along the fixed diagonal.
+		# Both fighters reach their seats before the descent starts.
+		game.pair.position=game.anchor*(1.-smoothstep(0.,entry*.70,t))
+		game.pair.rotation.y=lerp_angle(game.angle_start,poses.CORNER_ANGLE,smoothstep(.0,entry-.38,t))
+		game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))+(poses.SEAT_DISTANCE+.03)*outside
 	elif game.phase=="clinch":
 		clinch.travel()
 
@@ -250,8 +244,8 @@ func posture(d,dt):
 		travel_x=lerpf(f*.586,centered,tie)+grip_side*.013
 		step_cycles=1.
 	elif rest:
-		travel_x=-f*(1.55 if i==0 else .99)
-		step_cycles=3. if not i else 2.
+		travel_x=-f*(poses.SEAT_DISTANCE-1.36 if i==0 else .99)
+		step_cycles=4. if not i else 2.
 	var step_in=clinch.entry(i,t) if close else rate
 	d.actor.position.x=travel_x*step_in
 	d.actor.position.z=f*tie*grip_side*(.124+.005*sway)
@@ -301,7 +295,16 @@ func posture(d,dt):
 				var step=(floorf(cycle)+half)/step_cycles
 				target.x+=clampf(travel_x*(step-rate),-.147,.147)
 				target.y+=sin(half*PI)*(.064 if i else .073)
-			d.steps.align(j,rig.get_bone_pose_position(j)+settle,target)
+				if rest and not i:
+					# Bring the rear foot forward before settling back onto the
+					# cushion. Keep both heels in front of the wooden frame.
+					var ready=smoothstep(.72,.99,step_in)
+					var stance=-poses.SEAT_DISTANCE+.44-d.actor.position.x
+					target.x=lerpf(target.x,stance,ready)
+					target.z=lerpf(target.z,.19 if foot==0 else -.19,ready)
+			var facing_seat=smoothstep(.52,.81,step_in) if rest and not i else 0.
+			var forward_knee=Vector3(.51,-.22,.075 if foot==0 else -.075)
+			d.steps.align(j,rig.get_bone_pose_position(j)+settle,target,forward_knee,facing_seat)
 
 	if rest:poses.sit(d,t,entry,exit_time)
 

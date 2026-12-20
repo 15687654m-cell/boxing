@@ -151,7 +151,7 @@ func rebound(i,normal,amount):
 	if initiative!=i:press_until=minf(press_until,b.age+.61)
 
 func hit(i,power,blocked,inward=Vector3.ZERO):
-	if not moving:return
+	if not moving or b.series.striking:return
 	var dir=(pos[i]-pos[1-i]).normalized()
 	var normal=inward.slide(UP)
 	if normal.length_squared()>.01:
@@ -164,7 +164,10 @@ func limit(p):
 	if absf(v.x)+absf(v.z)>5.39:
 		var normal=Vector3(signf(v.x),0,signf(v.z)).normalized()
 		v-=normal*(v.dot(normal)-5.39/sqrt(2.))
-	return v
+	# Reserve the seat and space for the feet in the occupied corner.
+	var to_seat=-b.motion_layer.poses.chair.basis.x
+	var depth=v.dot(to_seat)-(b.motion_layer.poses.SEAT_DISTANCE-.84)
+	return v-to_seat*maxf(0.,depth)
 
 func frame():
 	var line=pos[1]-pos[0]
@@ -174,6 +177,11 @@ func frame():
 
 func move(dt,gap,blend):
 	if dt<=0.:return
+	if b.series.active:
+		var last=pos.duplicate()
+		b.series.move_pair(gap)
+		foot_motion(last,dt,0. if not b.series.striking else 1.,not b.series.striking)
+		return
 	if b.age>=press_until:
 		initiative=1-initiative
 		press_until=b.age+rng.randf_range(4.7,8.1)
@@ -219,6 +227,9 @@ func move(dt,gap,blend):
 		var first=0 if pos[0].length_squared()<pos[1].length_squared() else 1
 		pos[first]=limit(pos[first]+axis*missing*(1. if first else -1.))
 	frame()
+	foot_motion(old,dt,contact,walking)
+
+func foot_motion(old,dt,contact,walking):
 	for i in 2:
 		delta[i]=delta[i].lerp((pos[i]-old[i])/dt,1.-exp(-14.*dt))
 		var v=delta[i].limit_length(1.32)
@@ -255,7 +266,7 @@ func prepare_fall():
 	var reach=axis*(-2.13 if b.loser==0 else 1.86)
 	var margin=Vector3(2.94,0.,2.94)
 	var end=b.anchor+reach
-	fall_shift=end.clamp(-margin,margin)-end
+	fall_shift=limit(end.clamp(-margin,margin))-end
 
 func landing(root,t):
 	var p=b.anchor+root.rotated(UP,b.angle_start)

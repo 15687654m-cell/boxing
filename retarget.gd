@@ -3,6 +3,9 @@ extends RefCounted
 const Source=preload("res://mocap.gd")
 const WINS=["victory","victory-fist-pump","cheer-two-arms"]
 var game
+# The seat is permanent. Its local +X faces the centre of the ring.
+const CORNER_ANGLE=PI*.25
+const SEAT_DISTANCE=3.54
 var chair
 var seating=0.
 var clip="sitting-idle"
@@ -13,6 +16,9 @@ func _init(bout):
 	game=bout
 	chair=preload("res://corner_chair.gd").new()
 	bout.add_child(chair)
+	chair.rotation.y=CORNER_ANGLE
+	chair.position=-chair.basis.x*SEAT_DISTANCE
+	chair.show()
 
 func inside(time,lead):
 	if time<-.34 or time>.43:return Vector3.ZERO
@@ -54,7 +60,8 @@ func sit(d,t,entry,leaving):
 	var fox=Source.at("sit",animal_u,0)
 	var nose=Source.at("sit",animal_u,1)-fox
 	var down=seating*depth
-	var goal=Vector3(-2.51+(root.x+.33)*.39,.565+(root.y-.54)*.98,root.z)
+	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
+	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
 	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
 	var local_goal=goal-d.actor.position
 	var center=hips.lerp(local_goal,seating)
@@ -74,7 +81,7 @@ func sit(d,t,entry,leaving):
 		var foot=Source.at(clip,u,9+2*arm)
 		var j=69+12*arm if animal else 3+6*arm
 		var side=f*(1. if arm==0 else -1.)
-		var target=Vector3(-2.51+.33+foot.x,.118,side*.206)-d.actor.position
+		var target=Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)-d.actor.position
 		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
 		if animal:
 			var paw=Source.at("sit",animal_u,9+arm*2)-fox
@@ -83,7 +90,7 @@ func sit(d,t,entry,leaving):
 		var old=rig.get_bone_pose_position(j+2)-motion.origin
 		var progress=seating*(.54+.46*depth)
 		var planted=old.lerp(target,progress)
-		planted.y=lerpf(old.y,target.y,seating)+.046*sin(PI*progress)
+		planted.y=lerpf(old.y,target.y,seating)+(.046*sin(PI*progress) if animal else 0.)
 		d.steps.align(j,rig.get_bone_pose_position(j),planted,pole,seating)
 	if animal:
 		d.falls.floor_y=0.

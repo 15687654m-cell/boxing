@@ -223,7 +223,7 @@ func planned():
 		if interval<closest:
 			ev=e
 			closest=interval
-	return ev
+	return game.series.punch(ev) if game.series.striking and not ev.is_empty() else ev
 
 func guide(ev):
 	# Retarget existing punches to the new silhouettes, within anatomical reach.
@@ -251,7 +251,7 @@ func guide(ev):
 	if inside:
 		target=core[other][3 if other or game.motion_layer.lead==1 else 4]
 		score=target.gap(fist,arm.glove.r)
-	if not target or score>.179:return
+	if not target or score>(.34 if game.series.striking else .179):return
 	var center=target.closest(fist)
 	var normal=(fist-center).normalized()
 	var approach=Vector3(-game.dynamics[who].facing,0,0)
@@ -261,7 +261,7 @@ func guide(ev):
 		normal=Vector3(approach.x,.16,side*.12 if other else .04).normalized()
 	elif normal.dot(approach)<.15:normal=(normal+approach*.55).normalized()
 	var point=center+normal*(target.r+arm.glove.r-.003)
-	var delta=(point-fist).limit_length(.118)*amount
+	var delta=(point-fist).limit_length(.22 if game.series.striking else .118)*amount
 	# Protract the shoulder slightly at full extension instead of stretching the wrist.
 	var add=minf(.035*amount,maxf(0.,(arm.hand+delta).distance_to(arm.shoulder)-arm.reach))
 	if add>.0001:
@@ -466,17 +466,19 @@ func elbows(a:Arm):
 		a.elbow+=fix.limit_length(.043)
 		a.refresh()
 
-func short_punch(ev):
+func finish_punch(ev,series=false):
 	# A bent arm can finish a short inside stroke without extending the shoulder.
 	# Follow the surface normal only during the last few centimetres of the swing.
-	var w=1.-smoothstep(.028,.114,absf(game.phase_time-ev[0]))
+	var now_at=game.clip_time if series else game.phase_time
+	var w=1.-smoothstep(.028,.114,absf(now_at-ev[0]))
 	if w<=0.:return
 	var who=int(ev[2])
 	var arm:Arm=arms[2*who+int(ev[5]>0)]
 	var nearest=INF
 	var delta=Vector3.ZERO
+	var region=HEAD if series else BODY
 	for z:Zone in core[1-who]:
-		if z.kind!=BODY:continue
+		if z.kind!=region:continue
 		var diff=offset(arm.glove,z)
 		var gap=diff.length()-z.r-arm.glove.r
 		if gap<nearest:
@@ -484,6 +486,14 @@ func short_punch(ev):
 			nearest=gap
 	if nearest>.088:return
 	var goal=arm.hand+delta*w
+	if series:
+		var extension=clampf(goal.distance_to(arm.shoulder)-arm.reach,0.,.028*w)
+		var lean=(goal-arm.shoulder).normalized()*extension
+		arm.shoulder+=lean
+		arm.upper.a=arm.shoulder
+		var d=game.dynamics[who]
+		var j=game.motion_layer.shoulder(d,arm.side)
+		d.rig.set_bone_pose_position(j,d.actor.transform.affine_inverse()*arm.shoulder)
 	arm.hand=arm.shoulder+(goal-arm.shoulder).limit_length(arm.reach)
 	arm.elbow+=delta*w*.34
 	arm.refresh()
@@ -533,7 +543,8 @@ func solve(dt:float):
 			for k in range(j+1,4):clear_arms(arms[j],arms[k])
 	for a:Arm in arms:elbows(a)
 	for i in 4:commit_arm(arms[i],i,dt)
-	if game.phase=="clinch" and not ev_plan.is_empty():short_punch(ev_plan)
+	if not ev_plan.is_empty() and (game.phase=="clinch" or game.series.striking):
+		finish_punch(ev_plan,game.series.striking)
 	if game.phase=="clinch" and history.size()==4:
 		for i in 4:
 			var a:Arm=arms[i]
@@ -588,6 +599,8 @@ func solve(dt:float):
 		if contact.result=="miss":
 			game.next_attacker=1-int(ev[2])
 			game.opponent_can_reply=true
+			game.series.after_punch(ev)
+			if game.phase=="down":break
 			continue
 		var confirmed=ev.duplicate()
 		confirmed[1]=contact.result
@@ -596,6 +609,7 @@ func solve(dt:float):
 		elif contact.region==BODY:confirmed[4]="body"
 		elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
 		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward)
+		game.series.after_punch(ev)
 		if game.phase=="down":break
 	previous=[core[0],core[1]]
 	history=arms.duplicate()

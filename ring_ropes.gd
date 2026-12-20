@@ -253,6 +253,7 @@ func update(dt):
 				if i==1:
 					for bone in [93,96,99,102]:
 						s.touch(1,d.rig.global_transform*d.rig.get_bone_pose_position(bone),.066)
+				if b.series.striking and i==b.series.defender:b.series.load_rope(s)
 				var force=0.
 				for k in 4:
 					force=maxf(force,s.load_at[i*4+k])
@@ -266,7 +267,7 @@ func update(dt):
 		contact[i]=force
 		push[i]=push[i].lerp(normals[i]*force,1.-exp(-16.*dt))
 		dwell[i]=dwell[i]+dt if force>.045 else 0.
-		if dwell[i]>.225 and b.phase=="live" and b.walk.moving:
+		if dwell[i]>.225 and b.phase=="live" and b.walk.moving and not b.series.active:
 			var hip=b.walk.pos[i].dot(normals[i])
 			if hip<2.53:continue
 			if dwell[i]<.225+dt and b.age-last_sound>.62:

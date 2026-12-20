@@ -18,6 +18,7 @@ var motion_layer
 var contacts
 var walk
 var ropes
+var series
 var vision
 var opening_health=[100.,100.]
 var opening_hits=[0,0]
@@ -31,6 +32,8 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 @export_range(7,60,1) var rest_seconds: int = 60
 @export_range(10, 180, 5) var round_seconds: int = 180
 @export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.50
+## Chance in percent for a single rope series in a regulation round.
+@export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0
 @export_range(0.0,1.35,.05) var reaction_strength: float = 1.0
 @export_range(0.0,.22,.01) var floor_restitution: float = .12
@@ -94,6 +97,7 @@ func _ready():
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
+	series=preload("res://rope_series.gd").new(self)
 	vision=preload("res://eye_contact.gd").new(self)
 	motion_layer=preload("res://ringside_motion.gd").new(self)
 	kit=preload("res://kit.gd").new(self)
@@ -160,6 +164,7 @@ func reset_round(returned=false):
 	contacts.reset()
 	walk.reset()
 	ropes.reset()
+	series.clear()
 	vision.reset()
 	remaining = round_seconds
 	if not returned:
@@ -193,6 +198,7 @@ func start_round():
 	if returned:
 		for dyn in dynamics:last.append([dyn.shown_pose.duplicate(),dyn.shown_hands.duplicate()])
 	reset_round(returned)
+	series.schedule()
 	if returned:
 		pair.rotation.y=heading
 		for i in 2:
@@ -263,6 +269,7 @@ func select_exchange():
 			return
 		switch_motion(demo_clip,.255,.95)
 		return
+	if series.exchange():return
 	if distance_between<=2.13 and motion_layer.wants_clinch():
 		var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
 		motion_layer.begin_clinch(initiator)
@@ -360,7 +367,7 @@ func apply_event(event):
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
 	elif sound == "hit" or sound == "guard":
-		contacts.queue_strike(event)
+		contacts.queue_strike(series.punch(event) if series.striking else event)
 	elif sound == "swing":
 		var i = int(Motion.BOOK[current].id)
 		if i >= 0:
@@ -378,7 +385,12 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	var impulse=event[3]*rng.randf_range(.91,1.12)
 	var value=impulse*(1. if demo else damage_scale)
 	walk.hit(b,event[3],block,inward)
-	if not block:health[b] = maxf(0.,health[b]-value)
+	var in_series=series.in_combo(event)
+	# A series has a single outcome after the last swing. Never let the
+	# ordinary low-health lottery interrupt a combination at the ropes.
+	if not block:
+		if in_series:series.last_hit=event
+		health[b]=maxf(1. if in_series else 0.,health[b]-value)
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
@@ -402,22 +414,26 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 			audio.struck(event[4],event[3])
 	if practice:health[b]=maxf(health[b],1.)
 	var scripted_fall = demo and not practice and current in ["R_Hook","H_Uppercut"]
-	if not block and (scripted_fall or (not demo and (health[b]<=0 or (not fell[b] and health[b]<30 and impulse>4.75 and rng.randf()<.61)))):
+	var ordinary_fall=not block and not demo and not in_series and (health[b]<=0 or (not fell[b] and health[b]<30 and impulse>4.75 and rng.randf()<.61))
+	if ordinary_fall or (scripted_fall and not block):
+		begin_fall(b,event)
 
-		if phase=="clinch":
-			motion_layer.release_grip()
-		loser = b
-		knockout = not demo and health[b] <= 0
-		fell[b] = true
-		state("down")
-		dynamics[b].start_fall(event[4],event[5],event[3],floor_restitution)
-		switch_motion("Down_"+str(b),.167)
-		var down = Motion.BOOK[current]
-		var k = down.root[roundi(3.84*Motion.RATE)]
-		var at_push=walk.landing(Vector3(k[0],0,k[1]),3.84)
-		dynamics[b].arms.pin(global_transform * Transform3D(Basis(Vector3.UP,angle_start),at_push))
-		# Don't expose the raw Down animation during the contact frame.
-		for d in dynamics:d.restore_pose()
+func begin_fall(b,event):
+	if series.active:series.clear()
+	if phase=="clinch":
+		motion_layer.release_grip()
+	loser = b
+	knockout = not demo and health[b] <= 0
+	fell[b] = true
+	state("down")
+	dynamics[b].start_fall(event[4],event[5],event[3],floor_restitution)
+	switch_motion("Down_"+str(b),.167)
+	var down = Motion.BOOK[current]
+	var k = down.root[roundi(3.84*Motion.RATE)]
+	var at_push=walk.landing(Vector3(k[0],0,k[1]),3.84)
+	dynamics[b].arms.pin(global_transform * Transform3D(Basis(Vector3.UP,angle_start),at_push))
+	# Don't expose the raw Down animation during the contact frame.
+	for d in dynamics:d.restore_pose()
 
 func preview_victory():
 	if phase not in ["end","ready"]:return
@@ -439,6 +455,7 @@ func begin_victory():
 	players[0].advance(0.)
 
 func decide():
+	series.clear()
 	if phase=="clinch":motion_layer.release_grip()
 	# Score only this round. Carried damage from an earlier round cannot
 	# award the same advantage again.
@@ -557,6 +574,7 @@ func pose_frame(elapsed):
 		vision.track(elapsed)
 		for dyn in actors:
 			motion_layer.hands(dyn)
+			if series.striking:series.brace(dyn)
 			dyn.steps.support(self,elapsed)
 			ropes.edge_fit(dyn,elapsed)
 			dyn.finish_pose(clip_time,elapsed,false)

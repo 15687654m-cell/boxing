@@ -77,7 +77,7 @@ func go():
 		for j in 315:b.advance_frame(1./60.)
 		verify(b.phase=="end" and b.knockout and b.winner==i and m.lock==0.,"inside knockout")
 		verify(b.dynamics[1-i].rig.get_bone_pose_position(b.dynamics[1-i].hip).y<.51,"loser stays down")
-		verify(not m.poses.chair.visible,"no rest after KO")
+		verify(m.poses.chair.visible and m.poses.seating==0. and m.rests==0,"fixed empty chair after KO")
 	b.reset_match()
 	b.toggle_play()
 	b.round_id=3

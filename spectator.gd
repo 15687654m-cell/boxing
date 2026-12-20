@@ -136,6 +136,9 @@ func update_view(bout,dt):
 		var near_edge=smoothstep(1.28,2.5,maxf(absf(center.x),absf(center.z)))
 		distance+=.28*near_edge+maxf(0.,gap-2.25)*.46
 		pitch+=.125*near_edge
+		if bout.series.striking:
+			distance-=.47*bout.series.grip
+			high+=.105*bout.series.grip
 	if mode in [0,1] and bout.phase=="clinch":
 		var tie=bout.motion_layer.lock
 		distance-=tie*1.16
@@ -143,7 +146,13 @@ func update_view(bout,dt):
 		pitch+=tie*.043
 	if mode in [0,1,4,5,6] and bout.phase=="break":
 		var retreat=bout.motion_layer.outside
-		distance=lerpf(distance,4.81 if mode in [0,1,4] else 2.70,retreat)
+		var seat=bout.motion_layer.poses.chair.position
+		var far_corner=x_axis*1.94
+		var rest_focus=(seat+far_corner)*.5
+		if mode in [4,5]:rest_focus=seat+x_axis*.23
+		if mode==6:rest_focus=far_corner
+		center=center.lerp(rest_focus,retreat)
+		distance=lerpf(distance,5.25 if mode in [0,1] else 2.70,retreat)
 		if mode in [0,1]:
 			spin=lerp_angle(spin,yaw+.046*sin(t*1.6),retreat)
 			pitch=lerpf(pitch,.264,retreat)

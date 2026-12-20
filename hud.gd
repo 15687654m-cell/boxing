@@ -474,6 +474,7 @@ func _draw():
 	var label="РАУНД  "+str(game.round_id)
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
 	if game.phase=="clinch":label="КЛИНЧ"
+	if game.series.striking:label="У КАНАТОВ"
 	if game.phase=="study":label="МОКАП"
 	if rest:label="ПЕРЕРЫВ"
 	var clock=ceili(maxf(0.,game.motion_layer.length-game.phase_time if rest else game.remaining))
