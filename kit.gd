@@ -44,6 +44,7 @@ func _init(bout):
 	if not volatile_run and cfg.load(KEY)==OK:
 		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
 		motion_on=bool(cfg.get_value("look","motion",true))
+		game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,1.5)
 		visible_cuts=bool(cfg.get_value("look","cuts",true))
 		ringside_detail=bool(cfg.get_value("look","wear",true))
 		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
@@ -85,6 +86,7 @@ func save():
 	var cfg=ConfigFile.new()
 	cfg.set_value("look","quality",quality)
 	cfg.set_value("look","motion",motion_on)
+	cfg.set_value("look","tissue",game.secondary.chest_response)
 	cfg.set_value("look","cuts",visible_cuts)
 	cfg.set_value("look","wear",ringside_detail)
 	cfg.set_value("look","outfit",outfit)
@@ -221,6 +223,9 @@ func update(dt):
 				last_contacts[hand]=inv*(glove.global_position+glove.global_basis.y*.060)
 		var left=body*Vector3(-.118,.239,.147)
 		var right=body*Vector3(.118,.239,.147)
+		if not i:
+			left+=body.basis*game.secondary.soft[0]
+			right+=body.basis*game.secondary.soft[1]
 		if torso[i] and not i:
 			punch=rib.lerp(left if side[i]==0 else right,.68)
 		if contact_local[i].is_finite():punch=(body if torso[i] else head)*contact_local[i]
@@ -244,6 +249,7 @@ func update(dt):
 			mat.set_shader_parameter("chest_l",v4(left,chest_visible.x))
 			mat.set_shader_parameter("chest_r",v4(right,chest_visible.y))
 			mat.set_shader_parameter("strain",minf(1.,fold+absf(game.secondary.abs_shift)*.46))
-			mat.set_shader_parameter("abdomen",game.secondary.abs_shift)
+			mat.set_shader_parameter("abdomen",game.secondary.abs_shift*game.secondary.chest_response)
+			mat.set_shader_parameter("tissue_offset",body.basis*game.secondary.abdominal_motion)
 			mat.set_shader_parameter("belly",belly)
 			mat.set_shader_parameter("up_axis",body.basis.y.normalized())

@@ -29,6 +29,7 @@ uniform float drip_clock=0.;
 uniform float sweat = 0.;
 uniform float strain = 0.;
 uniform float abdomen = 0.;
+uniform vec3 tissue_offset = vec3(0.);
 uniform vec3 up_axis = vec3(0.,1.,0.);
 uniform vec3 belly = vec3(0.,1.,0.);
 varying vec3 world_pos;
@@ -48,7 +49,10 @@ void vertex() {
 		VERTEX += (up_axis*.0022 + NORMAL*(.00075*fold+.0011))*strain;
 	}
 	if (!fur) {
-		VERTEX += NORMAL*abdomen*(1.-smoothstep(.025,.158,distance(VERTEX,belly)))*.006;
+		if (skin_surface || fabric) {
+			float weight=1.-smoothstep(.025,.158,distance(VERTEX,belly));
+			VERTEX += (tissue_offset + NORMAL*abdomen*.004)*weight;
+		}
 		VERTEX.y = max(.001,VERTEX.y);
 	}
 	world_pos=VERTEX;

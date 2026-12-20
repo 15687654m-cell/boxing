@@ -370,7 +370,7 @@ func apply_event(event):
 	if sound != "miss":
 		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,1.0)
 
-func register_contact(event,at=Vector3.INF,part=-1):
+func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	var i = int(event[2])
 	var b = 1-i
 	var block = event[1] == "guard"
@@ -385,6 +385,7 @@ func register_contact(event,at=Vector3.INF,part=-1):
 		kit.hit(b,event[4],event[5],event[3],at)
 		if b==0:
 			var axis=Vector3(1.,-.66 if event[4]=="up" else .06,-event[5]*(.81 if event[4]=="hook" else .14))
+			if event[4]=="body" and part in [-1,1]:secondary.body_hit(at,inward,reaction_strength*event[3]/6.)
 			secondary.chains.struck(pair.global_basis.orthonormalized()*axis.normalized(),reaction_strength*event[3]/6.)
 	camera.kick = .002 if block else .009
 	if block:

@@ -20,6 +20,8 @@ var breath_slider: HSlider
 var reaction_slider: HSlider
 var impact_slider: HSlider
 var impact_label: Label
+var tissue_label: Label
+var tissue_slider: HSlider
 var light_label: Label
 var light_slider: HSlider
 var ui_visible = true
@@ -116,18 +118,23 @@ func connect_controls(bout):
 	caption(view_panel,"Приближение",419)
 	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
 	preferences = panel(Vector2(330,618))
-	caption(preferences,"НАСТРОЙКИ",16)
-	breath_label=caption(preferences,"Дыхание Шихо",45)
-	breath_slider = slider(preferences,67,0,100,52,breath_changed)
-	caption(preferences,"Голос после попадания",97)
-	reaction_slider = slider(preferences,119,0,100,86,reaction_changed)
-	caption(preferences,"Музыка меню",149)
-	slider(preferences,171,0,100,game.kit.score*100.,music_changed)
-	impact_label=caption(preferences,"",201)
-	impact_slider=slider(preferences,223,0,135,game.reaction_strength*100.,impact_changed)
+	caption(preferences,"НАСТРОЙКИ",9)
+	breath_label=caption(preferences,"Дыхание Шихо",35)
+	breath_slider = slider(preferences,54,0,100,52,breath_changed)
+	caption(preferences,"Голос после попадания",80)
+	reaction_slider = slider(preferences,99,0,100,86,reaction_changed)
+	caption(preferences,"Музыка меню",125)
+	slider(preferences,144,0,100,game.kit.score*100.,music_changed)
+	impact_label=caption(preferences,"",170)
+	impact_slider=slider(preferences,189,0,135,game.reaction_strength*100.,impact_changed)
 	impact_changed(impact_slider.value)
-	light_label=caption(preferences,"",253)
-	light_slider=slider(preferences,275,65,130,game.light_scale*100.,light_changed)
+	tissue_label=caption(preferences,"",215)
+	tissue_slider=slider(preferences,234,0,150,roundi(game.secondary.chest_response*100.),tissue_changed)
+	tissue_slider.step=5
+	tissue_slider.tooltip_text="Движение груди и живота при шагах и ударах. 100 % — по умолчанию."
+	tissue_label.text="Инерция тела Шихо   %d %%"%int(tissue_slider.value)
+	light_label=caption(preferences,"",260)
+	light_slider=slider(preferences,279,65,130,game.light_scale*100.,light_changed)
 	light_label.text="Освещение   %d %%"%int(light_slider.value)
 	button(preferences,"Quality","",294,change_quality).position=Vector2(18,315)
 	button(preferences,"Mocap","",294,change_mocap).position=Vector2(18,357)
@@ -313,6 +320,14 @@ func impact_changed(value):
 	impact_label.text="Реакция на удар   %d %%"%int(value)
 	game.reaction_strength=value*.01
 	for driver in game.dynamics:driver.gain=game.reaction_strength
+
+func tissue_changed(value):
+	tissue_label.text="Инерция тела Шихо   %d %%"%int(value)
+	game.secondary.chest_response=value*.01
+	game.secondary.apply_tissue()
+	game.secondary.sync_pose()
+	game.kit.update(0.)
+	game.kit.save()
 
 func reaction_changed(value):
 	game.audio.change_reactions(value/100.0)

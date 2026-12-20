@@ -143,7 +143,7 @@ func sample(d):
 		var frame=(pose*sk.get_bone_pose(1)).orthonormalized()
 		out.append(Zone.new(frame*Vector3(0,.13,.01),frame*Vector3(0,.38,.01),.11,BODY))
 		for s in 2:
-			var p=frame*(Vector3(-.097 if s==0 else .097,.235,.106)+game.secondary.soft[s])
+			var p=frame*(Vector3(-.097 if s==0 else .097,.235,.106)+game.secondary.tissue.support[s])
 			out.append(Zone.new(p,p+frame.basis.y*.033,.099,BODY))
 		out.append(Zone.new(hip,frame*Vector3(0,.09,0),.132,LOWER))
 	for k in 2:
@@ -594,7 +594,7 @@ func solve(dt:float):
 		if contact.result=="guard":
 			confirmed[3]=minf(ev[3],.53)
 		elif contact.region==BODY:confirmed[4]="body"
-		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone)
+		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward)
 		if game.phase=="down":
 			# play()/advance(0) writes the raw fall keys. Restore this impact
 			# sample until the next pose pass so skin and glove never separate.
@@ -652,6 +652,7 @@ func resolve(ev):
 		var normal=old_diff.lerp(diff,u).normalized()
 		best=u
 		result.result="guard" if block else "hit"
+		result.inward=-normal
 		result.region=z.kind
 		var arm_part=n-core[j].size()
 		result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0) if block else (2 if z.kind==HEAD else 1)

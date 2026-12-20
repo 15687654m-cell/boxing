@@ -16,7 +16,9 @@ var chains
 var lids=0.
 var jaw=0.
 var soft=[Vector3.ZERO,Vector3.ZERO]
-var soft_v=[Vector3.ZERO,Vector3.ZERO]
+var middle=[Vector3.ZERO,Vector3.ZERO]
+var abdominal_motion=Vector3.ZERO
+var tissue=preload("res://tissue_motion.gd").new()
 var transfer
 var flinch=0.
 var smile=0.
@@ -49,7 +51,9 @@ func _ready():
 
 func restart():
 	soft.fill(Vector3.ZERO)
-	soft_v.fill(Vector3.ZERO)
+	middle.fill(Vector3.ZERO)
+	abdominal_motion=Vector3.ZERO
+	tissue.reset()
 	hair.reset()
 	abs_shift=0.
 	if chains:chains.reset_motion()
@@ -115,11 +119,13 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=fals
 	var head = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(2)
 	var thorax = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)
 	var tips = hair.update(dt,head,4.0)*hair_response
-	var upper = chest.update(dt,thorax,1.5)*chest_response
+	var upper = chest.update(dt,thorax,1.5)
 	chains.tick(head,thorax,dt)
 	var m=chains.motion
 	tips=(tips*.95+m[0]*.41*hair_response).limit_length(.053)
-	upper=(upper*.98+(m[1]+m[2])*.133*chest_response).limit_length(.014)
+	upper=(upper*.98+(m[1]+m[2])*.133).limit_length(.014)
+	tissue.advance(dt,thorax,upper,m)
+	apply_tissue()
 	abs_shift=lerpf(abs_shift,clampf(m[3].z*31.+upper.z*31.+.22*sin(breath_phase),-1.,1.),1.-exp(-22.*dt))
 	var off_mat = smoothstep(.20,.43,head.origin.y)
 	# Suppress hair travel through the floor while the head is supported.
@@ -135,20 +141,6 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=fals
 	var droop=loss*(.27+.18*breath)+fatigue*.138+grit*.155+fear*.18
 	lids=1.0 if eyes_closed else maxf(maxf(blink,closed),minf(droop,.72))
 	jaw=maxf(voiced,exhale+.13*effort)
-	# Two damped local fields with a weak coupling across the upper body.
-	# Every displacement is in the body's frame, including the fabric.
-	var prev=soft.duplicate()
-	for j in 2:
-		var target=(upper*.77+m[j+1]*.34*chest_response).limit_length(.018)
-		var count=maxi(1,ceili(dt*120.))
-		var h=dt/count
-		for iter in count:
-			var accel=(target-soft[j])*912.-soft_v[j]*36.+(prev[1-j]-soft[j])*86.
-			soft_v[j]=(soft_v[j]+accel*h).limit_length(.53)
-			soft[j]=(soft[j]+soft_v[j]*h).limit_length(.018)
-		if chest_response==0.:
-			soft[j]=Vector3.ZERO
-			soft_v[j]=Vector3.ZERO
 	swing_amount=swing
 	trail_amount=trail
 	flinch=move_toward(flinch,0.,dt*2.7)
@@ -170,8 +162,19 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=fals
 	face()
 	sync_pose()
 
+func body_hit(world_point,world_direction,strength):
+	var thorax=($Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)).orthonormalized()
+	var point=thorax.affine_inverse()*world_point if world_point.is_finite() else Vector3(0.,.135,.121)
+	tissue.strike(point,thorax.basis.transposed()*world_direction,strength)
+
+func apply_tissue():
+	for j in 2:
+		middle[j]=tissue.displacement(j,chest_response)
+		soft[j]=tissue.displacement(j+2,chest_response)
+	abdominal_motion=tissue.displacement(4,chest_response)
+
 func sync_pose():
-	transfer.update(soft,swing_amount,trail_amount,sin(breath_phase),sight,gaze)
+	transfer.update(soft,middle,swing_amount,trail_amount,sin(breath_phase),sight,gaze)
 
 func expression(key,weight):
 	$Body.set_blend_shape_value(keys[key],clampf(weight,0.,1.))

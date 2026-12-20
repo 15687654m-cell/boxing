@@ -21,10 +21,8 @@ func _init(actor):
 		joints[label]=i
 		rest.append(rig.get_bone_global_rest(i))
 		if label.begins_with("cf_s_bust") or label.contains("bnip"):
-			var weight=1.0
-			if label.contains("bust01"):weight=.18
-			if label.contains("bust02"):weight=.62
-			bust.append([i,0 if label.ends_with("_R") else 1,weight])
+			var layer=0 if label.contains("bust01") else 1 if label.contains("bust02") else 2
+			bust.append([i,0 if label.ends_with("_R") else 1,layer])
 		elif label.begins_with("DEF-joint") and rest[i].origin.z<-.042:
 			var hair_weight=1.-smoothstep(.88,1.53,rest[i].origin.y)
 			if hair_weight>0.:locks.append([i,hair_weight])
@@ -112,7 +110,7 @@ func limbs(side):
 	var hand=Basis(axes.z,.42*s)*Basis(axes.y*s,-axes.x*s,axes.z)
 	place(bone[5],at_point(hand,rest[bone[5]].origin,wrist))
 
-func update(soft,swing,trail,breath,sight,gaze):
+func update(soft,middle,swing,trail,breath,sight,gaze):
 	var hip=motion.get_bone_pose(0)
 	var chest=motion.get_bone_pose(1)
 	var skull=motion.get_bone_pose(2)
@@ -135,10 +133,18 @@ func update(soft,swing,trail,breath,sight,gaze):
 		place(eye_bone,at_point(eyes,point,head*point))
 	place(joints["cf_j_tang_01"],head)
 	place(joints["DEF-O_chocker"],torso.interpolate_with(head,.65))
-	for row in bust:
-		var frame=torso
-		frame.origin+=torso.basis*soft[row[1]]*row[2]
-		place(row[0],frame)
+	# Skin and top share the same rig. Keep attachment points near the ribs
+	# while the outer layer tilts around its moving centre without scaling.
+	var layers=[]
+	for j in 2:
+		var outer=rest[joints["cf_s_bust03_L" if j else "cf_s_bust03_R"]].origin
+		var inner=rest[joints["cf_s_bust02_L" if j else "cf_s_bust02_R"]].origin
+		var link=outer-inner
+		var tilt=Quaternion(link.normalized(),(link+soft[j]-middle[j]).normalized())
+		var rotation=Basis(Quaternion.IDENTITY.slerp(tilt,.47))
+		layers.append([torso.translated_local(middle[j]*.18),torso.translated_local(middle[j]),
+			torso*at_point(rotation,outer,outer+soft[j])])
+	for row in bust:place(row[0],layers[row[1]][row[2]])
 	# The original long locks have multiple authored joints. Their roots stay on the skull.
 	lean=Vector2(swing,trail)
 	for row in locks:
