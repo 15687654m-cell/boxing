@@ -217,7 +217,7 @@ func planned():
 	if game.phase!="live":return []
 	var closest=.29
 	var ev=[]
-	for e in game.Motion.BOOK[game.current].events:
+	for e in game.moves.events:
 		if e[1] not in ["hit","guard","miss"]:continue
 		var interval=absf(e[0]-game.clip_time)
 		if interval<closest:
@@ -229,6 +229,12 @@ func guide(ev):
 	# Retarget existing punches to the new silhouettes, within anatomical reach.
 	# This steers the animation only. Scoring uses the final contacts below.
 	if ev.is_empty() or ev[1]=="miss":return
+	# A high punch tracks the original line, not the ducking target.
+	if game.moves.duck:return
+	if game.moves.ribs:
+		var action=game.moves
+		action.guide_ribs(self,arms[2*action.attacker+action.hand],game.clip_time-action.impact)
+		return
 	var t=game.phase_time if game.phase=="clinch" else game.clip_time
 	var amount=1.-smoothstep(.032,.225,absf(t-ev[0]))
 	if amount<=0.:return
@@ -469,7 +475,7 @@ func elbows(a:Arm):
 func finish_punch(ev,series=false):
 	# A bent arm can finish a short inside stroke without extending the shoulder.
 	# Follow the surface normal only during the last few centimetres of the swing.
-	var now_at=game.clip_time if series else game.phase_time
+	var now_at=game.phase_time if game.phase=="clinch" else game.clip_time
 	var w=1.-smoothstep(.028,.114,absf(now_at-ev[0]))
 	if w<=0.:return
 	var who=int(ev[2])
@@ -631,17 +637,25 @@ func solve(dt:float):
 			for i in 4:
 				var a:Arm=arms[i]
 				var old:Arm=history[i]
-				var radius=dt*(10.8 if a.force>.1 else 6.6)
+				var radius=dt*((8.3 if game.moves.ribs else 10.8) if a.force>.1 else 6.6)
 				var start=a.shoulder+old.hand-old.shoulder
 				a.hand=start.move_toward(a.hand,radius)
 		for n in 9:
 			for i in 4:constrain_arm(arms[i],i,dt)
-			if not ev_plan.is_empty() and (game.series.striking or (game.phase=="clinch" and ev_plan[2]==game.motion_layer.lead)) and n==0:
-				finish_punch(ev_plan,game.series.striking)
-				var hand=2*ev_plan[2]+int(ev_plan[5]>0)
-				constrain_arm(arms[hand],hand,dt)
-			if history.size()==4 and game.phase=="live" and n==0:
-				for i in 4:limit_swing(arms[i],history[i],dt)
+			if n==0:
+				if not ev_plan.is_empty() and (game.series.striking or (game.phase=="clinch" and ev_plan[2]==game.motion_layer.lead)):
+					finish_punch(ev_plan,game.series.striking)
+					var hand=2*ev_plan[2]+int(ev_plan[5]>0)
+					constrain_arm(arms[hand],hand,dt)
+				if history.size()==4 and game.phase=="live":
+					for i in 4:limit_swing(arms[i],history[i],dt)
+				if game.moves.ribs and not ev_plan.is_empty():
+					# Refit the short arc to the curved side of the torso after
+					# limiting angular speed. Each pass still respects reach.
+					var hand=2*game.moves.attacker+game.moves.hand
+					for j in 2:
+						finish_punch(ev_plan)
+						constrain_arm(arms[hand],hand,dt)
 			if protect(false)<.00000025:break
 	for a:Arm in arms:
 		if a.mobility>0.:write_arm(a)

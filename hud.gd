@@ -512,9 +512,12 @@ func _draw():
 		if game.demo: subtitle = "Esc   ·   Выйти из демо"
 		else:subtitle="%d:%02d   ·   Отдых %d:%02d" % [floori(game.round_seconds/60.),game.round_seconds%60,floori(game.rest_seconds/60.),game.rest_seconds%60]
 	elif game.phase=="live" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
-		for d in game.dynamics:
-			if d.steps.PLAYS.has(d.steps.active):
-				words(d.steps.PLAYS[d.steps.active],0,size.y-105,size.x,16)
+		if game.moves.actor>=0:
+			words(game.fighters[game.moves.actor]+"   ·   "+game.moves.LABEL[game.moves.key],0,size.y-105,size.x,16)
+		else:
+			for d in game.dynamics:
+				if d.steps.PLAYS.has(d.steps.active):
+					words(d.steps.PLAYS[d.steps.active],0,size.y-105,size.x,16)
 	elif game.phase=="down" and game.phase_time>.6:
 		banner="НОКАУТ" if game.knockout else "НОКДАУН"
 		subtitle=game.fighters[game.loser]

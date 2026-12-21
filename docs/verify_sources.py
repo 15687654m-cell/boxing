@@ -101,9 +101,10 @@ def check():
     log = subprocess.check_output(command, text=True, encoding="utf-8")
     keys = [json.loads(row[9:]) for row in log.splitlines() if row.startswith("ARM_KEYS ")]
     count = 0
+    extra = 0
     with zipfile.ZipFile(root / "docs" / "ArmSources.zip") as archive:
         sources = {n for n in archive.namelist() if n.endswith((".bvh", ".glb"))}
-        if len(keys) != 26 or {row[0] for row in keys} != sources:
+        if len(keys) != 28 or {row[0] for row in keys} != sources:
             raise ValueError("Clip list differs")
         for path, digest, step, frames in keys:
             raw = archive.read(path)
@@ -117,9 +118,14 @@ def check():
                     diff = points[side + end] - points[side + start]
                     unit = diff / np.linalg.norm(diff, axis=1, keepdims=True)
                     tracks.append(unit[:, [2, 1, 0]] * [1, 1, -1])
+            if "_Duck" in path or "_BodyHook" in path:
+                hips = points["Hips"]
+                for axis in (hips-hips[0], points["Head"]-hips, points["RightArm"]-points["LeftArm"]):
+                    tracks.append(axis[:, [2, 1, 0]] * [1, 1, -1])
+                extra += len(frames) * 3
             np.testing.assert_allclose(frames, np.stack(tracks, axis=1), atol=.000002, err_msg=path)
             count += len(frames)
-    print(f"Verified {len(keys)} clips, {count} original frames, {count * 4} direction keys")
+    print(f"Verified {len(keys)} clips, {count} original frames, {count * 4} arm keys, {extra} torso keys")
 
 
 if __name__ == "__main__":

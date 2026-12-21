@@ -123,15 +123,15 @@ func run():
 	verify(b.camera.get_cull_mask_value(2) and b.camera.get_cull_mask_value(3),"both models visible")
 	verify(k.wear[0]==Vector3.ZERO,"clean rematch")
 	hud.buttons.Training.pressed.emit()
-	verify(b.practice and b.program.size()==14,"technique program")
+	verify(b.practice and b.program.size()==22,"technique program")
 	var visited={}
-	for k2 in 1400:
+	for k2 in 2200:
 		if not b.demo:break
 		b.advance_frame(1./30.)
-		if b.phase=="live":visited[b.current]=1
+		if b.phase=="live":visited[b.moves.code]=1
 		if k2%60==0:await process_frame
-	verify(visited.size()==14 and b.phase=="ready","both fighters complete seven drills")
-	print("Techniques ",visited.size()," / 14")
+	verify(visited.size()==22 and b.phase=="ready","both fighters complete eleven drills")
+	print("Techniques ",visited.size()," / 22")
 	b.audio.result(0)
 	verify(heard.has("swing") and heard.has("hit") and heard.keys().any(func(x):return x.begins_with("win")) and heard.keys().any(func(x):return x.begins_with("roo")),"audio triggers")
 	b.audio.reset()

@@ -3,6 +3,7 @@ extends RefCounted
 ## Timing markers are frame numbers in the uncut BVH and GLB files.
 const BANK=preload("res://assets/BoxingArms.res")
 const MARK={
+	"DuckLeft":35,"DuckRight":22,
 	"JabLeft":34,"JabRight":24,"CrossLeft":24,"CrossRight":21,
 	"HookLeft":28,"HookRight":33,"UppercutLeft":30,"UppercutRight":20,
 	"BodyJabLeft":21,"BodyJabRight":24,"BodyHookLeft":34,"BodyHookRight":19,
@@ -62,11 +63,13 @@ func apply(d,b,layer):
 		for e in layer.cue:
 			var dt=t-e[0]
 			if dt<-.36 or dt>.44:continue
+			if i==b.moves.actor or b.moves.ribs:continue
 			var key=select_clip(e,i,layer.pattern[i]==1 or "Pivot" in b.current)
 			var mix=smoothstep(-.36,-.105,dt)*(1.-smoothstep(.085,.44,dt))
 			if i!=e[2] and e[1]=="hit":mix*=.40
 			overlay(pair,around(d,k,key,dt),mix)
 			lock=maxf(lock,1.-smoothstep(.042,.153 if dt<0. else .22,absf(dt)))
+		b.moves.pose(d,k,pair,layer,t)
 		var hit=layer.recoil(i)
 		if hit>.001:
 			var response="Hit_to_the_chest" if layer.to_ribs[i] else "Hit_to_the_head"
@@ -79,6 +82,7 @@ func apply(d,b,layer):
 		var goal=e+pair[1]*d.arms.length_b
 		# The paired motion supplies the contact point only. Keep the
 		# recorded elbow pole on the same side of the shoulder-wrist axis.
+		goal=b.moves.anchor(d,b,k,e,goal,t)
 		goal=d.hands[k].position.lerp(goal,weight*(1.-lock))
 		var pole=(original-s).lerp(e-s,weight*(1.-.52*lock))
 		d.rig.set_bone_pose_position(lower,d.arms.elbow_ik(s,goal,pole))

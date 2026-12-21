@@ -30,17 +30,18 @@ func sources():
 		h.start(HashingContext.HASH_SHA256)
 		h.update(archive.read_file(filename))
 		verify(h.finish().hex_encode()==a.get_meta("sha256"),"checksum "+filename)
-		verify(a.get_track_count()==4,"two arms "+key)
+		var torso=key.begins_with("Duck") or key.begins_with("BodyHook")
+		verify(a.get_track_count()==(7 if torso else 4),"arm and body tracks "+key)
 		var frames=a.track_get_key_count(0)
 		count+=frames
-		for j in 4:
+		for j in a.get_track_count():
 			verify(a.track_get_type(j)==Animation.TYPE_POSITION_3D and a.track_get_key_count(j)==frames,"incomplete track "+key)
 			for k in frames:
 				var axis=a.track_get_key_value(j,k)
-				verify(axis.is_finite() and absf(axis.length()-1.)<.0002,"direction "+key)
+				verify(axis.is_finite() and (j>=4 or absf(axis.length()-1.)<.0002),"direction "+key)
 		if Player.MARK.has(key):verify(Player.MARK[key]<frames,"marker "+key)
 	archive.close()
-	verify(names.size()==26 and count==1933,"source count")
+	verify(names.size()==28 and count==2093,"source count")
 	print(names.size()," recorded clips / ",count," source frames")
 
 func run():
@@ -55,7 +56,7 @@ func run():
 	for tech in [false,true]:
 		game.reset_match()
 		game.toggle_demo(tech)
-		for frame in 2700:
+		for frame in 4100:
 			game.advance_frame(1./60.)
 			if not game.demo:break
 			if game.phase not in ["live","clinch"] or game.contacts.arms.size()!=4:

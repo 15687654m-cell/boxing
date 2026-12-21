@@ -33,13 +33,13 @@ func reset():
 	serial=0
 	cue.clear()
 
-func begin(code):
+func begin(code,events=null):
 	cue.clear()
 	accent=-1
 	if b.phase!="live":return
 	serial+=1
 	var info=b.Motion.BOOK[code]
-	for e in info.events:
+	for e in (info.events if events==null else events):
 		if e[1] in ["hit","guard","miss"]:cue.append(b.series.punch(e) if b.series.striking else e)
 	if not b.demo and not b.series.active and rng.randf()<.04:
 		accent=int(info.id) if info.id>=0 else rng.randi_range(0,1)

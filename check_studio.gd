@@ -76,7 +76,7 @@ func go():
 	var z=0
 	peak=0.
 	prev=[]
-	for frame in 2500:
+	for frame in 4100:
 		if not b.demo:break
 		b.advance_frame(1./60.)
 		if b.phase!="live":continue
@@ -88,7 +88,7 @@ func go():
 				var dx=hands[j].distance_to(prev[j])
 				if dx>peak:
 					peak=dx
-					z=b.current+" "+str(b.clip_time)
+					z=b.moves.code+" "+str(b.clip_time)
 		prev=hands
 		if frame%120==0:await process_frame
 	print("Match max hand step ",peak," at ",z,". Motion layers ",c.used,". Change ",c.peak,". Max contact shift ",c.max_contact_shift)

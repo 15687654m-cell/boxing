@@ -3,7 +3,10 @@ extends Node3D
 ## short exchange. Round progression and the choice of exchange happen here.
 const Dynamics = preload("res://impact_motion.gd")
 const DEMO_CLIPS = ["R_Body","Clinch","H_Cross","Rest","R_Probe","R_OneTwo","R_Hook","H_Uppercut"]
-const DRILLS = ["H_Jab","R_Jab","H_Cross","R_Cross","H_Hook","R_Hook","H_Body","R_Body","H_Uppercut","R_Uppercut","H_Double","R_Double","H_OneTwo","R_OneTwo"]
+const DRILLS = [
+	"H_DuckLeft","R_DuckRight","H_BodyHookLeft","R_BodyHookRight",
+	"R_DuckLeft","H_DuckRight","R_BodyHookLeft","H_BodyHookRight",
+	"H_Jab","R_Jab","H_Cross","R_Cross","H_Hook","R_Hook","H_Body","R_Body","H_Uppercut","R_Uppercut","H_Double","R_Double","H_OneTwo","R_OneTwo"]
 var practice=false
 var program=DEMO_CLIPS
 const Motion = preload("res://motion.gd")
@@ -26,8 +29,8 @@ var opening_hits=[0,0]
 var fighters = ["Шихо", "Рокки"]
 const LOW_COST = ["Jab", "Probe", "Slip", "Cover", "Pull"]
 const COMBOS = ["Double", "HighLow", "Inside", "Pressure", "OneTwo", "Rush", "Pivot", "Flurry"]
-const SINGLE = ["Hook", "Uppercut", "Body", "Cross", "Jab"]
-const EVASIONS = ["Slip", "Roll", "Pull", "Sway"]
+const SINGLE = ["BodyHookLeft","BodyHookRight", "Hook", "Uppercut", "Body", "Cross", "Jab"]
+const EVASIONS = ["DuckLeft","DuckRight", "Slip", "Roll", "Pull", "Sway"]
 const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 
 @export_range(7,60,1) var rest_seconds: int = 60
@@ -67,6 +70,7 @@ var winner = -1
 var loser = -1
 var knockout = false
 var current = ""
+var moves=preload("res://angle_moves.gd").new()
 var clip_time = 0.0
 var clip_rate = 1.0
 var phase_time = 0.0
@@ -309,13 +313,14 @@ func select_exchange():
 	opponent_can_reply = false
 	next_attacker = 1-i if rng.randf() < .79 else i
 	# Allow more time to regain the starting distance after close exchanges.
-	var gap_delta = absf(distance_between - Motion.BOOK[code].root[0][3])
+	var gap_delta = absf(distance_between - Motion.BOOK[moves.base(code)].root[0][3])
 	switch_motion(code, clampf(.18 + gap_delta*.26,.18,.285), pace)
 
 func switch_motion(code, blend=.18, rate=1.0):
 	walk.begin()
+	code=moves.begin(code,Motion.BOOK)
 	current = code
-	boxing.begin(code)
+	boxing.begin(code,moves.events)
 	event_index = 0
 	clip_time = 0.0
 	clip_rate = rate
@@ -327,7 +332,7 @@ func switch_motion(code, blend=.18, rate=1.0):
 	if phase=="down":walk.prepare_fall()
 	for i in 2:
 		var player = players[i]
-		dynamics[i].steps.begin(code,Motion.BOOK[code])
+		dynamics[i].steps.begin(code,{"id":Motion.BOOK[code].id,"events":moves.events})
 		dynamics[i].capture_transition(transition_duration)
 		if not code.begins_with("Down_"):
 			dynamics[i].falling = false
@@ -549,8 +554,8 @@ func simulate(dt):
 				players[i].advance(track_step)
 			pose_updated = true
 		apply_travel(dt)
-		while event_index < entry.events.size() and float(entry.events[event_index][0]) <= clip_time:
-			var ev = entry.events[event_index]
+		while event_index < moves.events.size() and float(moves.events[event_index][0]) <= clip_time:
+			var ev = moves.events[event_index]
 			event_index += 1
 			apply_event(ev)
 			if old != current: return
@@ -590,6 +595,7 @@ func pose_frame(elapsed):
 			capture_layer.apply(dyn,self)
 			walk.place(dyn)
 			boxing.body(dyn)
+			moves.body(dyn,self)
 			if series.striking:series.lean(dyn)
 			ropes.press(dyn,elapsed)
 		vision.track(elapsed)

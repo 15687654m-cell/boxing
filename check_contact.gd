@@ -117,7 +117,7 @@ func run():
 	fixture()
 	game.reset_match()
 	game.toggle_demo(true)
-	for i in 1250:
+	for i in 2150:
 		var before=c.serial
 		var hp=game.health.duplicate()
 		var counters=game.hits.duplicate()
@@ -133,7 +133,7 @@ func run():
 			if c.last.result=="guard":blocked+=1
 			else:missed+=1
 			verify(hp==game.health and counters==game.hits,"no points or damage through a guard")
-	verify(scored>9 and blocked>=2 and scored+blocked+missed==18,"14 technique clips and both gloves")
+	verify(scored>13 and blocked>=2 and missed>=4 and scored+blocked+missed==26,"22 technique clips and both gloves")
 	game.reset_match()
 	game.toggle_demo()
 	for i in 450:

@@ -7,7 +7,7 @@ func _initialize():
 		var frames=[]
 		for n in a.track_get_key_count(0):
 			var row=[]
-			for i in 4:
+			for i in a.get_track_count():
 				var p=a.track_get_key_value(i,n)
 				row.append([p.x,p.y,p.z])
 			frames.append(row)
