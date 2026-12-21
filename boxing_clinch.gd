@@ -56,8 +56,9 @@ func begin():
 	phase(0.)
 
 func sounds():
-	var notes=[[.20,"hop" if lead else "step"],[.50,"step" if lead else "hop"],[.81,"step"],[.96,"mitt0"]]
+	var notes=[[.20,"hop" if lead else "step"],[.50,"step" if lead else "hop"],[.81,"step"],[.88,"tie"],[.96,"mitt0"]]
 	for shot in layer.plan:notes.append([shot[0]-.155,"swing"])
+	notes.append([release,"separate"])
 	notes.append([release+.01,"exhale"])
 	notes.append([release+.34,"step"])
 	notes.append([release+.82,"hop"])

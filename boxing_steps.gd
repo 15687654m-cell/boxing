@@ -14,8 +14,31 @@ var seconds=0.
 var clearance=0.
 var valid=false
 var settled=0.
+const BANK=preload("res://assets/BoxingArms.res")
+# Source frames at mid-swing, indexed by stepping foot (R, L).
+const PEAK={"Advance":[95,57],"Retreat":[88,73],"SideStepLeft":[31,23],"SideStepRight":[22,31]}
+var take=""
+var take_at=0.
+var take_weight=0.
+
+func recorded_lift():
+	var a:Animation=BANK.get_animation(take)
+	var peak=PEAK[take][swing]
+	var span=5. if take.begins_with("Side") else 6.
+	take_at=(peak+span*(2.*u-1.))*a.step
+	take_weight=sin(PI*u)
+	# Remove any difference in floor level between the two recorded contacts.
+	var track=4+swing
+	var start=a.position_track_interpolate(track,(peak-span)*a.step).y
+	var end=a.position_track_interpolate(track,(peak+span)*a.step).y
+	var top=a.position_track_interpolate(track,peak*a.step).y-.5*(start+end)
+	var rise=a.position_track_interpolate(track,take_at).y-lerpf(start,end,u)
+	return clampf(rise/maxf(.01,top),0.,1.)
+
 
 func reset():
+	take=""
+	take_weight=0.
 	valid=false
 	swing=-1
 	last_foot=-1
@@ -66,6 +89,9 @@ func plant(d,b,dt):
 		var urgent=need>.18
 		if urgent or (settled>.036 and (need>.105 or (need>.042 and speed>.43))):
 			swing=leg
+			take="Advance" if forward>=0. else "Retreat"
+			if absf(velocity.dot(across))>absf(forward):
+				take="SideStepLeft" if velocity.dot(across)<0. else "SideStepRight"
 			u=0.
 			origin=planted[leg]
 			seconds=clampf(.203+.022*fatigue-.055*speed-(.029 if urgent else 0.),.146,.222)
@@ -85,18 +111,19 @@ func plant(d,b,dt):
 		landing=b.walk.limit(origin+(landing-origin).limit_length(.46))
 		planted[swing]=origin.lerp(landing,smoothstep(0.,1.,u))
 		if u>=1.:
+			take_weight=0.
 			last_foot=swing
 			swing=-1
 			settled=0.
 			d.steps.lock_count+=1
 			b.walk.steps+=1
-			if b.current=="Guard" and speed>.22:b.audio.cue("hop" if d.id else "step",b.active_speed,.25)
+			if speed>.22:b.audio.footstep(d.id,speed,b.active_speed)
 	for k in 2:
 		var j=legs[k]
 		var thigh=d.rig.get_bone_pose_position(j)
 		var foot=planted[k]
 		var side=1. if k==0 else -1.
-		var lift=sin(PI*u)*clearance if k==swing else 0.
+		var lift=lerpf(sin(PI*u),recorded_lift(),.63 if not d.id else .46)*clearance if k==swing else 0.
 		# Emergency recovery under an impact, bounded by the actual leg reach.
 		var ray=foot-hip.slide(UP)
 		var max_span=.536 if d.id else .431

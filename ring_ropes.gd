@@ -264,6 +264,7 @@ func update(dt):
 	for i in 2:
 		var force=clampf(loads[i]/.18,0.,1.)
 		peak=maxf(peak,loads[i])
+		if b.phase in ["live","clinch","down"]:b.audio.rope_load(i,force,b.active_speed)
 		contact[i]=force
 		push[i]=push[i].lerp(normals[i]*force,1.-exp(-16.*dt))
 		dwell[i]=dwell[i]+dt if force>.045 else 0.
@@ -272,6 +273,5 @@ func update(dt):
 			if hip<2.53:continue
 			if dwell[i]<.225+dt and b.age-last_sound>.62:
 				last_sound=b.age
-				b.audio.cue("step",b.active_speed,.28+.15*force)
 				b.camera.kick=maxf(b.camera.kick,.0028*force)
 			b.walk.rebound(i,normals[i],force)

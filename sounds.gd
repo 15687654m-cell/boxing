@@ -15,8 +15,80 @@ var previous_mitt=-1
 var last_sigh=-9.0
 var laughter=false
 
+# Loop the floor noise on its own player, so a busy combination cannot steal it.
+var hall=AudioStreamPlayer.new()
+var ui=AudioStreamPlayer.new()
+var suspended=false
+var room_level=.032
+var seated=false
+var rope_active=[false,false]
+var rope_cooldown=[0.,0.]
+var last_walk=[0.,0.]
+
+func ambience(dt):
+	if not has_output:return
+	if muted or not enabled or menu:
+		hall.stop()
+		hall.volume_db=-80.
+		return
+	if suspended:return
+	if not hall.playing:hall.play()
+	hall.volume_db=linear_to_db(move_toward(db_to_linear(hall.volume_db),room_level,dt*.064))
+
+func action(id):
+	var tag="toggle"
+	if id in ["Start","Demo","Training","Study"]:tag="confirm"
+	elif id in ["CloseKit","Restart","Hide","SkipRest"]:tag="back"
+	elif id.begins_with("View") or id.begins_with("Dye") or id in ["Camera","Kit","Options"]:tag=take("ui",0,2)
+	cue(tag,1.,.095)
+
+func footstep(actor,pace,speed):
+	if last_walk[actor]>0.:return
+	last_walk[actor]=.255
+	last_walk[1-actor]=maxf(last_walk[1-actor],.062)
+	var weight=clampf(.085+pace*.071,.09,.19)
+	cue(take("pad" if actor else "canvas",0,3),speed,weight)
+	if pace>1.08:cue(take("shift",0,3),speed,.045)
+
+func air_pass(speed,duck):
+	cue(take("pass",0,3),speed,.23)
+	if duck:cue(take("weave",0,3),speed,.15)
+
+func accent(kind,power,speed):
+	# A short low layer under the existing glove recording on contact only.
+	var body=kind=="body"
+	var weight=clampf(power*.034,.062,.24)
+	cue(take("bodyBass" if body else "snap",0,3),speed,weight if body else weight*.68)
+
+func rope_load(i,force,speed):
+	# Different thresholds on contact and release suppress chatter on the ropes.
+	if not rope_active[i] and force>=.19:
+		rope_active[i]=true
+		if rope_cooldown[i]<=0.:
+			cue(take("strain",0,4),speed,.154+.092*force)
+			rope_cooldown[i]=.32
+	elif rope_active[i] and force<.046:
+		rope_active[i]=false
+		if rope_cooldown[i]<=.14:
+			cue(take("creak",0,3),speed,.13)
+			rope_cooldown[i]=.44
+
+func seat_motion(depth,speed):
+	if not seated and depth>=.77:
+		seated=true
+		cue(take("sit",0,2),speed,.24)
+		cue(take("mat",0,3),speed,.19)
+	elif seated and depth<.74:
+		seated=false
+		cue(take("rise",0,2),speed,.16)
+		cue(take("shift",0,3),speed,.12)
+
+func animal_voice(speed,gain):
+	if voice_level>.001:cue(take("rooMove",0,8),speed,gain*voice_level)
+
 func music_tick(dt,at_menu):
 	menu=at_menu
+	ambience(dt)
 	if not has_output:return
 	var target=music_level*.30 if enabled and not muted and menu else 0.
 	if target>.0001 and not music.playing:music.play()
@@ -30,6 +102,10 @@ func recovery(age):
 	cue("breath%d"%randi_range(0,3),1.,.94)
 
 func result(winner):
+	if winner==1 and not laughter:
+		laughter=true
+		animal_voice(1.,.75)
+		cue(take("pad",0,3),1.,.21)
 	if winner==0 and not laughter:
 		laughter=true
 		cue("win%d"%randi_range(0,2),1.,.88)
@@ -103,6 +179,17 @@ func _ready():
 	var impacts=preload("res://Impacts.scn").instantiate()
 	add_child(impacts)
 	for key in impacts.get_resource_list():sounds[key]=impacts.get_resource(key)
+	var ring=preload("res://RingAudio.scn").instantiate()
+	add_child(ring)
+	for key in ring.get_resource_list():sounds[key]=ring.get_resource(key)
+	sounds.bell=sounds.gong0
+	sounds.end=sounds.gong1
+	hall.name="Gym"
+	hall.volume_db=-80.
+	hall.stream=sounds.hall
+	add_child(hall)
+	ui.name="Interface"
+	add_child(ui)
 	animal.name="RockyVoice"
 	add_child(animal)
 	for i in 6:reactions.append(sounds["hurt%d"%i])
@@ -119,9 +206,10 @@ func cue(tag, speed=1.0, gain=1.0):
 	var breath = tag.begins_with("breath") or tag.begins_with("win") or tag in ["inhale","exhale","power","jab"]
 	if breath and (voice_level <= .001 or active_voice() or pending != -1): return
 	var is_roo=tag.begins_with("rooHit") or tag.begins_with("rooMove")
-	var source=animal if is_roo else pool[index]
+	var interface_sound=tag in ["toggle","back","confirm","ui0","ui1"]
+	var source=ui if interface_sound else animal if is_roo else pool[index]
 	if is_roo:animal.stop()
-	else:index=(index+1)%pool.size()
+	elif not interface_sound:index=(index+1)%pool.size()
 	source.stream = sounds[tag]
 	source.volume_db = linear_to_db((voice_level if breath else 1.0)*gain)
 	source.pitch_scale = 1.0 if tag in ["bell","end"] else randf_range(.961,1.051)*pow(speed,.19)
@@ -138,6 +226,9 @@ func struck(kind, power):
 	intensity = clampf(.44+power*.055,.58,.93)
 
 func step(dt, speed):
+	for i in 2:
+		rope_cooldown[i]=maxf(0.,rope_cooldown[i]-dt)
+		last_walk[i]=maxf(0.,last_walk[i]-dt)
 	roo_cooldown=maxf(0.,roo_cooldown-dt)
 	if pending < 0: return
 	delay -= dt
@@ -179,12 +270,23 @@ func change_reactions(value):
 		voice.volume_db = linear_to_db(value*intensity)
 
 func set_paused(value):
+	suspended=value
+	hall.stream_paused=value
 	voice.stream_paused = value
 	animal.stream_paused=value
 	for source in pool:
 		source.stream_paused = value
 
 func reset():
+	suspended=false
+	ui.stop()
+	hall.stop()
+	hall.volume_db=-80.
+	hall.stream_paused=false
+	rope_active.fill(false)
+	rope_cooldown.fill(0.)
+	last_walk.fill(0.)
+	seated=false
 	roo_cooldown=0.
 	animal.stop()
 	animal.stream_paused=false
@@ -204,6 +306,8 @@ func reset():
 
 func _exit_tree():
 	reset()
+	ui.stream=null
+	hall.stream=null
 	music.stream=null
 	animal.stream=null
 	voice.stream=null

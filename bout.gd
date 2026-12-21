@@ -216,7 +216,7 @@ func start_round():
 			dynamics[i].shown_hands.assign(last[i][1])
 	state("intro")
 	switch_motion("Guard", 0.32 if round_id == 1 else 0.29)
-	audio.cue("bell")
+	audio.cue("bell",1.,.54)
 
 func toggle_play():
 	if phase in ["ready", "end"]:
@@ -372,10 +372,17 @@ func apply_travel(dt=0.):
 
 func apply_event(event):
 	var sound = event[1]
+	if sound in ["step","hop"]:
+		# Foot planting owns the sound in live play. Paired fall and win
+		# clips use their own recorded support markers.
+		if phase not in ["live","ready","intro","break","clinch","study"]:
+			audio.footstep(int(sound=="hop"),.52,active_speed)
+		return
 	if sound == "thud":
 		# Actual contact with the mat schedules this cue.
 		return
 	if sound == "miss":
+		audio.air_pass(active_speed,moves.duck)
 		series.interrupt()
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
@@ -390,7 +397,7 @@ func apply_event(event):
 		if sound in ["power","jab","exhale"]:
 			secondary.exhale = 0.76
 	if sound != "miss":
-		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,1.0)
+		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,.64 if sound=="swing" else 1.0)
 
 func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	var i = int(event[2])
@@ -410,6 +417,7 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
 	if not block:
+		audio.accent(event[4],event[3],active_speed)
 		kit.hit(b,event[4],event[5],event[3],at)
 		if b==0:
 			var axis=Vector3(-1.,.66 if event[4]=="up" else -.06,event[5]*(.81 if event[4]=="hook" else .14))
@@ -499,7 +507,7 @@ func decide():
 	else:
 		state("break")
 		motion_layer.begin_break()
-	audio.cue("end")
+	audio.cue("end",1.,.62)
 	if phase == "end":
 		if winner==0:begin_victory()
 		hud.show_interface()
@@ -509,8 +517,11 @@ func simulate(dt):
 	age += dt
 	phase_time += dt
 	audio.step(dt,active_speed)
+	if phase=="down" and not knockout and phase_time-dt<3.12 and phase_time>=3.12:
+		audio.cue(audio.take("shift",0,3),active_speed,.22)
 	for dyn in dynamics:
 		if dyn.tick(dt):
+			audio.cue(audio.take("mat",0,3),active_speed,clampf(dyn.floor_speed*.077,.12,.34))
 			audio.cue("thud",active_speed,clampf(.21+dyn.floor_speed*.196,.55,1.03))
 			camera.kick = .012
 	if phase in ["live","clinch","down"]:
@@ -609,6 +620,7 @@ func pose_frame(elapsed):
 		pose_updated = false
 		contacts.solve(elapsed)
 		series.watch()
+	if phase=="break":audio.seat_motion(motion_layer.poses.seating,active_speed)
 	ropes.update(elapsed)
 	secondary.mood(self,elapsed)
 	secondary.follow(elapsed,age,stamina[0],knockout and loser==0,audio.mouth(elapsed / (1.0 if phase in ["ready","end"] else active_speed)),phase=="end" and winner==0,phase in ["live","clinch","study"])

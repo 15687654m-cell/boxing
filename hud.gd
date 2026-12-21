@@ -60,6 +60,7 @@ func button(where,id,caption,w,action,gold=false):
 		b.add_theme_color_override(color_name,INK if gold else PAPER)
 	where.add_child(b)
 	b.pressed.connect(action)
+	b.pressed.connect(func():game.audio.action(id))
 	buttons[id] = b
 	return b
 
@@ -308,7 +309,9 @@ func speed():
 
 func sound():
 	game.audio.muted = not game.audio.muted
-	if game.audio.muted: game.audio.reset()
+	if game.audio.muted:
+		game.audio.reset()
+		game.audio.set_paused(game.paused)
 
 func zoom_changed(value):
 	game.camera.zoom = value/100.0

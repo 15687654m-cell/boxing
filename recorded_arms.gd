@@ -7,7 +7,7 @@ const MARK={
 	"JabLeft":34,"JabRight":24,"CrossLeft":24,"CrossRight":21,
 	"HookLeft":28,"HookRight":33,"UppercutLeft":30,"UppercutRight":20,
 	"BodyJabLeft":21,"BodyJabRight":24,"BodyHookLeft":34,"BodyHookRight":19,
-	"BlockMiddleHigh":27,"BlockRightMiddle":27,"BlockLeftMiddle":27,
+	"BlockLeftHigh":29,"BlockRightHigh":24,"BlockMiddleHigh":27,"BlockRightMiddle":27,"BlockLeftMiddle":27,
 	"BlockLeftLow":24,"BlockRightLow":32,"DodgeLeft":19,"DodgeRight":25,
 	"Punch_cross_right_2":8,"Punch_jab_left_2":5
 }
@@ -30,6 +30,7 @@ func select_clip(e,i,alternate):
 	if i!=e[2]:
 		if e[1]=="miss":return "Dodge"+side
 		if e[4]=="body":return "Block"+side+"Low"
+		if alternate and e[1]=="guard":return "Block"+side+"High"
 		return "BlockMiddleHigh" if e[1]=="guard" else "Block"+side+"Middle"
 	match e[4]:
 		"body":return ("BodyHook" if alternate else "BodyJab")+side
@@ -58,6 +59,9 @@ func apply(d,b,layer):
 		var pair=guard(d,k,clock)
 		if layer.intensity[i]>.01:
 			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32))
+		var foot=layer.feet[i]
+		if b.current=="Guard" and foot.take_weight>.001:
+			overlay(pair,sample_arm(d,k,foot.take,foot.take_at),foot.take_weight*.56)
 		var lock=0.
 		# Overlap the return and the next windup in combinations.
 		for e in layer.cue:
@@ -74,6 +78,9 @@ func apply(d,b,layer):
 		if hit>.001:
 			var response="Hit_to_the_chest" if layer.to_ribs[i] else "Hit_to_the_head"
 			overlay(pair,sample_arm(d,k,response,b.age-layer.last_impact[i]),minf(.42,.43*hit))
+			var since=b.age-layer.last_impact[i]
+			if layer.force[i]>.7 and since>.065:
+				overlay(pair,sample_arm(d,k,"Hit_knockback",since),hit*.34*smoothstep(.065,.14,since))
 		var j=b.motion_layer.shoulder(d,k)
 		var lower=j+(1 if i else 2)
 		var s=d.rig.get_bone_pose_position(j)

@@ -101,8 +101,13 @@ func begin_break():
 	steps=[]
 	for i in 5:steps.append([.31+.361*i,"step" if i%2==0 else "hop"])
 	steps.append([2.31,"breathing"])
-	steps.append([3.74,"roo0"])
-	if length>9.:steps.append([6.67,"breathing"])
+	steps.append([3.74,"relax"])
+	var breath=6.67
+	var cycle=0
+	while breath<exit_time-.8:
+		steps.append([breath,"relax" if cycle%3==1 else "breathing"])
+		cycle+=1
+		breath+=5.2+.65*cycle
 	schedule_return()
 
 func schedule_return():
@@ -123,6 +128,10 @@ func tick(dt):
 	while not steps.is_empty() and steps[0][0]<=t:
 		var cue=steps.pop_front()[1]
 		if cue=="breathing":game.audio.recovery(game.age)
+		elif cue=="relax":game.audio.animal_voice(game.active_speed,.49)
+		elif cue=="tie":game.audio.cue(game.audio.take("hold",0,3),game.active_speed,.22)
+		elif cue=="separate":game.audio.cue(game.audio.take("shift",0,3),game.active_speed,.18)
+		elif cue in ["step","hop"]:game.audio.footstep(int(cue=="hop"),.78,game.active_speed)
 		else:game.audio.cue(cue,game.active_speed,.44 if cue=="mitt0" else .62)
 	if game.phase=="clinch":
 		clinch.phase(t)

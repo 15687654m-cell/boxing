@@ -673,6 +673,7 @@ func solve(dt:float):
 		serial+=1
 		last=contact
 		if contact.result=="miss":
+			game.audio.air_pass(game.active_speed,game.moves.duck)
 			game.series.interrupt()
 			game.next_attacker=1-int(ev[2])
 			game.opponent_can_reply=true
