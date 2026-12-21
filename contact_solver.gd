@@ -286,7 +286,7 @@ func guide(ev):
 		var w=1.-smoothstep(.165,.354,diff.length())
 		if w<=0.:continue
 		var out=Vector3(0,-.60 if kind==HEAD else .94,sign_z).normalized()
-		var move=out*w*amount*(.144 if game.demo else .073)
+		var move=out*w*amount*(.144 if game.demo else .121)
 		shield.hand+=move
 		shield.elbow+=move*.39
 		shield.refresh()
@@ -519,6 +519,63 @@ func rising_arm(a:Arm,dt:float):
 	a.elbow=elbow
 	a.refresh()
 
+# Retarget the contact solution to each skeleton. A forearm pushed
+# by a glove must rotate around its elbow, never stretch to reach it.
+func constrain_arm(a:Arm,index:int,dt:float):
+	if a.mobility<=0.:return
+	var rig=game.dynamics[a.owner].arms
+	var ray=a.hand-a.shoulder
+	var axis=ray.normalized()
+	if axis==Vector3.ZERO:axis=Vector3.RIGHT if a.owner==0 else Vector3.LEFT
+	var distance=clampf(ray.length(),.201 if a.owner else .178,rig.length_a+rig.length_b-.0015)
+	a.hand=a.shoulder+axis*distance
+	var pole=(a.elbow-a.shoulder).slide(axis)
+	if pole.length_squared()<.00001:pole=Vector3.DOWN.slide(axis)
+	# Parallel transport the previous bend plane across full extension.
+	# Near straight, a tiny collision correction can otherwise flip its sign.
+	if history.size()==4:
+		var old:Arm=history[index]
+		var last_axis=(old.hand-old.shoulder).normalized()
+		var before=Quaternion(last_axis,axis)*(old.elbow-old.shoulder).slide(last_axis)
+		if before.length_squared()>.00001:
+			var turn=before.signed_angle_to(pole,axis)
+			pole=before.rotated(axis,clampf(turn,-15.*dt,15.*dt))
+	# Limit axial roll about a close guard to the elbow side of
+	# the recorded stance. This also disambiguates a folded wrist.
+	var d=game.dynamics[a.owner]
+	var ref=game.boxing.library.guard(d,a.side,game.age)[0].slide(axis)
+	if ref.length_squared()>.04 and pole.length_squared()>.00001:
+		var limit=1.02 if game.phase=="clinch" else 1.36
+		var deviation=ref.signed_angle_to(pole,axis)
+		pole=ref.rotated(axis,clampf(deviation,-limit,limit))
+	if pole.length_squared()<.000001:pole=Vector3.FORWARD.slide(axis)
+	a.elbow=rig.elbow_ik(a.shoulder,a.hand,pole)
+	var series=game.series
+	if series.striking and series.defender==a.owner and a.side==series.support:
+		var rest=series.rest_axis
+		var strength=series.grip_arm[a.side]
+		var bent=(a.elbow-a.shoulder).normalized().slerp(rest,strength)
+		a.elbow=a.shoulder+bent*rig.length_a
+		a.hand=a.elbow+(a.hand-a.elbow).normalized()*rig.length_b
+	a.refresh()
+
+# Bound the swing of both bones together. A single time fraction
+# preserves the bend of a fast hook when the target changes abruptly.
+func limit_swing(a:Arm,old:Arm,dt:float):
+	if game.series.striking and a.owner==game.series.defender and a.side==game.series.support:return
+	var rig=game.dynamics[a.owner].arms
+	var upper=(a.elbow-a.shoulder).normalized()
+	var fore=(a.hand-a.elbow).normalized()
+	var u=(old.elbow-old.shoulder).normalized()
+	var v=(old.hand-old.elbow).normalized()
+	var speed=24. if a.force>.1 else 18.
+	var step=maxf(u.angle_to(upper),v.angle_to(fore))
+	if step<=speed*dt:return
+	var fraction=speed*dt/step
+	a.elbow=a.shoulder+u.slerp(upper,fraction)*rig.length_a
+	a.hand=a.elbow+v.slerp(fore,fraction)*rig.length_b
+	a.refresh()
+
 func solve(dt:float):
 	now=game.age
 	for d in game.dynamics:sample(d)
@@ -569,24 +626,29 @@ func solve(dt:float):
 				var speed=8.6 if game.phase=="study" else 5.7
 				a.hand=history[i].hand.move_toward(a.hand,dt*speed)
 				a.refresh()
-	if game.phase=="clinch":
-		# Refit a compressed forearm without moving a glove off its contact.
-		for a:Arm in arms:
-			var d=game.dynamics[a.owner]
-			var low=a.hand.distance_to(a.elbow)
-			var top=a.elbow.distance_to(a.shoulder)
-			var amount=1.-smoothstep(.17,.285,minf(low,top+.043))
-			if amount<.001:continue
-			var hint=a.elbow-a.shoulder
-			var elbow=d.arms.elbow_ik(a.shoulder,a.hand,hint)
-			a.elbow=a.elbow.lerp(elbow,amount)
-			a.refresh()
-		for n in 5:
+	if game.phase in ["live","clinch","ready","intro","break"]:
+		if history.size()==4 and game.phase=="live":
+			for i in 4:
+				var a:Arm=arms[i]
+				var old:Arm=history[i]
+				var radius=dt*(10.8 if a.force>.1 else 6.6)
+				var start=a.shoulder+old.hand-old.shoulder
+				a.hand=start.move_toward(a.hand,radius)
+		for n in 9:
+			for i in 4:constrain_arm(arms[i],i,dt)
+			if not ev_plan.is_empty() and (game.series.striking or (game.phase=="clinch" and ev_plan[2]==game.motion_layer.lead)) and n==0:
+				finish_punch(ev_plan,game.series.striking)
+				var hand=2*ev_plan[2]+int(ev_plan[5]>0)
+				constrain_arm(arms[hand],hand,dt)
+			if history.size()==4 and game.phase=="live" and n==0:
+				for i in 4:limit_swing(arms[i],history[i],dt)
 			if protect(false)<.00000025:break
 	for a:Arm in arms:
 		if a.mobility>0.:write_arm(a)
 		else:rising_arm(a,dt)
 	for d in game.dynamics:
+		if not d.falling and game.phase in ["live","clinch","ready","intro"]:
+			for side in 2:d.arms.stabilize_roll(side,d.shown_pose,dt)
 		if not d.falling and d.motors:d.motors.targets()
 		d.remember()
 	var queue=pending

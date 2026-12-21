@@ -129,6 +129,9 @@ func hands(d,t):
 	var active=window(d.id,t)
 	var give=window(foe.id,t)
 	var offset=.09 if d.id!=lead else 0.
+	# A hard first punch leaves the outside arm higher on the return.
+	# A shorter stroke lets the lead cover the near ribs in time.
+	var close_guard=1.-smoothstep(.30,.33,game.boxing.force[foe.id])
 	for arm in 2:
 		var side=f*(1. if arm==0 else -1.)
 		var own=d.rig.get_bone_pose_position(layer.shoulder(d,arm))
@@ -146,6 +149,7 @@ func hands(d,t):
 			goal.x=own.x+f*clampf((goal.x-own.x)*f,.165,.411)
 			goal.y=lerpf(goal.y,own.y+.092,.43)+give*.072
 			var high_cover=own+Vector3(f*.205,.135,side*.126)
+			if d.id==lead:high_cover=high_cover.lerp(own+Vector3(f*.275,.06,-side*.17),close_guard)
 			goal=goal.lerp(high_cover,give*.91)
 			pole=Vector3(-f*.38,-.88+.67*give,side*(.71+.36*give))
 		else:
@@ -156,6 +160,8 @@ func hands(d,t):
 			body+=rel+Vector3(-f*(.250 if foe.id else .219),.021,side*.042)
 			var guard=own+Vector3(f*.168,-.034+.079*pressure,side*.210)
 			guard.y+=.043*give
+			if d.id!=lead:guard+=Vector3(.0,.091,side*.11)*give
+			else:guard=guard.lerp(own+Vector3(f*.211,.028,side*.036),give*close_guard)
 			var chamber=own+Vector3(f*(.197-.112*swing.y),-.203-.052*swing.y,side*(.211+.044*swing.y))
 			chamber.z+=side*swing.z
 			goal=guard.lerp(chamber,active).lerp(body,swing.x)
@@ -172,4 +178,13 @@ func hands(d,t):
 		goal=goal.lerp(guard_at,.87*exit if not clamp_arm else .0)
 		timing=maxf(timing,.78*shield if not clamp_arm else .47*shield)
 		goal.z+=side*.069*sin(PI*timing)
-		layer.place_hand(d,arm,goal,pole,timing)
+		var recorded=game.boxing.library.clinch_pole(d,arm,layer,t,clamp_arm)
+		var direction=pole.normalized().slerp(recorded,.72)
+		if clamp_arm and d.id!=lead:
+			direction=direction.slerp(Vector3(-f,-.7,side*.45).normalized(),give)
+		if not clamp_arm and d.id!=lead:
+			# One boxer opens the lane for an inside punch. The initiator
+			# closes the elbow over the ribs during the counter.
+			var cover=Vector3(-f,-.5,side*1.6)
+			direction=direction.slerp(cover.normalized(),give*.92)
+		layer.place_hand(d,arm,goal,direction,timing)

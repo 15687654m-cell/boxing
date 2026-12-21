@@ -171,80 +171,18 @@ func body(d):
 		var j=69+12*k if i else 3+6*k
 		d.steps.align(j,base*d.rig.get_bone_pose_position(j),d.rig.get_bone_pose_position(j+2))
 
+var library=preload("res://recorded_arms.gd").new()
+
 func hands(d):
 	if d.falling or not fights():return
-	var i=d.id
-	var f=d.facing
-	var t=b.clip_time
-	var head=d.rig.get_bone_pose_position(d.skull)
-	var tired=1.-b.stamina[i]*.01
-	var phase=rhythm[i]
-	var weight=blend(d)
-	var tempo=sin(phase*.83+i)
-	for k in 2:
-		var z=f*(1. if k==0 else -1.)
-		var lead=k==1
-		var reach=.245 if lead else .153
-		if i:reach+=.051
-		var level=-.055 if lead else .012
-		var spread=.143 if lead else .166
-		if pattern[i]==1 and lead:
-			reach+=.059
-			level-=.068
-		if pattern[i]==2:
-			spread+=.021
-			level+=.034
-		var probe=pow(maxf(0.,tempo),4.) if lead else 0.
-		var goal=head+Vector3(f*(reach+.041*probe),level-.103*tired+.019*sin(phase+k),z*(spread+.018*cos(phase+k)))
-		if i==accent and lead:
-			goal+=Vector3(f*.166,.052,z*.014)*bell(t,.34,.133)
-		goal.y+=recoil(i)*(-.167 if to_ribs[i] else .045)
-		var pole=Vector3(-f*.25,-1.,z*.48)
-		var mix=.93*weight
-		for e in cue:
-			var age=t-e[0]
-			if age<-.52 or age>.46:continue
-			var active=k==int(e[5]>0)
-			var attack=i==e[2]
-			var wind=bell(age,-.245,.205)
-			var aim=bell(age,-.085,.10)
-			var follow=bell(age,.158,.158)
-			var keep=1.-smoothstep(.048,.175 if age<0 else .271,absf(age))
-			if attack and active:
-				match e[4]:
-					"jab":
-						goal+=Vector3(f*(.126*bell(age,-.364,.124)-.064*wind),.031*wind,z*.011)
-					"hook":
-						goal+=Vector3(f*.056,-.062,z*.227)*wind
-						goal.z+=z*.115*(aim+follow)
-						pole+=Vector3(-f*.47,.88,z*.39)*wind
-					"up":
-						goal+=Vector3(-.069*f,-.333,z*.051)*wind
-						goal.y+=.084*follow
-					"body":
-						goal+=Vector3(f*.074,-.25,z*.072)*(wind+.33*follow)
-					_:
-						goal+=Vector3(-f*.144,.029,z*.094)*wind
-				goal+=Vector3(.059*f,-.022,z*.041)*follow
-			elif attack:
-				goal=goal.lerp(head+Vector3(f*.133,.01,z*.153),bell(age,0.,.36))
-			elif e[1]=="guard":
-				goal.y+=wind*.083
-				goal.z-=z*.032*wind
-			else:
-				goal.y+=wind*.036-follow*.086
-				goal.x-=f*.061*follow
-			mix*=1.-keep
-		if b.series.striking and i==b.series.defender:mix*=1.-b.series.grip
-		b.motion_layer.place_hand(d,k,goal,pole,mix)
-		if b.series.striking and b.series.variant==2 and b.series.attacker==i and k==0:
-			# Cut under the elbows, then bring the glove back by the ribs.
-			var body_shot=b.series.strikes[1]
-			var low=bell(t,body_shot[0],.25)
-			var foe=b.dynamics[1-i]
-			var rib=foe.rig.get_bone_pose_position(foe.hip)+foe.actor.position-d.actor.position
-			rib+=Vector3(-f*(.36 if foe.id else .34),.265,z*.08)
-			b.motion_layer.place_hand(d,k,rib,Vector3(-f,-.89,z*.78),low)
+	library.apply(d,b,self)
+	if b.series.striking and b.series.variant==2 and b.series.attacker==d.id:
+		var shot=b.series.strikes[1]
+		var foe=b.dynamics[1-d.id]
+		var rib=foe.rig.get_bone_pose_position(foe.hip)+foe.actor.position-d.actor.position
+		rib+=Vector3(-d.facing*(.36 if foe.id else .34),.265,d.facing*.08)
+		var pole=library.around(d,0,"BodyJabRight",b.clip_time-shot[0])[0]
+		b.motion_layer.place_hand(d,0,rib,pole,bell(b.clip_time,shot[0],.25))
 
 func support(d,dt):
 	if b.phase=="live" and not d.falling:

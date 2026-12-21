@@ -3,7 +3,7 @@ extends RefCounted
 ## There is no timer, designated victim or automatic drive from centre ring.
 enum Stage { OFF, DRIVE, STRIKE }
 const UP=Vector3.UP
-const DEPTH=2.86
+const DEPTH=2.945
 const OPENING=1.854
 var b
 var rng=RandomNumberGenerator.new()
@@ -32,6 +32,8 @@ var initial_gap=0.
 var strikes=[]
 var last_hit=[]
 var grip=0.
+var rope_offset=0.
+var rest_axis=Vector3.DOWN
 var outcome=false
 var active:bool:
 	get:return stage!=Stage.OFF
@@ -162,6 +164,7 @@ func begin(target:int,wall:Vector3):
 	interrupt()
 	used=true
 	variant=choose_variant()
+	rope_offset=0.
 	stage=Stage.DRIVE
 	attacker=1-target
 	defender=target
@@ -205,7 +208,7 @@ func move_pair(gap:float):
 			grip_arm[k]=smoothstep(.01+delay,.48+delay,t)*(1.-smoothstep(last+.056+delay,release,t))
 		grip=minf(grip_arm[0],grip_arm[1])
 		w.shape=gap
-		w.pos[defender]=finish+normal*(OPENING*.5)
+		w.pos[defender]=finish+normal*(OPENING*.5+rope_offset*grip_arm[support])
 		# The original cross stopped at a raised guard. Step through the
 		# extra distance under the free arm when changing levels.
 		var step=0.
@@ -214,7 +217,7 @@ func move_pair(gap:float):
 			step+=reach*(1.-smoothstep(.043,.33,absf(t-strikes[i][0])))
 		var roll=sin(PI*smoothstep(.12,last+.55,t))
 		var angle=[.035,-.083,-.045][variant]*roll
-		w.pos[attacker]=w.pos[defender]-normal.rotated(UP,angle)*(gap-step)
+		w.pos[attacker]=w.pos[defender]-normal.rotated(UP,angle)*(gap-step+.032*grip)
 	w.frame()
 
 func in_combo(e):
@@ -255,7 +258,7 @@ func lean(d):
 
 func seat_position():
 	var side=b.pair.basis.z*(1. if not defender else -1.)*(1. if not support else -1.)
-	return finish.slide(normal)+side*(.385 if defender else .352)
+	return finish.slide(normal)+side*(.27 if defender else .244)
 
 func brace(d):
 	if d.id!=defender or maxf(grip_arm[0],grip_arm[1])<=.0001:return
@@ -265,15 +268,31 @@ func brace(d):
 	var at=seat_position()
 	var x=at.dot(rail.tangent)
 	var bend=clampf(rail.profile(SUPPORT_LEVEL,x)+rail.profile(4+SUPPORT_LEVEL,x),-.045,.255)
-	var goal=at+normal*(b.ropes.EDGE-.042+bend)+UP*(b.ropes.LEVELS[SUPPORT_LEVEL]+.085-bend*.135)
-	var pole=Vector3(.32*f,-1.,outward*.48)
-	b.motion_layer.place_hand(d,support,inv*goal,pole,grip_arm[support])
-	# Fold the inside arm in front, avoiding a second raised hand behind the shoulder.
+	# The back of the elbow rests on the cable. Putting the glove
+	# there would require bending the elbow behind the fighter.
+	var target=at+normal*(b.ropes.EDGE-.05+bend)+UP*(b.ropes.LEVELS[SUPPORT_LEVEL]+.031-bend*.135)
+	var j=b.motion_layer.shoulder(d,support)
+	var s=d.rig.get_bone_pose_position(j)
+	var low=j+(1 if d.id else 2)
+	var hold=grip_arm[support]
+	# Adjust the pair's footing together, without extending one arm to
+	# compensate for the difference between the two shoulder widths.
+	var offset=(target-d.rig.global_transform*s).dot(normal)
+	rope_offset=clampf(rope_offset+clampf((offset-.162)*.32,-.011,.011),-.052,.245)
+	var delta=inv*target-s
+	delta.z=outward*maxf(.114,absf(delta.z))
+	rest_axis=delta.normalized()
+	var elbow=s+rest_axis*d.arms.length_a
+	var fore=b.boxing.library.sample_arm(d,1,"Bounce",(90.+pingpong(b.age*30.,50.))/30.)[1]
+	if not support:fore.z=-fore.z
+	var glove=elbow+fore*d.arms.length_b
+	d.rig.set_bone_pose_position(low,d.rig.get_bone_pose_position(low).lerp(elbow,hold))
+	d.hands[support].position=d.hands[support].position.lerp(glove,hold)
 	var front=1-support
 	var face=d.rig.get_bone_pose_position(d.skull)
 	var reach=.124 if d.id and variant==2 else (.16 if d.id else .126)
 	var near=face+Vector3(f*reach,-.105-.088*(1.-b.health[d.id]*.01)+.023*sin(7.*b.clip_time),-outward*.205)
-	b.motion_layer.place_hand(d,front,near,Vector3(.38*f,-1.,-outward*.15),grip_arm[front])
+	b.motion_layer.place_hand(d,front,near,b.boxing.library.guard(d,front,b.age)[0],grip_arm[front])
 
 func load_rope(side):
 	if side!=rail or grip<=0.:return
@@ -282,6 +301,6 @@ func load_rope(side):
 	for e in strikes:
 		var t=b.clip_time-e[0]
 		pulse=maxf(pulse,smoothstep(-.02,.067,t)*(1.-smoothstep(.067,.30,t)))
-	# Load the cable under the planted glove without positive feedback.
+	# Load the cable under the supporting elbow without positive feedback.
 	side.at[k]=lerpf(side.at[k],seat_position().dot(side.tangent),grip)
 	side.load_at[k]=lerpf(side.load_at[k],.048+.073*pulse,grip)

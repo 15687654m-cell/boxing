@@ -169,6 +169,8 @@ func paw_pose(t,side,s,old_elbow,old_glove,dt):
 		if side==0: support=plant>.9999
 	return [e,g,roll,w]
 
+const Recorded=preload("res://recorded_arms.gd")
+
 func arm_pose(t,side,s,old_elbow,old_glove,dt):
 	if roo: return paw_pose(t,side,s,old_elbow,old_glove,dt)
 	var lead = side==1
@@ -212,6 +214,16 @@ func arm_pose(t,side,s,old_elbow,old_glove,dt):
 		b=b.slerp(Vector3(.29,.92,.16).normalized(),recover*.64)
 	var upper = (old_elbow-s).normalized().lerp(a,w).normalized()
 	var fore = (old_glove-old_elbow).normalized().lerp(b,w).normalized()
+	# Layer the downloaded free-arm motion only outside the support
+	# interval. The forearm on the canvas is constrained below.
+	var lift=t>2.65
+	var key="Move_get_up_from_the_ground" if lift else "Death_fall_backwards"
+	var time=(t-2.65)*.75 if lift else t
+	var free=sin(PI*smoothstep(2.75 if lead else 4.1,4.76,t)) if lift else sin(PI*smoothstep(.10,.71 if lead else .39,t))
+	if free>.001:
+		var pair=Recorded.read(key,side,time,facing)
+		upper=upper.slerp(pair[0],free*.24)
+		fore=fore.slerp(pair[1],free*.24)
 	var roll = .24 + .49*smoothstep(.41,.95,t)*(1.-smoothstep(2.7,3.6,t))
 	if not lead:
 		var air=smoothstep(.23,.44,t)*(1.-smoothstep(.44,.64,t))
@@ -354,3 +366,30 @@ func refit(side,elbow,glove):
 		rig.set_bone_pose(base+1,middle)
 	wrists[side]=wrist
 	hands[side].transform=Transform3D(turn2*hands[side].basis,glove)
+
+# Swing the skin basis onto the solved bone, then follow the recorded
+# twist at a bounded speed. This preserves the joint endpoints exactly.
+func stabilize_roll(side,previous,dt):
+	var root=12+42*side if roo else 6+6*side
+	var low=root+(1 if roo else 2)
+	if previous.size()<=low:return
+	for j in [root,low]:
+		var rest=rig.get_bone_rest(j).origin
+		var span=rig.get_bone_rest(low).origin-rest if j==root else (rig.get_bone_rest(low+1).origin-rest if roo else Vector3((1 if side else -1)*.403,.022,-.003)-rest)
+		var pose=rig.get_bone_pose(j)
+		var axis=(pose.basis*span).normalized()
+		var old=previous[j].basis
+		var from=(old*span).normalized()
+		if not from.is_normalized() or not axis.is_normalized():continue
+		var swing=Basis(Quaternion(from,axis))
+		var base=swing*old.orthonormalized()
+		var target=pose.basis.orthonormalized()
+		var ref=Vector3.UP if absf(target.y.dot(axis))<.8 else Vector3.FORWARD
+		var turn=(base*ref).slide(axis).signed_angle_to((target*ref).slide(axis),axis)
+		var limit=(12. if j==low else 9.)*dt
+		pose.basis=Basis(axis,clampf(turn,-limit,limit)-turn)*pose.basis
+		rig.set_bone_pose(j,pose)
+		if not roo and j==root:
+			var middle=rig.get_bone_pose(j+1)
+			middle.basis=pose.basis.orthonormalized().scaled_local(middle.basis.get_scale())
+			rig.set_bone_pose(j+1,middle)

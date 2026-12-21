@@ -143,7 +143,14 @@ func play(id:int,ko:bool,wall:Vector3,variant:int):
 			held+=1
 			var planted=b.contacts.arms[2*id+s.support]
 			var free=b.contacts.arms[2*id+1-s.support]
-			var p=b.pair.global_transform*planted.glove.b
+			var p=b.pair.global_transform*planted.elbow
+			var u=planted.elbow-planted.shoulder
+			var v=planted.hand-planted.elbow
+			var limbs=b.dynamics[id].arms
+			verify(rad_to_deg(u.angle_to(v))<155.,"support elbow overfolded")
+			verify(absf(u.length()-limbs.length_a)<.003 and absf(v.length()-limbs.length_b)<.003,"support arm stretched")
+			var fist=b.pair.global_transform*planted.hand
+			verify(fist.dot(wall)<p.dot(wall)-.045,"supporting fist in front of elbow "+str([id,p,fist]))
 			var x=p.dot(cable.tangent)
 			var bend=cable.profile(2,x)+cable.profile(6,x)
 			peak=maxf(peak,bend)
@@ -160,7 +167,7 @@ func play(id:int,ko:bool,wall:Vector3,variant:int):
 				verify(t==b.remaining and s.grip>.999,"pause during series")
 				b.toggle_play()
 		if not s.active:break
-	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"one glove on loaded third rope")
+	verify(held>62 and peak>.055 and peak<.17 and furthest<.148,"elbow on loaded third rope "+str([id,s.variant,held,peak,furthest]))
 	verify(attempts==3 and landed>=2 and b.hits[1-id]==landed,"confirmed punches only")
 	verify(b.remaining<clock-2. and s.used and not s.consider(e),"clock or second series")
 	if ko:
