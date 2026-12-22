@@ -69,8 +69,8 @@ var health = [100.0, 100.0]
 var stamina = [100.0, 100.0]
 var wins = [0, 0]
 var hits = [0, 0]
-## Persistent multiplier for Shiho's between-round health recovery.
-var recovery_efficiency: float = 1.0
+## Persistent recovery multipliers: Shiho (0) and Rocky (1).
+var recovery_efficiency: Array[float] = [1.0, 1.0]
 var career_bouts: int = 0
 var career_penalty_applied := false
 var fell = [false, false]
@@ -167,7 +167,10 @@ func adjust_light():
 func load_career():
 	var config=ConfigFile.new()
 	if config.load(CAREER_PATH)==OK:
-		recovery_efficiency=clampf(float(config.get_value("career","shiho_recovery_efficiency",1.0)),.25,1.0)
+		# Migrate the first version's Shiho-only value; Rocky starts fully recovered.
+		var old_shiho=float(config.get_value("career","shiho_recovery_efficiency",1.0))
+		recovery_efficiency[0]=clampf(float(config.get_value("career","shiho_recovery_efficiency",old_shiho)),.25,1.0)
+		recovery_efficiency[1]=clampf(float(config.get_value("career","rocky_recovery_efficiency",1.0)),.25,1.0)
 		career_bouts=maxi(0,int(config.get_value("career","completed_bouts",0)))
 
 func save_career():
@@ -175,7 +178,8 @@ func save_career():
 	if DisplayServer.get_name()=="headless":return
 	var config=ConfigFile.new()
 	if config.load(CAREER_PATH)!=OK:config=ConfigFile.new()
-	config.set_value("career","shiho_recovery_efficiency",recovery_efficiency)
+	config.set_value("career","shiho_recovery_efficiency",recovery_efficiency[0])
+	config.set_value("career","rocky_recovery_efficiency",recovery_efficiency[1])
 	config.set_value("career","completed_bouts",career_bouts)
 	var error=config.save(CAREER_PATH)
 	if error!=OK:push_warning("Could not save boxing career: %s"%error)
@@ -183,8 +187,9 @@ func save_career():
 func apply_career_penalty():
 	if career_penalty_applied or preview or demo or practice:return
 	career_penalty_applied=true
-	var loss=rng.randf_range(.05,.09)
-	recovery_efficiency=maxf(.25,recovery_efficiency*(1.0-loss))
+	for i in 2:
+		var loss=rng.randf_range(.05,.09)
+		recovery_efficiency[i]=maxf(.25,recovery_efficiency[i]*(1.0-loss))
 	career_bouts+=1
 	save_career()
 
