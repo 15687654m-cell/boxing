@@ -105,7 +105,7 @@ func setup(owner) -> void:
 
 func reset() -> void:
 	dominance = 0.52
-	aggression = 0.92
+	aggression = 0.78
 	cooldown = 0.0
 	quiet_time = 0.0
 	recent_lines.clear()
