@@ -30,6 +30,7 @@ func run()->void:
 	ai._queue_reply("Бой завершён: Шихо победила.",true)
 	ai._queue_reply("Шихо уклонилась.",false)
 	verify(ai.queued_event=="Бой завершён: Шихо победила." and ai.queued_force,"forced result event cannot be replaced by routine event")
+	ai.reset()
 	bout.phase="rest"
 	ai._queue_reply("Устаревшая реплика из прошлого раунда.",false)
 	ai._flush_queued_reply()
