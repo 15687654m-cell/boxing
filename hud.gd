@@ -30,6 +30,8 @@ var touches = {}
 var toast = ""
 var toast_time = 0.0
 var capture = false
+var shiho_line = ""
+var shiho_line_time = 0.0
 
 func style(color, radius=8):
 	var box = StyleBoxFlat.new()
@@ -93,6 +95,16 @@ func slider(where,y,start,stop,value,action):
 	bar.focus_mode = Control.FOCUS_NONE
 	bar.value_changed.connect(action)
 	return bar
+
+func show_shiho_line(line: String, duration: float = 4.0) -> void:
+	shiho_line = line
+	shiho_line_time = duration
+	queue_redraw()
+
+func clear_shiho_line() -> void:
+	shiho_line = ""
+	shiho_line_time = 0.0
+	queue_redraw()
 
 func connect_controls(bout):
 	game = bout
@@ -438,6 +450,7 @@ func _unhandled_input(event):
 
 func refresh(bout):
 	var starting = bout.phase in ["ready","end"]
+	shiho_line_time = maxf(0.0, shiho_line_time-get_process_delta_time())
 	for key in ["Camera","Sound","Options","Kit"]:
 		buttons[key].visible = ui_visible
 	buttons.Return.visible = not ui_visible
@@ -551,3 +564,10 @@ func _draw():
 			var width=454. if rest else 306.
 			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
 			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
+	if shiho_line_time>0.0 and game.phase not in ["ready","study"] and size.x>0.0:
+		var bubble_width=minf(680.0,size.x-40.0)
+		var bubble_x=(size.x-bubble_width)*.5
+		var bubble_y=maxf(105.0,size.y-163.0)
+		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),Color("171519ed"),true,10.0)
+		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),AMBER,false,1.3)
+		words("ШИХО  ·  "+shiho_line,bubble_x+12.0,bubble_y+25.0,bubble_width-24.0,15,HORIZONTAL_ALIGNMENT_CENTER,PAPER)
