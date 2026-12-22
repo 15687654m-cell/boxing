@@ -324,6 +324,7 @@ func sound():
 	if game.audio.muted:
 		game.audio.reset()
 		game.audio.set_paused(game.paused)
+	if game.shiho_ai!=null:game.shiho_ai.set_muted(game.audio.muted)
 
 func zoom_changed(value):
 	game.camera.zoom = value/100.0
@@ -565,9 +566,15 @@ func _draw():
 			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
 			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
 	if shiho_line_time>0.0 and game.phase not in ["ready","study"] and size.x>0.0:
-		var bubble_width=minf(680.0,size.x-40.0)
+		var bubble_width=minf(1120.0,size.x-32.0)
+		var text_width=bubble_width-32.0
+		var line_text="ШИХО  ·  "+shiho_line
+		var text_size=17
+		var text_bounds=BODY.get_multiline_string_size(line_text,HORIZONTAL_ALIGNMENT_CENTER,text_width,text_size)
+		var bubble_height=maxf(52.0,text_bounds.y+22.0)
 		var bubble_x=(size.x-bubble_width)*.5
-		var bubble_y=maxf(105.0,size.y-163.0)
-		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),Color("171519ed"),true,10.0)
-		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),AMBER,false,1.3)
-		words("ШИХО  ·  "+shiho_line,bubble_x+12.0,bubble_y+25.0,bubble_width-24.0,15,HORIZONTAL_ALIGNMENT_CENTER,PAPER)
+		var bubble_y=maxf(100.0,size.y-110.0-bubble_height)
+		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,bubble_height),Color("171519ed"),true,10.0)
+		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,bubble_height),AMBER,false,1.3)
+		draw_multiline_string_outline(BODY,Vector2(bubble_x+16.0,bubble_y+11.0),line_text,HORIZONTAL_ALIGNMENT_CENTER,text_width,text_size,-1,2,Color(0,0,0,.53))
+		draw_multiline_string(BODY,Vector2(bubble_x+16.0,bubble_y+11.0),line_text,HORIZONTAL_ALIGNMENT_CENTER,text_width,text_size,-1,PAPER)

@@ -1,212 +1,155 @@
-extends RefCounted
-## Local reactive personality layer for Shiho. Lines are selected from fight context;
-## no network connection or external language model is required.
+extends Node
+## Context-driven Shiho dialogue. Text is generated locally by Ollama; no taunt lines or cloud API are used.
+const API_URL="http://127.0.0.1:11434/api/chat"
+var model := "qwen3:4b"
+const INSTRUCTIONS="Ты — Шихо, взрослая вымышленная боксёрша. Ты дерзкая, жестокая в спортивном соперничестве, самоуверенная, язвительная и любишь психологически доминировать над Рокки. Ты можешь естественно материться. Всегда говори по-русски от первого лица, как живая участница боя. Учитывай только переданный контекст события и текущее состояние матча. Каждый раз придумай новую, уместную реплику; не используй шаблонные списки, не повторяй последние реплики, не пересказывай описание события. Одна короткая фраза, обычно 6–18 слов. Не упоминай ИИ, API, настройки или то, что ты персонаж. Рокки — зверь и не разговаривает; обращайся к нему напрямую, но не пиши за него."
 var game
 var dominance := 0.52
 var aggression := 0.78
 var cooldown := 0.0
 var quiet_time := 0.0
-var recent_lines: Array[String] = []
+var pending_request := false
+var enabled := true
+var muted := false
+var paused := false
+var voice_id := ""
+var history: Array[String] = []
+var http: HTTPRequest
 
-const OPENING = [
-	"Ну что, мешок шерсти? Сейчас я объясню, кто здесь главный.",
-	"Не жди пощады, Рокки. Я сегодня не в настроении.",
-	"Смотри на меня, зверюга. Это будет твой самый унизительный раунд.",
-	"Давай, показывай, на что способен. Я уже начинаю скучать."
-]
-const ROUND_START = [
-	"Новый раунд. И нет, легче тебе не станет.",
-	"Передышка закончилась. А вот твои проблемы — только начинаются.",
-	"Вставай в стойку, косолапый. Я ещё даже не разогрелась."
-]
-const HIT = [
-	"Вот так! Запомни, кто здесь задаёт темп.",
-	"Лови, мешок шерсти. И не скули.",
-	"Хорошо слышно? Это твоя уверенность трещит.",
-	"Я попала — ты отступил. Привыкай."
-]
-const HEAVY_HIT = [
-	"На! Вот теперь почувствовал?",
-	"Чёрт возьми, красиво вышло. Давай, попробуй ответить!",
-	"Так и знала. Ты гораздо мягче, чем выглядишь.",
-	"Слышишь звон? Это твоя гордость падает на настил."
-]
-const DOMINANT_HIT = [
-	"На колени, пушистый. Хотя тебе и так там привычно.",
-	"Не дёргайся. Я ещё не закончила с тобой.",
-	"Ты здесь не соперник. Ты моя разминка.",
-	"Смотри на меня, когда проигрываешь."
-]
-const HURT = [
-	"Сука… больно. Ладно. Теперь я действительно злая.",
-	"Хороший удар, Рокки. Последний такой, который ты успеешь нанести.",
-	"Вот же чёрт… Думаешь, это меня остановит?",
-	"О, теперь ты меня разозлил. Зря ты это сделал."
-]
-const BLOCK = [
-	"Слишком предсказуемо. Я видела этот удар заранее.",
-	"Вот и стой за лапами. Больше тебе ничего не остаётся.",
-	"Пф. Это всё, на что ты способен?",
-	"Даже не почувствовала. Попробуй ещё раз, герой."
-]
-const STRIKE_BLOCKED = [
-	"Чёрт, прикрылся. В следующий раз не успеешь.",
-	"Прячься за лапами, пока можешь.",
-	"Хорошо защищаешься. Посмотрим, как долго выдержишь."
-]
-const DODGE = [
-	"Мимо! Ты дерёшься или воздух обнимаешь?",
-	"Слишком медленный. Даже смешно.",
-	"Не успел. Попробуй хотя бы смотреть, куда бьёшь."
-]
-const MISS = [
-	"Чёрт, ушёл. В следующий раз не отвертишься.",
-	"Промахнулась… бесит. Стой смирно, косолапый!",
-	"Не радуйся раньше времени. Я тебя достану."
-]
-const ROCKY_DOWN = [
-	"На полу тебе самое место. Вставай — я ещё не закончила.",
-	"Вот и всё? Я ожидала хоть какого-то сопротивления.",
-	"Поднимайся, зверюга. Не заставляй меня ждать.",
-	"Запомни настил получше. Скоро увидишь его снова."
-]
-const SHIHO_DOWN = [
-	"Чёрт… Встать. Я не позволю этой зверюге меня сломать.",
-	"Больно? Отлично. Значит, я ещё в игре.",
-	"Не смей считать меня побеждённой. Поднимайся, Шихо!",
-	"Вот дерьмо… Я вернусь и заставлю тебя пожалеть."
-]
-const CONTROL = [
-	"Эй, Рокки! Не отвлекайся. Я всё ещё прямо перед тобой.",
-	"Что случилось? Уже выдохся, пушистый?",
-	"Давай быстрее. Я не собираюсь весь день тебя ждать.",
-	"Ты выглядишь так, будто сам не веришь в свою победу."
-]
-const WIN = [
-	"Вот и всё. Я же сказала, кто здесь главный.",
-	"Запомни этот бой, Рокки. В следующий раз будет ещё хуже.",
-	"Победа. А ты даже не заставил меня улыбнуться.",
-	"Ну что, зверюга? Есть что возразить? Нет? Так я и думала."
-]
-const LOSE = [
-	"Это ещё не конец. В следующий раз я тебя достану.",
-	"Чёрт. Наслаждайся победой, пока можешь.",
-	"Я запомнила каждый удар. Реванш будет совсем другим.",
-	"Не зазнавайся, Рокки. Сегодня тебе просто повезло."
-]
-const DRAW = [
-	"Ничья? Меня такой результат не устраивает.",
-	"Даже не думай праздновать. Мы ещё не закончили.",
-	"В следующий раз я не оставлю вопросов."
-]
+func _ready():
+	http=HTTPRequest.new()
+	http.timeout=45.0
+	http.body_size_limit=65536
+	add_child(http)
+	http.request_completed.connect(_on_response)
+	if DisplayServer.get_name()!="headless":
+		var voices=DisplayServer.tts_get_voices_for_language("ru")
+		if not voices.is_empty():voice_id=voices[0]
+		else:push_warning("No Russian system TTS voice is installed.")
 
-func setup(owner) -> void:
-	game = owner
+func setup(owner):
+	game=owner
+	var configured=OS.get_environment("SHIHO_OLLAMA_MODEL").strip_edges()
+	if not configured.is_empty():model=configured
 
-func reset() -> void:
-	dominance = 0.52
-	aggression = 0.78
-	cooldown = 0.0
-	quiet_time = 0.0
-	recent_lines.clear()
-	if game != null and is_instance_valid(game.hud):
-		game.hud.clear_shiho_line()
+func reset():
+	if pending_request and is_instance_valid(http):http.cancel_request()
+	pending_request=false
+	dominance=.52
+	aggression=.78
+	cooldown=0.0
+	quiet_time=0.0
+	history.clear()
+	if DisplayServer.get_name()!="headless":DisplayServer.tts_stop()
+	if game!=null and is_instance_valid(game.hud):game.hud.clear_shiho_line()
 
-func tick(dt: float) -> void:
-	cooldown = maxf(0.0, cooldown - dt)
-	if game == null or game.phase != "live" or game.demo or game.practice:
+func set_muted(value):
+	muted=value
+	if muted and DisplayServer.get_name()!="headless":DisplayServer.tts_stop()
+
+func set_paused(value):
+	paused=value
+	if paused and DisplayServer.get_name()!="headless":DisplayServer.tts_stop()
+
+func tick(dt:float):
+	cooldown=maxf(0.0,cooldown-dt)
+	if game==null or game.phase!="live" or game.demo or game.practice:return
+	quiet_time+=dt
+	if quiet_time>=17.0 and cooldown<=0.0:
+		quiet_time=0.0
+		_request_reply("Долгое затишье между обменами ударами. Шихо сама начинает психологически давить на Рокки.")
+
+func on_round_start(round_number:int):
+	cooldown=0.0
+	quiet_time=0.0
+	_request_reply("Начался раунд %d. Шихо выходит против Рокки и первой задаёт тон."%round_number,true)
+
+func on_her_hit(power:float,kind:String):
+	dominance=clampf(dominance+.105,0.0,1.0)
+	aggression=clampf(aggression+.018,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Шихо чисто попала по Рокки. Сила удара %.1f; зона: %s."%[power,kind])
+
+func on_her_hurt(power:float,kind:String):
+	dominance=clampf(dominance-.19,0.0,1.0)
+	aggression=clampf(aggression+.14,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Рокки попал по Шихо. Сила %.1f; зона: %s. Шихо разозлилась."%[power,kind],power>=5.8)
+
+func on_her_block():
+	dominance=clampf(dominance+.045,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Шихо успешно заблокировала удар Рокки.")
+
+func on_her_strike_blocked():
+	dominance=clampf(dominance-.035,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Рокки заблокировал атаку Шихо.")
+
+func on_her_dodge():
+	dominance=clampf(dominance+.075,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Шихо уклонилась от удара Рокки.")
+
+func on_her_miss():
+	dominance=clampf(dominance-.055,0.0,1.0)
+	aggression=clampf(aggression+.075,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Шихо промахнулась по Рокки.")
+
+func on_rocky_falls():
+	cooldown=0.0
+	dominance=clampf(dominance+.24,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Рокки упал в нокдаун. Шихо стоит на ногах.",true)
+
+func on_shiho_falls():
+	cooldown=0.0
+	dominance=clampf(dominance-.25,0.0,1.0)
+	quiet_time=0.0
+	_request_reply("Шихо оказалась в нокдауне после удара Рокки.",true)
+
+func on_match_end(winner:int):
+	cooldown=0.0
+	var outcome="Бой завершился вничью." if winner<0 else ("Шихо победила." if winner==0 else "Рокки победил Шихо.")
+	_request_reply(outcome+" Произнеси короткую заключительную реплику.",true)
+
+func extract_reply(data:Dictionary)->String:
+	var message=data.get("message",{})
+	return str(message.get("content","")).strip_edges() if message is Dictionary else ""
+
+func _request_reply(event:String,force:bool=false):
+	if not enabled or game==null or game.demo or game.practice or game.preview or pending_request:return
+	if cooldown>0.0 and not force:return
+	pending_request=true
+	cooldown=4.2
+	var recent=" | ".join(PackedStringArray(history))
+	var prompt="Событие: %s\nРаунд: %d из %d. Фаза: %s. Здоровье Шихо: %.0f%%, Рокки: %.0f%%. Выносливость Шихо: %.0f%%, Рокки: %.0f%%. Доминирование Шихо: %.0f%%. Агрессия Шихо: %.0f%%. Последние реплики Шихо (не повторять): %s" % [event,game.round_id,game.max_rounds,game.phase,game.health[0],game.health[1],game.stamina[0],game.stamina[1],dominance*100.0,aggression*100.0,recent]
+	var payload={"model":model,"messages":[{"role":"system","content":INSTRUCTIONS},{"role":"user","content":prompt}],"stream":false,"think":false,"keep_alive":"10m","options":{"temperature":.94,"top_p":.91,"num_predict":64,"repeat_penalty":1.12}}
+	var headers=PackedStringArray(["Content-Type: application/json"])
+	var error=http.request(API_URL,headers,HTTPClient.METHOD_POST,JSON.stringify(payload))
+	if error!=OK:
+		pending_request=false
+		push_warning("Shiho local AI request could not start: %s"%error)
+
+func _on_response(result:int,response_code:int,_headers:PackedStringArray,body:PackedByteArray):
+	pending_request=false
+	if result!=HTTPRequest.RESULT_SUCCESS or response_code<200 or response_code>=300:
+		push_warning("Shiho local AI request failed (HTTP %d). Check that Ollama is running and the model is installed."%response_code)
 		return
-	quiet_time += dt
-	if quiet_time >= 17.0 and cooldown <= 0.0:
-		quiet_time = 0.0
-		_say(CONTROL, 4.0)
+	var parsed=JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:return
+	var line=extract_reply(parsed).replace("\n"," ").strip_edges()
+	if line.is_empty():return
+	if line.length()>180:line=line.substr(0,180)
+	history.append(line)
+	if history.size()>4:history.pop_front()
+	if game==null or not is_instance_valid(game.hud):return
+	var duration=clampf(3.8+line.length()*.045,4.0,9.0)
+	game.hud.show_shiho_line(line,duration)
+	_speak(line)
 
-func on_round_start(round_number: int) -> void:
-	cooldown = 0.0
-	quiet_time = 0.0
-	if round_number <= 1:
-		_say(OPENING, 4.4, true)
-	else:
-		_say(ROUND_START, 3.8, true)
-
-func on_her_hit(power: float, kind: String) -> void:
-	dominance = clampf(dominance + 0.105, 0.0, 1.0)
-	aggression = clampf(aggression + 0.018, 0.0, 1.0)
-	quiet_time = 0.0
-	if dominance >= 0.78:
-		_say(DOMINANT_HIT, 3.5)
-	elif power >= 5.4 or kind in ["up", "hook"]:
-		_say(HEAVY_HIT, 3.5)
-	else:
-		_say(HIT, 3.4)
-
-func on_her_hurt(power: float, _kind: String) -> void:
-	dominance = clampf(dominance - 0.19, 0.0, 1.0)
-	aggression = clampf(aggression + 0.14, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(HURT, 3.9, power >= 5.8)
-
-func on_her_block() -> void:
-	dominance = clampf(dominance + 0.045, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(BLOCK, 3.5)
-
-func on_her_strike_blocked() -> void:
-	dominance = clampf(dominance - 0.035, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(STRIKE_BLOCKED, 3.5)
-
-func on_her_dodge() -> void:
-	dominance = clampf(dominance + 0.075, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(DODGE, 3.4)
-
-func on_her_miss() -> void:
-	dominance = clampf(dominance - 0.055, 0.0, 1.0)
-	aggression = clampf(aggression + 0.075, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(MISS, 3.5)
-
-func on_rocky_falls() -> void:
-	cooldown = 0.0
-	dominance = clampf(dominance + 0.24, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(ROCKY_DOWN, 4.2, true)
-
-func on_shiho_falls() -> void:
-	cooldown = 0.0
-	dominance = clampf(dominance - 0.25, 0.0, 1.0)
-	quiet_time = 0.0
-	_say(SHIHO_DOWN, 4.2, true)
-
-func on_match_end(winner: int) -> void:
-	cooldown = 0.0
-	if winner == 0:
-		dominance = clampf(dominance + 0.2, 0.0, 1.0)
-		_say(WIN, 5.0, true)
-	elif winner == 1:
-		dominance = clampf(dominance - 0.2, 0.0, 1.0)
-		_say(LOSE, 5.0, true)
-	else:
-		_say(DRAW, 4.5, true)
-
-func _say(options: Array, gap: float = 3.5, interrupt: bool = false) -> void:
-	if game == null or not is_instance_valid(game.hud):
-		return
-	if cooldown > 0.0 and (not interrupt or cooldown > 1.0):
-		return
-	var available: Array[String] = []
-	for line in options:
-		if not recent_lines.has(line):
-			available.append(line)
-	if available.is_empty():
-		for line in options:
-			available.append(line)
-	var rng: RandomNumberGenerator = game.rng
-	var chosen: String = available[rng.randi_range(0, available.size() - 1)]
-	recent_lines.append(chosen)
-	if recent_lines.size() > 7:
-		recent_lines.pop_front()
-	cooldown = maxf(2.3, gap-aggression*0.78)
-	quiet_time = 0.0
-	game.hud.show_shiho_line(chosen, 4.1)
+func _speak(line:String):
+	if muted or paused or game==null or game.audio.muted or voice_id.is_empty() or DisplayServer.get_name()=="headless":return
+	var volume=roundi(clampf(game.audio.voice_level,0.0,1.0)*100.0)
+	DisplayServer.tts_speak(line,voice_id,volume,1.08,1.02,0,true)

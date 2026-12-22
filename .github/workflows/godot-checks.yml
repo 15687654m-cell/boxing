@@ -47,8 +47,11 @@ jobs:
       - name: Verify clinch contacts
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_clinch.gd
 
+      - name: Verify corner seating alignment
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_corner.gd
+
       - name: Verify recovery decay for both fighters
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_recovery.gd
 
-      - name: Verify Shiho personality reactions
+      - name: Verify Shiho generated dialogue
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_shiho_personality.gd

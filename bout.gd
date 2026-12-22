@@ -120,6 +120,7 @@ func _ready():
 		rng.randomize()
 	load_career()
 	shiho_ai=preload("res://shiho_personality.gd").new()
+	add_child(shiho_ai)
 	shiho_ai.setup(self)
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
@@ -282,6 +283,7 @@ func toggle_play():
 	else:
 		paused = not paused
 		audio.set_paused(paused)
+		if shiho_ai!=null:shiho_ai.set_paused(paused)
 	hud.refresh(self)
 
 func toggle_study():
