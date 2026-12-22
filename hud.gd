@@ -529,7 +529,10 @@ func _draw():
 		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
 		var result="Раунд вничью" if game.winner<0 else "%s берёт раунд"%game.fighters[game.winner]
 		subtitle=(result if not back else "К центру") + "   ·   %d — %d" % game.wins
-		if not game.demo and not back:subtitle+="   ·   Восстановление до +25 %"
+		if not game.demo and not back:
+			var shiho_bonus=roundi(game.motion_layer.REGAIN*game.recovery_efficiency)
+			var efficiency=roundi(game.recovery_efficiency*100.)
+			subtitle+="   ·   Шихо +%d%% (эффективность %d%%)"%[shiho_bonus,efficiency]
 	elif game.phase=="end":
 		banner="НИЧЬЯ" if game.winner<0 else game.fighters[game.winner].to_upper()
 		subtitle=("Равный счёт" if game.winner<0 else "Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
