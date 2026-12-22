@@ -23,6 +23,20 @@ func run()->void:
 	ai.enabled=false
 	var fixture={"message":{"role":"assistant","content":"Наконец-то ты открылся, Рокки."}}
 	verify(ai.extract_reply(fixture)=="Наконец-то ты открылся, Рокки.","Ollama chat response text is parsed")
+	verify(ai.extract_reply({"message":{"content":42}}).is_empty(),"non-text Ollama content is rejected")
+	ai._queue_reply("Шихо попала по Рокки.",false)
+	ai._queue_reply("Рокки заблокировал удар.",false)
+	verify(ai.queued_event=="Рокки заблокировал удар." and not ai.queued_force,"newer routine event replaces stale queued event")
+	ai._queue_reply("Бой завершён: Шихо победила.",true)
+	ai._queue_reply("Шихо уклонилась.",false)
+	verify(ai.queued_event=="Бой завершён: Шихо победила." and ai.queued_force,"forced result event cannot be replaced by routine event")
+	ai.reset()
+	bout.phase="rest"
+	ai._queue_reply("Устаревшая реплика из прошлого раунда.",false)
+	ai._flush_queued_reply()
+	verify(ai.queued_event.is_empty() and not ai.pending_request,"stale dialogue is discarded outside the live round")
+	ai.reset()
+	verify(ai.queued_event.is_empty() and not ai.queued_force,"queued dialogue is cleared between matches")
 	verify(ai.model=="qwen3:4b","free local Qwen model is selected by default")
 	verify(ai.API_URL.begins_with("http://127.0.0.1"),"AI endpoint stays on the local machine")
 	bout.phase="live"
