@@ -134,17 +134,17 @@ func contact(kind, hand, force, block, at=Vector3.INF, part=-1, inward=Vector3.Z
 	# The head responds faster than the chest. A body shot folds the guard forwards.
 	match kind:
 		"body":
-			spine_v += Vector3(side*.65,side*.82,-facing*3.85)*k
-			neck_v.z -= facing*1.54*k
+			spine_v += Vector3(side*.75,side*.95,-facing*4.25)*k
+			neck_v.z -= facing*1.85*k
 		"hook":
-			spine_v += Vector3(1.52*side,3.17*side,1.65*facing)*k
-			neck_v += Vector3(2.5*side,6.0*side,2.18*facing)*k
+			spine_v += Vector3(1.68*side,3.47*side,1.82*facing)*k
+			neck_v += Vector3(2.8*side,6.6*side,2.4*facing)*k
 		"up":
-			spine_v += Vector3(.32*side,.48*side,2.55*facing)*k
-			neck_v.z += facing*7.24*k
+			spine_v += Vector3(.36*side,.54*side,2.75*facing)*k
+			neck_v.z += facing*7.70*k
 		_:
-			spine_v += Vector3(.26*side,.78*side,1.96*facing)*k
-			neck_v += Vector3(.52*side,1.74*side,4.65*facing)*k
+			spine_v += Vector3(.29*side,.87*side,2.12*facing)*k
+			neck_v += Vector3(.58*side,1.88*side,4.95*facing)*k
 
 func start_fall(kind, hand, force, elasticity):
 	falling = true
