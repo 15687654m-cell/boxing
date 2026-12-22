@@ -72,8 +72,8 @@ func wants_steps():
 		var forward=(pos[runner]-pos[1-runner]).normalized()
 		var lateral=forward.cross(UP)
 		var flank=1. if pos[runner].dot(lateral)<0. else -1.
-		route[runner]=limit(pos[runner]+forward*2.35+lateral*flank*1.16)
-		route[1-runner]=limit(pos[1-runner]+lateral*rng.randf_range(-.87,.35)*flank-forward*.31)
+		route[runner]=route_target(pos[runner]+forward*2.35+lateral*flank*1.16)
+		route[1-runner]=route_target(pos[1-runner]+lateral*rng.randf_range(-.87,.35)*flank-forward*.31)
 		open_until=b.age+rng.randf_range(1.78,2.41)
 		travel_time=open_until-b.age+1.84
 	return true
@@ -108,6 +108,18 @@ func tactic(i):
 	if hold:side[i]*=.24
 	if rng.randf()<.18:advance[i]*=-.45
 
+func corner_bias(p):
+	# A soft inward preference only applies in the four corner pockets.
+	# The middle of each rope remains usable for natural circling and rebounds.
+	var x_weight=smoothstep(1.72,2.76,absf(p.x))
+	var z_weight=smoothstep(1.72,2.76,absf(p.z))
+	var strength=x_weight*z_weight*.82
+	return Vector3(-signf(p.x),0.,-signf(p.z)).normalized()*strength
+
+func route_target(p):
+	var v=limit(p)
+	return limit(v+corner_bias(v)*.78)
+
 func goal(i,dir,gap,attack,walking):
 	if b.age>=change[i]:tactic(i)
 	var forward=dir*(1. if i==0 else -1.)
@@ -118,15 +130,15 @@ func goal(i,dir,gap,attack,walking):
 	if attack==i:drive+=.16
 	if distance>.23:drive+=minf(.86,distance*1.52)
 	if distance<-.09:drive+=maxf(-.66,distance*2.9)
-	var cmd=forward*drive+across*side[i]
+	var inward=corner_bias(pos[i])
+	var cmd=forward*drive+across*side[i]+inward
 	if b.age<escape[i]:
-		cmd=across*turn[i]*.88+forward*.42
-		cmd-=wall_normal(pos[i])*.29
+		cmd=across*turn[i]*.88+forward*.42-wall_normal(pos[i])*.29+inward*1.2
 	elif walking and b.age<open_until:
-		var step=(route[i]-pos[i])*1.9
+		var step=(route[i]-pos[i])*1.9+inward*1.15
 		return step.limit_length(1.19 if i==runner else .53)*pace
 	elif walking and gap>2.09:
-		cmd=forward*clampf((gap-1.89)*1.62,.35,1.18)+across*side[i]*.32
+		cmd=forward*clampf((gap-1.89)*1.62,.35,1.18)+across*side[i]*.32+inward
 	return cmd.limit_length(1.15)*pace*(1.12 if walking else .89)
 
 func wall_normal(p):
