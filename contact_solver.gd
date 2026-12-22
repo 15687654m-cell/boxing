@@ -744,7 +744,18 @@ func resolve(ev):
 		result.region=z.kind
 		result.skin_bone=z.skin_bone
 		var arm_part=n-core[j].size()
-		result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0) if block else (2 if z.kind==HEAD else 1)
+		if block:
+			result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0)
+		elif z.kind==HEAD:
+			result.bone=2
+		elif z.kind==LOWER:
+			var base=69 if j else 3
+			var stride=12 if j else 6
+			var limb=clampi(int((z.skin_bone-base)/stride),0,1)
+			var segment=posmod(z.skin_bone-base,stride)
+			result.bone=(6 if limb==0 else 12)+mini(segment,2)
+		else:
+			result.bone=1
 		# Use the surface at first contact, not the end of the swing.
 		var first=z.a if prev==z else prev.a.lerp(z.a,u)
 		var axis=(z.b if prev==z else prev.b.lerp(z.b,u))-first
