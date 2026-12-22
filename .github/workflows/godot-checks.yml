@@ -50,6 +50,9 @@ jobs:
       - name: Verify break seating and rest poses
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_corner.gd
 
+      - name: Verify Shiho chest motion
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_tissue.gd
+
       - name: Verify clinch contacts
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_clinch.gd
 
