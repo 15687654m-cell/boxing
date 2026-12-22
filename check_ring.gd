@@ -125,6 +125,9 @@ func mood():
 	for j in 48:game.advance_frame(1./60.)
 	verify(face.smile>.8 and face.loss<.01 and body.get_blend_shape_value(face.keys["KK Mouth_smile_op"])>.50,"winner smiles")
 	game.reset_match()
+	# The knockout below is only a facial-animation test; do not apply
+	# a persistent career recovery penalty to subsequent interval tests.
+	game.preview=true
 	game.start_round()
 	game.health[0]=.1
 	game.register_contact([0.,"hit",1,7.,"hook",1])
@@ -132,6 +135,10 @@ func mood():
 	verify(game.knockout and game.winner==1 and face.lids==1. and face.jaw==0.,"KO eyes closed")
 
 func interval():
+	# Each interval test starts with fresh, full recovery efficiency regardless
+	# of any earlier presentation scenario in this test script.
+	game.recovery_efficiency=[1.,1.]
+	game.career_penalty_applied=false
 	game.health=[38.,91.]
 	game.stamina=[96.,13.]
 	game.decide()
