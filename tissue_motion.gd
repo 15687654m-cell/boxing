@@ -9,10 +9,10 @@ const REST = [
 	Vector3(-.144,.219,.153), Vector3(.144,.219,.153),
 	Vector3(0.,.099,.089)
 ]
-const STIFFNESS = [Vector3(551,396,612),Vector3(467,309,515),Vector3(802,615,845)]
-const DRAG = [Vector3(15,13,16),Vector3(11,9,13),Vector3(20,18,23)]
+const STIFFNESS = [Vector3(340,285,360),Vector3(260,225,300),Vector3(802,615,845)]
+const DRAG = [Vector3(13,11,14),Vector3(10,8,11),Vector3(20,18,23)]
 const MASS_GAIN = [Vector3(.34,.53,.30),Vector3(.48,.75,.41),Vector3(.24,.32,.28)]
-const LIMIT = [Vector3(.019,.032,.019),Vector3(.026,.043,.027),Vector3(.009,.013,.012)]
+const LIMIT = [Vector3(.027,.043,.026),Vector3(.037,.058,.034),Vector3(.011,.016,.014)]
 const PAIR = [[0,2,298.,5.3],[1,3,298.,5.3],[0,1,77.,1.9],[2,3,31.,.85],[0,4,36.,1.],[1,4,36.,1.]]
 var offset: Array[Vector3]=[]
 var velocity: Array[Vector3]=[]
@@ -56,14 +56,14 @@ func strike(p:Vector3,inward:Vector3,strength:float):
 	var high=smoothstep(.113,.220,p.y)*(1.-smoothstep(.342,.462,p.y))
 	var along=clampf(inward.x,-.82,.82)
 	var lift=clampf((.254-p.y)*5.6+inward.y*.39,-.68,.68)
-	var kick=Vector3(along*.33,lift,-.63-.15*absf(inward.z))*hit
+	var kick=Vector3(along*.43,lift*1.22,-.78-.18*absf(inward.z))*hit
 	for side in 2:
 		var dx=absf(p.x-REST[side].x)
 		var weight=high*(1.-smoothstep(.02,.211,dx))
-		velocity[side]=(velocity[side]+kick*weight*.59).limit_length(1.02)
-		velocity[side+2]=(velocity[side+2]+kick*weight).limit_length(1.28)
+		velocity[side]=(velocity[side]+kick*weight*.68).limit_length(1.18)
+		velocity[side+2]=(velocity[side+2]+kick*weight).limit_length(1.52)
 	var low=1.-smoothstep(.115,.257,p.y)
-	velocity[4]=(velocity[4]+kick*low*.61).limit_length(.69)
+	velocity[4]=(velocity[4]+kick*low*.70).limit_length(.82)
 
 func advance(dt:float,frame:Transform3D,upper:Vector3,chains:Array):
 	if dt<=.000001:return
