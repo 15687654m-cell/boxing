@@ -432,7 +432,7 @@ func apply_event(event):
 	if sound != "miss":
 		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,.64 if sound=="swing" else 1.0)
 
-func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
+func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone=-1):
 	var i = int(event[2])
 	var b = 1-i
 	var block = event[1] == "guard"
@@ -451,7 +451,7 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	audio.punch(event[3],block,b,active_speed)
 	if not block:
 		audio.accent(event[4],event[3],active_speed)
-		kit.hit(b,event[4],event[5],event[3],at)
+		kit.hit(b,event[4],event[5],event[3],at,skin_bone)
 		if b==0:
 			var axis=Vector3(-1.,.66 if event[4]=="up" else -.06,event[5]*(.81 if event[4]=="hook" else .14))
 			axis=pair.global_basis.orthonormalized()*axis.normalized()
