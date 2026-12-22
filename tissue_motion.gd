@@ -23,7 +23,7 @@ var previous: Array[Vector3]=[]
 var initialized=false
 var prior=Transform3D.IDENTITY
 # The inner supports also drive the padded hit volumes, independently of
-# the spectator's visual setting. This preserves identical scoring at 0–150%.
+# the spectator's visual setting. This preserves identical scoring at 0–200%.
 var support=[Vector3.ZERO,Vector3.ZERO]
 var support_v=[Vector3.ZERO,Vector3.ZERO]
 

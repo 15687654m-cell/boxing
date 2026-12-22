@@ -11,6 +11,9 @@ var seating=0.
 var clip="sitting-idle"
 var u=0.
 var animal_u=0.
+var rest_forward=0.
+var rest_wipe=0.
+var rest_glance=0.
 
 func _init(bout):
 	game=bout
@@ -36,6 +39,10 @@ func seated_track(t,entry,leaving):
 	var descent=entry-.38
 	var start=leaving-.93
 	animal_u=fposmod(t/Source.duration("sit"),1.)
+	var rest_cycle=fposmod(maxf(0.,t-entry),9.43)
+	rest_forward=smoothstep(.72,1.42,rest_cycle)*(1.-smoothstep(2.44,3.10,rest_cycle))
+	rest_wipe=smoothstep(3.42,4.14,rest_cycle)*(1.-smoothstep(5.15,5.92,rest_cycle))
+	rest_glance=smoothstep(6.35,7.02,rest_cycle)*(1.-smoothstep(8.20,8.94,rest_cycle))
 	if t<descent+1.23:
 		clip="sitting-enter"
 		u=clampf((t-descent)/1.23,0.,1.)
@@ -74,7 +81,11 @@ func sit(d,t,entry,leaving):
 	var desire=atan2(nose.x,nose.y)*.45 if animal else atan2(head.x,head.y)
 	var tilt=atan2(f*spine.x,spine.y)
 	desire+=(.085*ease-.13*scan) if not animal else (.042*ease-.19*scan)
-	var bend=d.pivot(center,Basis(Vector3.UP,scan*seating*(.113 if animal else -.089))*Basis(Vector3.BACK,-f*(desire-tilt)*seating))
+	desire+=rest_glance*(.12 if animal else -.09)
+	var yaw=scan*(.113 if animal else -.089)+rest_glance*.12+rest_wipe*.025
+	var pitch=-f*(desire-tilt+(rest_forward*.14+rest_wipe*.08)*seating)*seating
+	var roll=(rest_forward*.045+rest_wipe*.018)*seating
+	var bend=d.pivot(center,Basis(Vector3.UP,yaw*seating)*Basis(Vector3.BACK,pitch)*Basis(Vector3.RIGHT,roll))
 	d.move_bones(d.torso_bones,bend)
 	d.move_bones(d.head_bones,bend)
 	for arm in 2:
@@ -104,9 +115,19 @@ func rest_glove(d,arm):
 	var side=d.facing*(1. if arm==0 else -1.)
 	if d.id:
 		var paw=Source.at("sit",animal_u,4+arm*3)-Source.at("sit",animal_u,2+arm*3)
-		return hip+Vector3(-.41-paw.x*.42,.346+paw.y*.29,side*.216)
+		var animal_resting=Vector3(-.41-paw.x*.42,.346+paw.y*.29,side*.216)
+		# Alternate between paws on the knees, a quick muzzle wipe and a relaxed glance.
+		animal_resting=animal_resting.lerp(Vector3(-.53,.22,side*.26),rest_forward*.54)
+		animal_resting=animal_resting.lerp(Vector3(-.28,.43,side*.29),rest_wipe*.62)
+		animal_resting=animal_resting.lerp(Vector3(-.16,.33,side*.38),rest_glance*.38)
+		return hip+animal_resting
 	var glove=Source.at(clip,u,4+arm*3)-Source.at(clip,u,0)
-	return hip+Vector3(.212+glove.x*.73,maxf(.123,glove.y+.064),side*.082+glove.z*.67)
+	var shiho_resting=Vector3(.212+glove.x*.73,maxf(.123,glove.y+.064),side*.082+glove.z*.67)
+	# Shiho relaxes both gloves to her thighs, wipes her brow and stretches a shoulder.
+	shiho_resting=shiho_resting.lerp(Vector3(.11,.18,side*.19),rest_forward*.58)
+	shiho_resting=shiho_resting.lerp(Vector3(.19,.42,side*.15),rest_wipe*(.72 if arm==0 else .44))
+	shiho_resting=shiho_resting.lerp(Vector3(.26,.29,side*.29),rest_glance*.44)
+	return hip+shiho_resting
 
 func celebrate(d):
 	var name=WINS[game.victory_id]

@@ -53,7 +53,7 @@ func _init(bout):
 	if not volatile_run and cfg.load(KEY)==OK:
 		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
 		motion_on=bool(cfg.get_value("look","motion",true))
-		game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,1.5)
+		game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,2.0)
 		visible_cuts=bool(cfg.get_value("look","cuts",true))
 		ringside_detail=bool(cfg.get_value("look","wear",true))
 		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
@@ -85,6 +85,8 @@ func _init(bout):
 			if i==0:
 				mat.set_shader_parameter("athlete",true)
 				mat.set_shader_parameter("fabric",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("bare_torso",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("bare_torso_cut",1.08)
 				mat.set_shader_parameter("hair",mesh.name==NODE_HAIR)
 				mat.set_shader_parameter("skin_surface",mesh.name==NODE_BODY)
 			else:

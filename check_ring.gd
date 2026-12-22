@@ -43,6 +43,25 @@ func observe():
 	peak_tail=maxf(peak_tail,maxf(absf(end.x),absf(end.z)))
 	looked+=1
 
+func corner_steering():
+	game.reset_match()
+	game.start_round()
+	game.state("live")
+	game.switch_motion("Guard",0.)
+	var w=game.walk
+	w.pos=[Vector3(2.68,0.,2.68),Vector3(-2.68,0.,-2.68)]
+	w.change=[game.age+20.,game.age+20.]
+	w.advance=[0.,0.]
+	w.side=[0.,0.]
+	var dir=(w.pos[1]-w.pos[0]).normalized()
+	for i in 2:
+		var inward=Vector3(-w.pos[i].x,0.,-w.pos[i].z).normalized()
+		var command=w.goal(i,dir,w.shape,-1,false)
+		verify(command.dot(inward)>.2,"steering leaves corner pocket")
+		var route=w.route_target(w.pos[i])
+		verify(minf(absf(route.x),absf(route.z))<2.35,"circling route avoids corner pocket")
+	game.reset_match()
+
 func walls():
 	# Force a stationary guard against each of the four physical mesh sides.
 	for side in 4:
@@ -94,6 +113,8 @@ func mood():
 	game.stamina[0]=12.
 	for j in 45:game.advance_frame(1./60.)
 	verify(face.strain>.76 and body.get_blend_shape_value(face.keys["KK Eyebrows_worried_op"])>calm+.3,"health expression")
+	# This is a presentation-only result test, not a completed career bout.
+	game.preview=true
 	game.round_id=game.max_rounds
 	game.decide()
 	for j in 60:game.advance_frame(1./60.)
@@ -104,6 +125,9 @@ func mood():
 	for j in 48:game.advance_frame(1./60.)
 	verify(face.smile>.8 and face.loss<.01 and body.get_blend_shape_value(face.keys["KK Mouth_smile_op"])>.50,"winner smiles")
 	game.reset_match()
+	# The knockout below is only a facial-animation test; do not apply
+	# a persistent career recovery penalty to subsequent interval tests.
+	game.preview=true
 	game.start_round()
 	game.health[0]=.1
 	game.register_contact([0.,"hit",1,7.,"hook",1])
@@ -111,6 +135,10 @@ func mood():
 	verify(game.knockout and game.winner==1 and face.lids==1. and face.jaw==0.,"KO eyes closed")
 
 func interval():
+	# Each interval test starts with fresh, full recovery efficiency regardless
+	# of any earlier presentation scenario in this test script.
+	game.recovery_efficiency=[1.,1.]
+	game.career_penalty_applied=false
 	game.health=[38.,91.]
 	game.stamina=[96.,13.]
 	game.decide()
@@ -145,6 +173,7 @@ func run():
 	game.audio.enabled=false
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
+	corner_steering()
 	walls()
 	mood()
 	game.reset_match()
