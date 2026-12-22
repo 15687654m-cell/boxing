@@ -157,8 +157,7 @@ func tick(dt):
 		recovered=maxf(recovered,REGAIN*clampf(t/length,0.,1.))
 		if t>=length-.000001:recovered=REGAIN
 		for i in 2:
-			var efficiency=game.recovery_efficiency if i==0 else 1.0
-			var gained=recovered*efficiency
+			var gained=recovered*game.recovery_efficiency[i]
 			game.health[i]=minf(100.,rest_health[i]+gained)
 			game.stamina[i]=minf(100.,rest_stamina[i]+gained)
 		outside=smoothstep(.06,entry-.36,t)*(1.-smoothstep(exit_time+.12,length-.08,t))
