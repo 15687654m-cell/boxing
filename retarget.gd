@@ -115,19 +115,19 @@ func rest_glove(d,arm):
 	var side=d.facing*(1. if arm==0 else -1.)
 	if d.id:
 		var paw=Source.at("sit",animal_u,4+arm*3)-Source.at("sit",animal_u,2+arm*3)
-		var resting=Vector3(-.41-paw.x*.42,.346+paw.y*.29,side*.216)
+		var animal_resting=Vector3(-.41-paw.x*.42,.346+paw.y*.29,side*.216)
 		# Alternate between paws on the knees, a quick muzzle wipe and a relaxed glance.
-		resting=resting.lerp(Vector3(-.53,.22,side*.26),rest_forward*.54)
-		resting=resting.lerp(Vector3(-.28,.43,side*.29),rest_wipe*.62)
-		resting=resting.lerp(Vector3(-.16,.33,side*.38),rest_glance*.38)
-		return hip+resting
+		animal_resting=animal_resting.lerp(Vector3(-.53,.22,side*.26),rest_forward*.54)
+		animal_resting=animal_resting.lerp(Vector3(-.28,.43,side*.29),rest_wipe*.62)
+		animal_resting=animal_resting.lerp(Vector3(-.16,.33,side*.38),rest_glance*.38)
+		return hip+animal_resting
 	var glove=Source.at(clip,u,4+arm*3)-Source.at(clip,u,0)
-	var resting=Vector3(.212+glove.x*.73,maxf(.123,glove.y+.064),side*.082+glove.z*.67)
+	var shiho_resting=Vector3(.212+glove.x*.73,maxf(.123,glove.y+.064),side*.082+glove.z*.67)
 	# Shiho relaxes both gloves to her thighs, wipes her brow and stretches a shoulder.
-	resting=resting.lerp(Vector3(.11,.18,side*.19),rest_forward*.58)
-	resting=resting.lerp(Vector3(.19,.42,side*.15),rest_wipe*(.72 if arm==0 else .44))
-	resting=resting.lerp(Vector3(.26,.29,side*.29),rest_glance*.44)
-	return hip+resting
+	shiho_resting=shiho_resting.lerp(Vector3(.11,.18,side*.19),rest_forward*.58)
+	shiho_resting=shiho_resting.lerp(Vector3(.19,.42,side*.15),rest_wipe*(.72 if arm==0 else .44))
+	shiho_resting=shiho_resting.lerp(Vector3(.26,.29,side*.29),rest_glance*.44)
+	return hip+shiho_resting
 
 func celebrate(d):
 	var name=WINS[game.victory_id]
