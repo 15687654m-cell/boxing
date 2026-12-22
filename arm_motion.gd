@@ -98,8 +98,8 @@ func glove_basis(axis,side,roll,dt,commit):
 		if palm.length_squared()>.018:
 			var desired = palm.normalized().rotated(axis,roll*sign_side)
 			var angle = transported.signed_angle_to(desired,axis)
-			var speed = (1.0-exp(-35.0*dt))*smoothstep(.018,.18,palm.length_squared())
-			palm = transported.rotated(axis,clampf(angle*speed,-12.*dt,12.*dt))
+			var speed = (1.0-exp(-40.0*dt))*smoothstep(.018,.18,palm.length_squared())
+			palm = transported.rotated(axis,clampf(angle*speed,-15.*dt,15.*dt))
 		else:
 			palm = transported
 	else:
