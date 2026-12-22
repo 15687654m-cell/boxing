@@ -1,4 +1,8 @@
 extends Camera3D
+const MESH_HAIR := "Hair"
+const MESH_TONGUE := "Tongue"
+const MESH_LASHES := "Lashes"
+const PATH_ROPES := "Ring/Ropes"
 var names = ["Автокамера", "Вблизи", "Сверху", "Свободная", "За Рокки", "Шихо", "Рокки","Глазами Шихо","Глазами Рокки"]
 var last_view=-1
 var sight=Vector3.ZERO
@@ -21,6 +25,7 @@ func choose(index):
 		velocity=Vector3.ZERO
 	mode = clampi(index,0,8)
 	gaze=Vector2.ZERO
+	reset_physics_interpolation()
 
 func drag(delta):
 	if mode>=7:
@@ -73,9 +78,9 @@ func update_view(bout,dt):
 	if changed:
 		set_cull_mask_value(2,mode!=7)
 		set_cull_mask_value(3,mode!=8)
-		for key in ["Hair","Tongue"]:
+		for key in [MESH_HAIR, MESH_TONGUE]:
 			bout.secondary.get_node(key).layers=2
-		bout.pair.get_child(1).get_node("Lashes").layers=4
+		bout.pair.get_child(1).get_node(MESH_LASHES).layers=4
 		last_view=mode
 	if mode>=7:
 		eyes(bout,0.0 if bout.paused else dt,mode-7,changed)
@@ -183,7 +188,7 @@ func update_view(bout,dt):
 func walls(bout):
 	# Keep the ropes between the viewer and the fight out of the frame.
 	for side in 4:
-		var wall = bout.get_node("Ring/Ropes"+str(side))
+		var wall = bout.get_node(PATH_ROPES+str(side))
 		var hide_wall = position.dot(Vector3.BACK.rotated(Vector3.UP,side*PI/2)) < -3.0
 		if bout.ropes and bout.ropes.cables[side].live and mode<7:hide_wall=false
 		wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hide_wall else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
