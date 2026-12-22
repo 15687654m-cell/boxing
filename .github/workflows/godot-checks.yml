@@ -49,3 +49,6 @@ jobs:
 
       - name: Verify recovery decay for both fighters
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_recovery.gd
+
+      - name: Verify Shiho personality reactions
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_shiho_personality.gd
