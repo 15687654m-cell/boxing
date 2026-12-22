@@ -1,5 +1,9 @@
 name: Godot 4.8 checks
 
+concurrency:
+  group: godot-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
