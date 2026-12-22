@@ -19,15 +19,18 @@ var history: Array[String] = []
 var http: HTTPRequest
 
 func _ready():
+	_create_http_request()
+	if DisplayServer.get_name()!="headless":
+		var voices=DisplayServer.tts_get_voices_for_language("ru")
+		if not voices.is_empty():voice_id=voices[0]
+		else:push_warning("No Russian system TTS voice is installed.")
+
+func _create_http_request():
 	http=HTTPRequest.new()
 	http.timeout=45.0
 	http.body_size_limit=65536
 	add_child(http)
 	http.request_completed.connect(_on_response)
-	if DisplayServer.get_name()!="headless":
-		var voices=DisplayServer.tts_get_voices_for_language("ru")
-		if not voices.is_empty():voice_id=voices[0]
-		else:push_warning("No Russian system TTS voice is installed.")
 
 func setup(owner):
 	game=owner
@@ -35,7 +38,12 @@ func setup(owner):
 	if not configured.is_empty():model=configured
 
 func reset():
-	if pending_request and is_instance_valid(http):http.cancel_request()
+	if pending_request and is_instance_valid(http):
+		# Disconnect before cancelling so the previous match cannot complete a new reply.
+		http.request_completed.disconnect(_on_response)
+		http.cancel_request()
+		http.queue_free()
+		_create_http_request()
 	pending_request=false
 	queued_event=""
 	queued_force=false
@@ -135,6 +143,10 @@ func _queue_reply(event:String,force:bool=false):
 
 func _flush_queued_reply():
 	if pending_request or queued_event.is_empty():return
+	if not queued_force and (game==null or game.phase!="live" or game.demo or game.practice or game.preview):
+		queued_event=""
+		queued_force=false
+		return
 	if cooldown>0.0 and not queued_force:return
 	var event=queued_event
 	var force=queued_force

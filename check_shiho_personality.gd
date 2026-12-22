@@ -30,6 +30,10 @@ func run()->void:
 	ai._queue_reply("Бой завершён: Шихо победила.",true)
 	ai._queue_reply("Шихо уклонилась.",false)
 	verify(ai.queued_event=="Бой завершён: Шихо победила." and ai.queued_force,"forced result event cannot be replaced by routine event")
+	bout.phase="rest"
+	ai._queue_reply("Устаревшая реплика из прошлого раунда.",false)
+	ai._flush_queued_reply()
+	verify(ai.queued_event.is_empty() and not ai.pending_request,"stale dialogue is discarded outside the live round")
 	ai.reset()
 	verify(ai.queued_event.is_empty() and not ai.queued_force,"queued dialogue is cleared between matches")
 	verify(ai.model=="qwen3:4b","free local Qwen model is selected by default")
