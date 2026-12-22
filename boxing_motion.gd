@@ -101,15 +101,15 @@ func body(d):
 	var tired=1.-b.stamina[i]*.01
 	var wobble=sin(r*.53+.53*i)
 	var travel=feet[i]
-	var load=sin(r)*.023
-	if travel.swing>=0:load=sin(travel.u*PI)*(.041 if travel.swing else -.041)
+	var load=sin(r)*.029
+	if travel.swing>=0:load=sin(travel.u*PI)*(.049 if travel.swing else -.049)
 	var weight=blend(d)
-	var roll=.034*wobble
-	var yaw=.066*sin(r*.67+i)
-	var forward=.023*cos(.71*r)
-	var dip=.017+.012*cos(r*2.)+.013*drive
-	var across=load+.014*wobble
-	var pitch=.024+tired*.042
+	var roll=.042*wobble
+	var yaw=.082*sin(r*.67+i)
+	var forward=.028*cos(.71*r)
+	var dip=.019+.015*cos(r*2.)+.017*drive
+	var across=load+.018*wobble
+	var pitch=.029+tired*.050
 	var locked=0.
 	var t=b.clip_time
 	for e in cue:
@@ -122,28 +122,28 @@ func body(d):
 		locked=maxf(locked,1.-smoothstep(.043,.171,absf(age)))
 		if i==e[2]:
 			var power=1. if e[4] in ["hook","cross","up"] else .64
-			yaw+=direction*power*(.365*draw-.27*strike+.21*out)
-			forward+=power*(.048*strike-.088*draw-.053*out)
-			dip+=draw*(.088 if e[4] in ["up","body"] else .043)
-			pitch+=.134*draw+.062*strike
-			across+=direction*(draw*.068-out*.089)
-			roll+=direction*(draw*.107-out*.138)
+			yaw+=direction*power*(.415*draw-.305*strike+.24*out)
+			forward+=power*(.058*strike-.099*draw-.064*out)
+			dip+=draw*(.105 if e[4] in ["up","body"] else .052)
+			pitch+=.154*draw+.075*strike
+			across+=direction*(draw*.081-out*.105)
+			roll+=direction*(draw*.124-out*.158)
 		else:
 			var avoid=bell(age,-.042,.257)
 			var evade=.95 if e[1]=="miss" else .28
-			roll+=direction*evade*avoid*.23
-			across+=direction*evade*avoid*.105
-			dip+=avoid*(.07 if e[1]=="miss" else .023)
-			forward-=avoid*.055
-			yaw+=direction*(.18*avoid-.094*out)
-			pitch+=.075*out
+			roll+=direction*evade*avoid*.25
+			across+=direction*evade*avoid*.12
+			dip+=avoid*(.082 if e[1]=="miss" else .028)
+			forward-=avoid*.064
+			yaw+=direction*(.205*avoid-.108*out)
+			pitch+=.086*out
 	# Recovery is driven by the confirmed strike, including a short delay
 	# between the shoulders buckling and the feet catching the load.
 	var hit=recoil(i)
-	dip+=hit*(.072 if to_ribs[i] else .031)
-	pitch+=hit*(.189 if to_ribs[i] else -.124)
-	forward-=hit*.073
-	roll+=hit*side[i]*.077
+	dip+=hit*(.084 if to_ribs[i] else .036)
+	pitch+=hit*(.211 if to_ribs[i] else -.139)
+	forward-=hit*.088
+	roll+=hit*side[i]*.090
 	if i==accent:
 		var bait=bell(t,.34,.196)-.57*bell(t,.59,.185)
 		yaw+=.159*bait

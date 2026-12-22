@@ -97,8 +97,8 @@ func plant(d,b,dt):
 			seconds=clampf(.203+.022*fatigue-.055*speed-(.029 if urgent else 0.),.146,.222)
 			if d.id:seconds*=.96
 			var target=aim[leg]+velocity*(seconds*.78)
-			landing=origin+(target-origin).limit_length(.425)
-			clearance=clampf(landing.distance_to(origin)*.19,.027,.072)*(.78 if d.id else 1.)
+			landing=origin+(target-origin).limit_length(.45)
+			clearance=clampf(landing.distance_to(origin)*.205,.030,.082)*(.78 if d.id else 1.)
 	if swing>=0:
 		u=minf(1.,u+dt/seconds)
 		if u<.74:
