@@ -123,6 +123,45 @@ func details():
 	b.reset_match()
 	verify(kit.shown_cuts==Vector3.ZERO and kit.bruises[0].is_empty() and kit.damp[0]==0.,"rematch clean")
 
+func scatter():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4815162342
+	var worst := 0.0
+	var gloves := 0.0
+	var where := ""
+	for n in 40:
+		b.reset_match()
+		b.start_round()
+		for k in 6:
+			b.advance_frame(1.0 / 60.0)
+		var ang := rng.randf_range(-PI, PI)
+		var rad := rng.randf_range(0.0, 2.92)
+		b.pair.rotation.y = rng.randf_range(-PI, PI)
+		b.pair.position = Vector3(cos(ang), 0.0, sin(ang)) * rad
+		var gap := rng.randf_range(0.42, 2.2)
+		b.distance_between = gap
+		b.previous_gap = gap
+		b.motion_layer.begin_clinch(rng.randi_range(0, 1))
+		var local := 0.0
+		for i in 160:
+			b.advance_frame(1.0 / 60.0)
+			if b.phase != "clinch":
+				break
+			var c = b.contacts
+			for a in c.core[0]:
+				for z in c.core[1]:
+					local = maxf(local, a.r + z.r - c.offset(a, z).length())
+			for j in 4:
+				var a = c.arms[j]
+				for k in range(j + 1, 4):
+					var z = c.arms[k].glove
+					gloves = maxf(gloves, z.r + a.glove.r - c.offset(z, a.glove).length())
+		if local > worst:
+			worst = local
+			where = "n=%d gap=%.3f" % [n, gap]
+	print("Clinch scatter penetration ", worst, " / ", gloves, " at ", where)
+	verify(worst < .005 and gloves < .005, "no interpenetration in scattered clinches")
+
 func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=654
@@ -138,6 +177,7 @@ func run():
 	verify(smallest>.205 and largest<.68,"sustained close position")
 	verify(deepest<.005 and glove_gap<.005,"no interpenetration in pressure and exit")
 	details()
+	scatter()
 	b.queue_free()
 	await process_frame
 	print("CLINCH — ",errors," errors")

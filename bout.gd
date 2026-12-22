@@ -9,6 +9,9 @@ const DRILLS = [
 	"H_Jab","R_Jab","H_Cross","R_Cross","H_Hook","R_Hook","H_Body","R_Body","H_Uppercut","R_Uppercut","H_Double","R_Double","H_OneTwo","R_OneTwo"]
 var practice=false
 var program=DEMO_CLIPS
+const PATH_BOXER := NodePath("Formation/Boxer")
+const PATH_BOXER_PLAYER := NodePath("Formation/Boxer/AnimationPlayer")
+const PATH_ROCKY_PLAYER := NodePath("Formation/Rocky/AnimationPlayer")
 const Motion = preload("res://motion.gd")
 const SPEEDS = [1.0, 0.5, 0.25, 1.5, 2.0]
 var kit
@@ -41,6 +44,8 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 ## Percent chance per streak of two clean hits by a rope. One series at most per round.
 @export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0
+@export_enum("Классика", "Атакующий", "Контрпанчер", "Аутфайтер") var style_shiho: String = "Классика"
+@export_enum("Классика", "Атакующий", "Контрпанчер", "Аутфайтер") var style_rocky: String = "Классика"
 @export_range(0.0,1.35,.05) var reaction_strength: float = 1.0
 @export_range(0.0,.22,.01) var floor_restitution: float = .12
 @export_range(.75,1.45,.05) var transition_scale: float = 1.0
@@ -49,12 +54,16 @@ var demo = false
 var demo_index = 0
 var pose_updated = false
 @onready var pair = $Formation
-@onready var players = [$Formation/Boxer/AnimationPlayer, $Formation/Rocky/AnimationPlayer]
+@onready var players = [get_node(PATH_BOXER_PLAYER), get_node(PATH_ROCKY_PLAYER)]
 @onready var camera = $Spectator
 @onready var hud = $Interface
 @onready var audio = $Sounds
-@onready var secondary = $Formation/Boxer
+@onready var secondary = get_node(PATH_BOXER)
 var rng = RandomNumberGenerator.new()
+var brain = preload("res://fighter_brain.gd").new()
+var pose_prev: Array = [[], []]
+var pose_curr: Array = [[], []]
+var pose_blended := false
 var health = [100.0, 100.0]
 var stamina = [100.0, 100.0]
 var wins = [0, 0]
@@ -89,6 +98,8 @@ var active_speed: float:
 	get: return SPEEDS[speed_index]
 
 func _ready():
+	# The camera is driven from _process, so engine interpolation would lag it.
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 2:
 		dynamics.append(Dynamics.new(pair.get_child(i),i))
 		# Cubic sampling preserves the exact keyed contacts at the 30 Hz source rate.
@@ -159,6 +170,7 @@ func reset_match():
 	wins = [0, 0]
 	hits = [0, 0]
 	previous = ["",""]
+	brain.reset()
 	paused = false
 	audio.reset()
 	speed_index = 0
@@ -195,6 +207,8 @@ func reset_round(returned=false):
 	for dyn in dynamics:
 		dyn.reset()
 		dyn.gain = reaction_strength
+	_forget_pose_blend()
+	_reset_body_interpolation()
 
 func state(value):
 	if value!="live":series.interrupt()
@@ -217,6 +231,7 @@ func start_round():
 	state("intro")
 	switch_motion("Guard", 0.32 if round_id == 1 else 0.29)
 	audio.cue("bell",1.,.54)
+	_reset_body_interpolation()
 
 func toggle_play():
 	if phase in ["ready", "end"]:
@@ -292,20 +307,7 @@ func select_exchange():
 	var i = next_attacker
 	if stamina[i] < 15 and stamina[1-i] > 29:
 		i = 1-i
-	var chance = rng.randf()
-	var pool = SINGLE
-	if stamina[i] < 28:
-		pool = LOW_COST
-	elif chance < .15 * (stamina[1-i]/100.0 + .37):
-		pool = EVASIONS
-	elif chance < .31:
-		pool = BLOCKS
-	elif chance < .7:
-		pool = COMBOS
-	var options = pool.duplicate()
-	options.erase(previous[i])
-	var choice = pick(options)
-	previous[i] = choice
+	var choice = brain.choose(self, i)
 	var code = ("H_" if i == 0 else "R_") + choice
 	var pace = rng.randf_range(.94, 1.09) * (.87 + .13 * stamina[i] / 100.0)
 	if opponent_can_reply:
@@ -629,6 +631,9 @@ func pose_frame(elapsed):
 # playback tick can contain two pose solves. Sample every pending strike
 # before continuing so a blocked glove cannot travel past the guard.
 func _physics_process(dt):
+	if pose_blended:
+		_restore_pose_snapshots()
+		pose_blended = false
 	if paused:return
 	var elapsed=dt*(1. if phase in ["ready","end"] else active_speed)
 	var left=elapsed
@@ -642,10 +647,14 @@ func _physics_process(dt):
 			pose_frame(span)
 			kit.update(span)
 			span=0.
+	_capture_pose_snapshots()
 	if phase=="live" and stamina[0]<42. and clip_time<.086:audio.recovery(age)
 
 # Camera and interface continue to respond at display rate, even on pause.
 func _process(dt):
+	if is_physics_processing() and not paused:
+		_blend_pose_snapshots(Engine.get_physics_interpolation_fraction())
+		pose_blended = true
 	var real_time=minf(.1,dt)
 	audio.music_tick(real_time,phase=="ready")
 	if paused:kit.update(0.)
@@ -653,11 +662,66 @@ func _process(dt):
 	camera.update_view(self,real_time)
 	hud.refresh(self)
 
+# Bone poses are written on the physics tick. Blend them for the rendered frame,
+# then put the authoritative pose back before the next solve.
+func _capture_pose_snapshots():
+	for i in 2:
+		var rig: Skeleton3D = dynamics[i].rig
+		var count := rig.get_bone_count()
+		var curr: Array = pose_curr[i]
+		var prev: Array = pose_prev[i]
+		if curr.size() != count:
+			curr.resize(count)
+			prev.resize(count)
+			for j in count:
+				var tr := rig.get_bone_pose(j)
+				curr[j] = tr
+				prev[j] = tr
+			continue
+		for j in count:
+			prev[j] = curr[j]
+			curr[j] = rig.get_bone_pose(j)
+
+func _restore_pose_snapshots():
+	for i in 2:
+		var curr: Array = pose_curr[i]
+		if curr.is_empty():
+			continue
+		var rig: Skeleton3D = dynamics[i].rig
+		for j in mini(curr.size(), rig.get_bone_count()):
+			rig.set_bone_pose(j, curr[j])
+
+func _blend_pose_snapshots(fraction: float):
+	var weight := clampf(fraction, 0.0, 1.0)
+	for i in 2:
+		var curr: Array = pose_curr[i]
+		var prev: Array = pose_prev[i]
+		if curr.is_empty():
+			continue
+		var rig: Skeleton3D = dynamics[i].rig
+		for j in mini(curr.size(), rig.get_bone_count()):
+			rig.set_bone_pose(j, (prev[j] as Transform3D).interpolate_with(curr[j], weight))
+
+func _forget_pose_blend():
+	pose_prev = [[], []]
+	pose_curr = [[], []]
+	pose_blended = false
+
+func _reset_body_interpolation():
+	reset_physics_interpolation()
+	pair.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+	for dyn in dynamics:
+		dyn.actor.reset_physics_interpolation()
+		for hand in dyn.hands:
+			hand.reset_physics_interpolation()
+
 # Offline replay drives the same two callbacks with a synthetic frame clock.
 func use_manual_clock():
 	set_physics_process(false)
 	set_process(false)
 	manual_bank=0.
+	get_tree().set_physics_interpolation_enabled(false)
 
 func advance_frame(seconds:float):
 	var step=1./Engine.physics_ticks_per_second

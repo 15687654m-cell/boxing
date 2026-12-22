@@ -2,6 +2,15 @@ extends RefCounted
 const COLORS = ["ff962b","eb273b","3377ff","13c8a6","ac58ea","f95fa0","faf4dc","282938"]
 const NAMES = ["Янтарь","Алый","Синий","Мята","Фиолетовый","Розовый","Белый","Графит"]
 const KEY = "user://ringside_solo.cfg"
+const NODE_RIGIFY := "Rigify"
+const BONE_HEAD := "DEF-Head"
+const NODE_BODY := "Body"
+const NODE_OUTFIT := "Outfit"
+const NODE_HAIR := "Hair"
+const NODE_LASHES := "Lashes"
+const NODE_GLOVE_L := "LeftGlove"
+const NODE_GLOVE_R := "RightGlove"
+const NODE_LEATHER := "Leather"
 var quality=1
 var motion_on=true
 var visible_cuts=true
@@ -36,8 +45,8 @@ var volatile_run = false
 
 func _init(bout):
 	game = bout
-	var skin=game.secondary.get_node("Rigify")
-	face_joint=skin.find_bone("DEF-Head")
+	var skin=game.secondary.get_node(NODE_RIGIFY)
+	face_joint=skin.find_bone(BONE_HEAD)
 	face_bind=skin.get_bone_global_rest(face_joint).affine_inverse()
 	volatile_run = DisplayServer.get_name()=="headless"
 	var cfg=ConfigFile.new()
@@ -55,23 +64,23 @@ func _init(bout):
 		var actor=game.pair.get_child(i)
 		var glove=ShaderMaterial.new()
 		glove.shader=preload("res://leather.gdshader")
-		glove.set_shader_parameter("leather",actor.get_node("RightGlove/Leather").get_active_material(0).get_shader_parameter("leather"))
-		for arm in ["LeftGlove","RightGlove"]:
-			actor.get_node(arm+"/Leather").material_override=glove
+		glove.set_shader_parameter("leather",actor.get_node(NODE_GLOVE_R+"/"+NODE_LEATHER).get_active_material(0).get_shader_parameter("leather"))
+		for arm in [NODE_GLOVE_L, NODE_GLOVE_R]:
+			actor.get_node(arm+"/"+NODE_LEATHER).material_override=glove
 		gloves.append(glove)
 		tint(i,picks[i],false)
 		for mesh in actor.get_children():
 			if not mesh is MeshInstance3D: continue
-			if mesh.name=="Lashes":continue
+			if mesh.name==NODE_LASHES:continue
 			var base=mesh.get_active_material(0)
 			var mat=ShaderMaterial.new()
 			mat.shader=preload("res://surface.gdshader")
 			mat.set_shader_parameter("atlas",base.albedo_texture)
 			if i==0:
 				mat.set_shader_parameter("athlete",true)
-				mat.set_shader_parameter("fabric",mesh.name=="Outfit")
-				mat.set_shader_parameter("hair",mesh.name=="Hair")
-				mat.set_shader_parameter("skin_surface",mesh.name=="Body")
+				mat.set_shader_parameter("fabric",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("hair",mesh.name==NODE_HAIR)
+				mat.set_shader_parameter("skin_surface",mesh.name==NODE_BODY)
 			else:
 				mat.set_shader_parameter("albedo",base.albedo_color)
 				mat.set_shader_parameter("fur",true)
@@ -93,7 +102,10 @@ func save():
 	cfg.set_value("look","music",score)
 	for i in 2:cfg.set_value("look","color%d"%i,picks[i])
 	cfg.set_value("look","light",game.light_scale)
-	cfg.save(KEY)
+	var err=cfg.save(KEY)
+	if err!=OK and game.hud:
+		game.hud.toast="Не удалось сохранить настройки"
+		game.hud.toast_time=3.2
 
 func tint(index,choice,store=true):
 	picks[index]=choice
@@ -114,7 +126,7 @@ func clear():
 	drip_clock=0.
 	cuts=Vector3.ZERO
 	shown_cuts=Vector3.ZERO
-	game.secondary.get_node("Body").material_override.set_shader_parameter("marks",Vector3.ZERO)
+	game.secondary.get_node(NODE_BODY).material_override.set_shader_parameter("marks",Vector3.ZERO)
 	contact_local.fill(Vector3.INF)
 	wear=[Vector3.ZERO,Vector3.ZERO]
 	fresh=[0.,0.]
@@ -171,7 +183,7 @@ func hit(i,kind,hand,damage,at=Vector3.INF):
 func v4(p,amp):return Vector4(p.x,p.y,p.z,amp)
 
 func face_marks(dt):
-	var mat=game.secondary.get_node("Body").material_override
+	var mat=game.secondary.get_node(NODE_BODY).material_override
 	if game.phase=="break" and game.motion_layer.poses.seating>.78:
 		cuts.x=move_toward(cuts.x,0.,dt*.23)
 		cuts.y=move_toward(cuts.y,0.,dt*.032)
@@ -180,7 +192,7 @@ func face_marks(dt):
 	if not ringside_detail and (not visible_cuts or shown_cuts.length_squared()<.00001):
 		mat.set_shader_parameter("marks",Vector3.ZERO)
 		return
-	var rig=game.secondary.get_node("Rigify")
+	var rig=game.secondary.get_node(NODE_RIGIFY)
 	var pose=rig.global_transform*rig.get_bone_global_pose(face_joint)*face_bind
 	mat.set_shader_parameter("head_to_rest",pose.affine_inverse())
 	mat.set_shader_parameter("marks",shown_cuts if visible_cuts else Vector3.ZERO)
@@ -239,7 +251,7 @@ func update(dt):
 			mat.set_shader_parameter("ribs",v4(rib,shade.z))
 			mat.set_shader_parameter("ringside_detail",ringside_detail)
 			mat.set_shader_parameter("sweat",damp[i])
-			if ringside_detail and (i or entry[0].name=="Body"):
+			if ringside_detail and (i or entry[0].name==NODE_BODY):
 				mat.set_shader_parameter("contact_a",marks_local[0])
 				mat.set_shader_parameter("contact_b",marks_local[1])
 				mat.set_shader_parameter("contact_c",marks_local[2])

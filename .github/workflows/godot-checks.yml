@@ -1,0 +1,48 @@
+name: Godot 4.8 checks
+
+concurrency:
+  group: godot-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --version
+
+      - name: Import project resources
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+
+      - name: Verify classic decision sequence
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_brain.gd
+
+      - name: Verify fighter styles
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_styles.gd
+
+      - name: Verify clinch contacts
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_clinch.gd
