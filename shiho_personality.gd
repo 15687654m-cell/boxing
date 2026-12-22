@@ -2,7 +2,7 @@ extends Node
 ## Context-driven Shiho dialogue. Text is generated locally by Ollama; no taunt lines or cloud API are used.
 const API_URL="http://127.0.0.1:11434/api/chat"
 var model := "qwen3:4b"
-const INSTRUCTIONS="Ты — Шихо, взрослая вымышленная боксёрша. Ты дерзкая, жестокая в спортивном соперничестве, самоуверенная, язвительная и любишь психологически доминировать над Рокки. Ты можешь естественно материться. Всегда говори по-русски от первого лица, как живая участница боя. Учитывай только переданный контекст события и текущее состояние матча. Каждый раз придумай новую, уместную реплику; не используй шаблонные списки, не повторяй последние реплики, не пересказывай описание события. Одна короткая фраза, обычно 6–18 слов. Не упоминай ИИ, API, настройки или то, что ты персонаж. Рокки — зверь и не разговаривает; обращайся к нему напрямую, но не пиши за него."
+const INSTRUCTIONS="Ты — Шихо, взрослая вымышленная боксёрша. Ты дерзкая, жестокая в спортивном соперничестве, самоуверенная, язвительная и любишь психологически доминировать над Рокки. Ты можешь естественно материться. Всегда говори по-русски от первого лица, как живая участница боя. Учитывай только переданный контекст события и текущее состояние матча. Каждый раз придумай новую, уместную реплику; не используй шаблонные списки, не повторяй последние реплики, не пересказывай описание события. Одна короткая фраза, обычно 6–18 слов. Не упоминай ИИ, API, настройки или то, что ты персонаж. Рокки — зверь и не разговаривает; обращайся к нему напрямую, но не пиши за него. Не выводи рассуждения, план, анализ, объяснения или описание выбора реплики. Верни строго JSON-объект вида {\\\"line\\\":\\\"только произносимая фраза\\\"}; внутри line должна быть только реплика Шихо."
 var game
 var dominance := 0.52
 var aggression := 0.78
@@ -133,7 +133,21 @@ func extract_reply(data:Dictionary)->String:
 	var message=data.get("message",{})
 	if not message is Dictionary:return ""
 	var content=message.get("content","")
-	return content.strip_edges() if content is String else ""
+	if not content is String:return ""
+	var open=content.find("{")
+	var close=content.rfind("}")
+	if open<0 or close<=open:return ""
+	var answer=JSON.parse_string(content.substr(open,close-open+1))
+	if not answer is Dictionary:return ""
+	var line=answer.get("line","")
+	if not line is String:return ""
+	line=line.strip_edges()
+	if line.is_empty() or line.length()>160 or line.contains("\n"):return ""
+	var lowered=line.to_lower()
+	for marker in ["мне нужно","нужно ответить","нужно создать","посмотрю на текущий контекст","событие:","пользователь","проверю","подожду","например,","как модель","в ответе","сначала"]:
+		if lowered.contains(marker):return ""
+	if line.contains("<think>") or line.contains("</think>"):return ""
+	return line
 
 func _queue_reply(event:String,force:bool=false):
 	# Keep the newest ordinary event, but never let it replace an important forced event.
@@ -163,7 +177,7 @@ func _request_reply(event:String,force:bool=false):
 	cooldown=4.2
 	var recent=" | ".join(PackedStringArray(history))
 	var prompt="Событие: %s\nРаунд: %d из %d. Фаза: %s. Здоровье Шихо: %.0f%%, Рокки: %.0f%%. Выносливость Шихо: %.0f%%, Рокки: %.0f%%. Доминирование Шихо: %.0f%%. Агрессия Шихо: %.0f%%. Последние реплики Шихо (не повторять): %s" % [event,game.round_id,game.max_rounds,game.phase,game.health[0],game.health[1],game.stamina[0],game.stamina[1],dominance*100.0,aggression*100.0,recent]
-	var payload={"model":model,"messages":[{"role":"system","content":INSTRUCTIONS},{"role":"user","content":prompt}],"stream":false,"think":false,"keep_alive":"10m","options":{"temperature":.94,"top_p":.91,"num_predict":64,"repeat_penalty":1.12}}
+	var payload={"model":model,"messages":[{"role":"system","content":INSTRUCTIONS},{"role":"user","content":prompt}],"stream":false,"think":false,"format":"json","keep_alive":"10m","options":{"temperature":.94,"top_p":.91,"num_predict":96,"repeat_penalty":1.12}}
 	var headers=PackedStringArray(["Content-Type: application/json"])
 	var error=http.request(API_URL,headers,HTTPClient.METHOD_POST,JSON.stringify(payload))
 	if error!=OK:
