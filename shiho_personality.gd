@@ -94,6 +94,8 @@ const LOSE = [
 	"Я запомнила каждый удар. Реванш будет совсем другим.",
 	"Не зазнавайся, Рокки. Сегодня тебе просто повезло."
 ]
+const DIALOGUE_ENABLED := false
+
 const DRAW = [
 	"Ничья? Меня такой результат не устраивает.",
 	"Даже не думай праздновать. Мы ещё не закончили.",
@@ -191,6 +193,8 @@ func on_match_end(winner: int) -> void:
 		_say(DRAW, 4.5, true)
 
 func _say(options: Array, gap: float = 3.5, interrupt: bool = false) -> void:
+	if not DIALOGUE_ENABLED:
+		return
 	if game == null or not is_instance_valid(game.hud):
 		return
 	if cooldown > 0.0 and (not interrupt or cooldown > 1.0):
