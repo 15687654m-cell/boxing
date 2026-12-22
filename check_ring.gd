@@ -113,6 +113,8 @@ func mood():
 	game.stamina[0]=12.
 	for j in 45:game.advance_frame(1./60.)
 	verify(face.strain>.76 and body.get_blend_shape_value(face.keys["KK Eyebrows_worried_op"])>calm+.3,"health expression")
+	# This is a presentation-only result test, not a completed career bout.
+	game.preview=true
 	game.round_id=game.max_rounds
 	game.decide()
 	for j in 60:game.advance_frame(1./60.)
