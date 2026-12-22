@@ -3,7 +3,7 @@ extends RefCounted
 ## no network connection or external language model is required.
 var game
 var dominance := 0.52
-var aggression := 0.92
+var aggression := 0.78
 var cooldown := 0.0
 var quiet_time := 0.0
 var recent_lines: Array[String] = []
@@ -122,6 +122,7 @@ func tick(dt: float) -> void:
 		_say(CONTROL, 4.0)
 
 func on_round_start(round_number: int) -> void:
+	cooldown = 0.0
 	quiet_time = 0.0
 	if round_number <= 1:
 		_say(OPENING, 4.4, true)
@@ -130,6 +131,7 @@ func on_round_start(round_number: int) -> void:
 
 func on_her_hit(power: float, kind: String) -> void:
 	dominance = clampf(dominance + 0.105, 0.0, 1.0)
+	aggression = clampf(aggression + 0.018, 0.0, 1.0)
 	quiet_time = 0.0
 	if dominance >= 0.78:
 		_say(DOMINANT_HIT, 3.5)
@@ -140,6 +142,7 @@ func on_her_hit(power: float, kind: String) -> void:
 
 func on_her_hurt(power: float, _kind: String) -> void:
 	dominance = clampf(dominance - 0.19, 0.0, 1.0)
+	aggression = clampf(aggression + 0.14, 0.0, 1.0)
 	quiet_time = 0.0
 	_say(HURT, 3.9, power >= 5.8)
 
@@ -160,20 +163,24 @@ func on_her_dodge() -> void:
 
 func on_her_miss() -> void:
 	dominance = clampf(dominance - 0.055, 0.0, 1.0)
+	aggression = clampf(aggression + 0.075, 0.0, 1.0)
 	quiet_time = 0.0
 	_say(MISS, 3.5)
 
 func on_rocky_falls() -> void:
+	cooldown = 0.0
 	dominance = clampf(dominance + 0.24, 0.0, 1.0)
 	quiet_time = 0.0
 	_say(ROCKY_DOWN, 4.2, true)
 
 func on_shiho_falls() -> void:
+	cooldown = 0.0
 	dominance = clampf(dominance - 0.25, 0.0, 1.0)
 	quiet_time = 0.0
 	_say(SHIHO_DOWN, 4.2, true)
 
 func on_match_end(winner: int) -> void:
+	cooldown = 0.0
 	if winner == 0:
 		dominance = clampf(dominance + 0.2, 0.0, 1.0)
 		_say(WIN, 5.0, true)
@@ -200,6 +207,6 @@ func _say(options: Array, gap: float = 3.5, interrupt: bool = false) -> void:
 	recent_lines.append(chosen)
 	if recent_lines.size() > 7:
 		recent_lines.pop_front()
-	cooldown = gap
+	cooldown = maxf(2.3, gap-aggression*0.78)
 	quiet_time = 0.0
 	game.hud.show_shiho_line(chosen, 4.1)
