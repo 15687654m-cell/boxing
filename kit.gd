@@ -62,12 +62,18 @@ func _init(bout):
 		for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,i)),0,COLORS.size()-1)
 	for i in 2:
 		var actor=game.pair.get_child(i)
-		var glove=ShaderMaterial.new()
-		glove.shader=preload("res://leather.gdshader")
-		glove.set_shader_parameter("leather",actor.get_node(NODE_GLOVE_R+"/"+NODE_LEATHER).get_active_material(0).get_shader_parameter("leather"))
+		var actor_gloves=[]
 		for arm in [NODE_GLOVE_L, NODE_GLOVE_R]:
+			var glove=ShaderMaterial.new()
+			glove.shader=preload("res://leather.gdshader")
+			var source=actor.get_node(arm+"/"+NODE_LEATHER).get_active_material(0)
+			glove.set_shader_parameter("leather",source.get_shader_parameter("leather"))
 			actor.get_node(arm+"/"+NODE_LEATHER).material_override=glove
-		gloves.append(glove)
+			actor_gloves.append(glove)
+		gloves.append(actor_gloves)
+		if i==0:
+			_add_wrist_wrap(actor.get_node(NODE_GLOVE_L))
+			_add_wrist_wrap(actor.get_node(NODE_GLOVE_R))
 		tint(i,picks[i],false)
 		for mesh in actor.get_children():
 			if not mesh is MeshInstance3D: continue
@@ -90,6 +96,24 @@ func _init(bout):
 	game.audio.music_level=score
 	game.capture_layer.influence=1. if motion_on else 0.
 
+func _add_wrist_wrap(parent:Node3D):
+	# A compact ivory cotton wrap sits just behind each glove cuff.
+	for band in 3:
+		var wrap=MeshInstance3D.new()
+		wrap.name="HandWrap_%d"%band
+		var mesh=CylinderMesh.new()
+		mesh.top_radius=.052
+		mesh.bottom_radius=.052
+		mesh.height=.014
+		mesh.radial_segments=24
+		wrap.mesh=mesh
+		wrap.position=Vector3(0.,-.073+band*.016,0.)
+		var fabric=StandardMaterial3D.new()
+		fabric.albedo_color=Color("e9dfcf") if band!=1 else Color("f6eee0")
+		fabric.roughness=.94
+		wrap.material_override=fabric
+		parent.add_child(wrap)
+
 func save():
 	if volatile_run:return
 	var cfg=ConfigFile.new()
@@ -109,7 +133,8 @@ func save():
 
 func tint(index,choice,store=true):
 	picks[index]=choice
-	gloves[index].set_shader_parameter("tint",Color(COLORS[choice]))
+	for glove in gloves[index]:
+		glove.set_shader_parameter("tint",Color(COLORS[choice]))
 	if store:save()
 
 func set_outfit(choice,store=true):
@@ -136,9 +161,9 @@ func clear():
 	chest_visible=Vector2.ZERO
 	last_contacts=[Vector3.INF,Vector3.INF]
 
-func hit(i,kind,hand,damage,at=Vector3.INF):
+func hit(i,kind,hand,damage,at=Vector3.INF,skin_bone=-1):
 	var d=game.dynamics[i]
-	var joint=(5 if i else 1) if kind=="body" else d.skull
+	var joint=skin_bone if skin_bone>=0 and skin_bone<d.rig.get_bone_count() else ((5 if i else 1) if kind=="body" else d.skull)
 	var frame=d.rig.global_transform*d.rig.get_bone_global_pose(joint)
 	contact_local[i]=frame.affine_inverse()*at if at.is_finite() else Vector3.INF
 	var force=clampf(damage/7.,.38,1.30)
@@ -160,7 +185,7 @@ func hit(i,kind,hand,damage,at=Vector3.INF):
 				found=true
 				break
 		if not found:
-			if bruises[i].size()>=4:bruises[i].pop_front()
+			if bruises[i].size()>=8:bruises[i].pop_front()
 			bruises[i].append({"bone":joint,"where":contact_local[i],"age":0.,"amount":.46*force})
 	wear[i][region]=minf(1.,wear[i][region]+force*.26)
 	if i==0:
@@ -214,11 +239,12 @@ func update(dt):
 		developed[i]=developed[i].lerp(wear[i],1.-exp(-.72*dt))
 		var head=rig.global_transform*rig.get_bone_global_pose(d.skull)
 		var body=rig.global_transform*rig.get_bone_global_pose(1 if i==0 else 5)
-		var marks_local=[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO]
-		for k in bruises[i].size():
+		var marks_local=[]
+		for k in 8:marks_local.append(Vector4.ZERO)
+		for k in mini(bruises[i].size(),8):
 			var patch=bruises[i][k]
 			patch.age+=dt
-			var tr=head if patch.bone==d.skull else body
+			var tr=rig.global_transform*rig.get_bone_global_pose(patch.bone)
 			var level=patch.amount*smoothstep(.04,1.73,patch.age)
 			marks_local[k]=v4(tr*patch.where,level)
 		var shade=(developed[i]*1.18+flush[i]*.32).clamp(Vector3.ZERO,Vector3.ONE) if ringside_detail else wear[i]
@@ -251,11 +277,15 @@ func update(dt):
 			mat.set_shader_parameter("ribs",v4(rib,shade.z))
 			mat.set_shader_parameter("ringside_detail",ringside_detail)
 			mat.set_shader_parameter("sweat",damp[i])
-			if ringside_detail and (i or entry[0].name==NODE_BODY):
+			if ringside_detail:
 				mat.set_shader_parameter("contact_a",marks_local[0])
 				mat.set_shader_parameter("contact_b",marks_local[1])
 				mat.set_shader_parameter("contact_c",marks_local[2])
 				mat.set_shader_parameter("contact_d",marks_local[3])
+				mat.set_shader_parameter("contact_e",marks_local[4])
+				mat.set_shader_parameter("contact_f",marks_local[5])
+				mat.set_shader_parameter("contact_g",marks_local[6])
+				mat.set_shader_parameter("contact_h",marks_local[7])
 				mat.set_shader_parameter("drip_clock",drip_clock)
 			if i:continue
 			mat.set_shader_parameter("chest_l",v4(left,chest_visible.x))

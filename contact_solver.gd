@@ -14,11 +14,13 @@ class Zone:
 	var b:Vector3
 	var r:float
 	var kind:int
-	func _init(start:Vector3,end:Vector3,radius:float,region:int):
+	var skin_bone:int
+	func _init(start:Vector3,end:Vector3,radius:float,region:int,bone_index:int=-1):
 		a=start
 		b=end
 		r=radius
 		kind=region
+		skin_bone=bone_index
 	func closest(p:Vector3)->Vector3:
 		if a==b:return a
 		return Geometry3D.get_closest_point_to_segment(p,a,b)
@@ -127,34 +129,34 @@ func sample(d):
 		# The long muzzle needs its own rounded tip, separate from the skull.
 		var nose=pose*sk.get_bone_pose_position(45)
 		var jaw=head*Vector3(0,.026,.076)
-		out.append(Zone.new(jaw,jaw,.106,HEAD))
-		out.append(Zone.new(jaw.lerp(nose,.27),nose.lerp(jaw,.16),.065,HEAD))
+		out.append(Zone.new(jaw,jaw,.106,HEAD,28))
+		out.append(Zone.new(jaw.lerp(nose,.27),nose.lerp(jaw,.16),.065,HEAD,28))
 		var low=pose*sk.get_bone_pose_position(6)
 		var chest=pose*sk.get_bone_pose_position(9)
 		var neck=pose*sk.get_bone_pose_position(26)
-		out.append(Zone.new(chest,neck,.123,BODY))
-		out.append(Zone.new(low,chest,.152,BODY))
-		out.append(Zone.new(hip,low,.174,LOWER))
+		out.append(Zone.new(chest,neck,.123,BODY,9))
+		out.append(Zone.new(low,chest,.152,BODY,6))
+		out.append(Zone.new(hip,low,.174,LOWER,3))
 	else:
 		var skull=head*Vector3(0,.015,0)
 		var chin=head*Vector3(0,-.071,.03)
-		out.append(Zone.new(skull,skull,.108,HEAD))
-		out.append(Zone.new(head*Vector3(0,-.02,.022),chin,.075,HEAD))
+		out.append(Zone.new(skull,skull,.108,HEAD,2))
+		out.append(Zone.new(head*Vector3(0,-.02,.022),chin,.075,HEAD,2))
 		var frame=(pose*sk.get_bone_pose(1)).orthonormalized()
-		out.append(Zone.new(frame*Vector3(0,.13,.01),frame*Vector3(0,.38,.01),.11,BODY))
+		out.append(Zone.new(frame*Vector3(0,.13,.01),frame*Vector3(0,.38,.01),.11,BODY,1))
 		for s in 2:
 			var p=frame*(Vector3(-.097 if s==0 else .097,.235,.106)+game.secondary.tissue.support[s])
-			out.append(Zone.new(p,p+frame.basis.y*.033,.099,BODY))
-		out.append(Zone.new(hip,frame*Vector3(0,.09,0),.132,LOWER))
+			out.append(Zone.new(p,p+frame.basis.y*.033,.099,BODY,1))
+		out.append(Zone.new(hip,frame*Vector3(0,.09,0),.132,LOWER,0))
 	for k in 2:
 		var j=69+12*k if d.id else 3+6*k
 		var top=pose*sk.get_bone_pose_position(j)
 		var knee=pose*sk.get_bone_pose_position(j+1)
 		var foot=pose*sk.get_bone_pose(j+2)
 		var toe=pose*sk.get_bone_pose_position(j+4) if d.id else foot*Vector3(0,-.072,.107)
-		out.append(Zone.new(top,knee,.089 if d.id else .081,LOWER))
-		out.append(Zone.new(knee,foot.origin,.054,LOWER))
-		out.append(Zone.new(foot.origin.lerp(toe,.50),toe,.057,LOWER))
+		out.append(Zone.new(top,knee,.089 if d.id else .081,LOWER,j))
+		out.append(Zone.new(knee,foot.origin,.054,LOWER,j+1))
+		out.append(Zone.new(foot.origin.lerp(toe,.50),toe,.057,LOWER,j+2))
 	core[d.id]=out
 
 static func offset(a:Zone,b:Zone)->Vector3:
@@ -684,9 +686,9 @@ func solve(dt:float):
 		confirmed[1]=contact.result
 		if contact.result=="guard":
 			confirmed[3]=minf(ev[3],.53)
-		elif contact.region==BODY:confirmed[4]="body"
+		elif contact.region in [BODY,LOWER]:confirmed[4]="body"
 		elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
-		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward)
+		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward,contact.skin_bone)
 		game.series.after_punch(ev)
 		if game.phase=="down" or game.series.consider(confirmed):break
 	previous=[core[0],core[1]]
@@ -722,10 +724,9 @@ func resolve(ev):
 		prior.append_array([b.glove,b.strap,b.lower,b.upper])
 	var best=2.
 	var nearest=INF
-	var result={"result":"miss","region":-1,"bone":-1,"point":Vector3.ZERO,"time":now}
+	var result={"result":"miss","region":-1,"bone":-1,"skin_bone":-1,"point":Vector3.ZERO,"time":now}
 	for n in targets.size():
 		var z:Zone=targets[n]
-		if z.kind==LOWER:continue
 		var prev:Zone=prior[n]
 		var block=z.kind>=GUARD
 		var diff=offset(fist,z)
@@ -741,8 +742,20 @@ func resolve(ev):
 		result.result="guard" if block else "hit"
 		result.inward=-normal
 		result.region=z.kind
+		result.skin_bone=z.skin_bone
 		var arm_part=n-core[j].size()
-		result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0) if block else (2 if z.kind==HEAD else 1)
+		if block:
+			result.bone=(5 if arm_part%4<2 else 4 if arm_part%4==2 else 3)+(6 if arm_part>=4 else 0)
+		elif z.kind==HEAD:
+			result.bone=2
+		elif z.kind==LOWER:
+			var base=69 if j else 3
+			var stride=12 if j else 6
+			var limb=clampi(int((z.skin_bone-base)/stride),0,1)
+			var segment=posmod(z.skin_bone-base,stride)
+			result.bone=(6 if limb==0 else 12)+mini(segment,2)
+		else:
+			result.bone=1
 		# Use the surface at first contact, not the end of the swing.
 		var first=z.a if prev==z else prev.a.lerp(z.a,u)
 		var axis=(z.b if prev==z else prev.b.lerp(z.b,u))-first

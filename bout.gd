@@ -14,6 +14,7 @@ const PATH_BOXER_PLAYER := NodePath("Formation/Boxer/AnimationPlayer")
 const PATH_ROCKY_PLAYER := NodePath("Formation/Rocky/AnimationPlayer")
 const Motion = preload("res://motion.gd")
 const SPEEDS = [1.0, 0.5, 0.25, 1.5, 2.0]
+const CAREER_PATH = "user://boxing_career.cfg"
 var kit
 var capture_layer=preload("res://capture_motion.gd").new()
 var lighting
@@ -61,6 +62,7 @@ var pose_updated = false
 @onready var secondary = get_node(PATH_BOXER)
 var rng = RandomNumberGenerator.new()
 var brain = preload("res://fighter_brain.gd").new()
+var shiho_ai
 var pose_prev: Array = [[], []]
 var pose_curr: Array = [[], []]
 var pose_blended := false
@@ -68,6 +70,10 @@ var health = [100.0, 100.0]
 var stamina = [100.0, 100.0]
 var wins = [0, 0]
 var hits = [0, 0]
+## Persistent recovery multipliers: Shiho (0) and Rocky (1).
+var recovery_efficiency: Array[float] = [1.0, 1.0]
+var career_bouts: int = 0
+var career_penalty_applied := false
 var fell = [false, false]
 var phase = "ready"
 var paused = false
@@ -112,6 +118,9 @@ func _ready():
 		rng.seed = random_seed
 	else:
 		rng.randomize()
+	load_career()
+	shiho_ai=preload("res://shiho_personality.gd").new()
+	shiho_ai.setup(self)
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
@@ -158,7 +167,38 @@ func adjust_light():
 	env.tonemap_white=4.2
 	lighting.adjust(self)
 
+func load_career():
+	var config=ConfigFile.new()
+	if config.load(CAREER_PATH)==OK:
+		# Migrate the first version's Shiho-only value; Rocky starts fully recovered.
+		var old_shiho=float(config.get_value("career","shiho_recovery_efficiency",1.0))
+		recovery_efficiency[0]=clampf(float(config.get_value("career","shiho_recovery_efficiency",old_shiho)),.25,1.0)
+		recovery_efficiency[1]=clampf(float(config.get_value("career","rocky_recovery_efficiency",1.0)),.25,1.0)
+		career_bouts=maxi(0,int(config.get_value("career","completed_bouts",0)))
+
+func save_career():
+	# Headless CI must not write into a player's local career save.
+	if DisplayServer.get_name()=="headless":return
+	var config=ConfigFile.new()
+	if config.load(CAREER_PATH)!=OK:config=ConfigFile.new()
+	config.set_value("career","shiho_recovery_efficiency",recovery_efficiency[0])
+	config.set_value("career","rocky_recovery_efficiency",recovery_efficiency[1])
+	config.set_value("career","completed_bouts",career_bouts)
+	var error=config.save(CAREER_PATH)
+	if error!=OK:push_warning("Could not save boxing career: %s"%error)
+
+func apply_career_penalty():
+	if career_penalty_applied or preview or demo or practice:return
+	career_penalty_applied=true
+	for i in 2:
+		var loss=rng.randf_range(.05,.09)
+		recovery_efficiency[i]=maxf(.25,recovery_efficiency[i]*(1.0-loss))
+	career_bouts+=1
+	save_career()
+
 func reset_match():
+	career_penalty_applied=false
+	if shiho_ai != null:shiho_ai.reset()
 	camera.kick=0.
 	kit.clear()
 	preview=false
@@ -231,6 +271,7 @@ func start_round():
 	state("intro")
 	switch_motion("Guard", 0.32 if round_id == 1 else 0.29)
 	audio.cue("bell",1.,.54)
+	if not demo and not practice and shiho_ai != null:shiho_ai.on_round_start(round_id)
 	_reset_body_interpolation()
 
 func toggle_play():
@@ -385,6 +426,9 @@ func apply_event(event):
 		return
 	if sound == "miss":
 		audio.air_pass(active_speed,moves.duck)
+		if not demo and not practice and shiho_ai != null:
+			if int(event[2])==0:shiho_ai.on_her_miss()
+			else:shiho_ai.on_her_dodge()
 		series.interrupt()
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
@@ -401,7 +445,7 @@ func apply_event(event):
 	if sound != "miss":
 		if sound not in ["hit","guard"]:audio.cue(sound,active_speed,.64 if sound=="swing" else 1.0)
 
-func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
+func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone=-1):
 	var i = int(event[2])
 	var b = 1-i
 	var block = event[1] == "guard"
@@ -418,9 +462,16 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO):
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
+	if not demo and not practice and shiho_ai != null:
+		if block:
+			if i==0:shiho_ai.on_her_strike_blocked()
+			elif b==0:shiho_ai.on_her_block()
+		else:
+			if i==0:shiho_ai.on_her_hit(event[3],event[4])
+			if b==0:shiho_ai.on_her_hurt(event[3],event[4])
 	if not block:
 		audio.accent(event[4],event[3],active_speed)
-		kit.hit(b,event[4],event[5],event[3],at)
+		kit.hit(b,event[4],event[5],event[3],at,skin_bone)
 		if b==0:
 			var axis=Vector3(-1.,.66 if event[4]=="up" else -.06,event[5]*(.81 if event[4]=="hook" else .14))
 			axis=pair.global_basis.orthonormalized()*axis.normalized()
@@ -448,6 +499,9 @@ func begin_fall(b,event):
 	if phase=="clinch":
 		motion_layer.release_grip()
 	loser = b
+	if not demo and not practice and not preview and shiho_ai != null:
+		if b==1:shiho_ai.on_rocky_falls()
+		else:shiho_ai.on_shiho_falls()
 	knockout = not demo and health[b] <= 0
 	fell[b] = true
 	state("down")
@@ -479,6 +533,15 @@ func begin_victory():
 	players[0].play("Guard",0.)
 	players[0].advance(0.)
 
+func begin_animal_victory():
+	# Rocky has a character-specific Win_1 animation in his own AnimationPlayer.
+	# Reuse it instead of retargeting the human celebration onto the kangaroo rig.
+	var d=dynamics[1]
+	d.capture_transition(.46)
+	d.falling=false
+	players[1].play("Win_1",0.)
+	players[1].advance(0.)
+
 func decide():
 	series.clear()
 	if phase=="clinch":motion_layer.release_grip()
@@ -502,6 +565,7 @@ func decide():
 	# A KO always takes priority. At the final bell use all scored rounds.
 	if knockout:
 		state("end")
+		if winner==1:begin_animal_victory()
 	elif not demo and round_id>=max_rounds:
 		winner=-1 if wins[0]==wins[1] else (0 if wins[0]>wins[1] else 1)
 		state("end")
@@ -511,7 +575,9 @@ func decide():
 		motion_layer.begin_break()
 	audio.cue("end",1.,.62)
 	if phase == "end":
+		if not demo and not practice and not preview and shiho_ai != null:shiho_ai.on_match_end(winner)
 		if winner==0:begin_victory()
+		apply_career_penalty()
 		hud.show_interface()
 		audio.result(winner)
 
@@ -519,6 +585,7 @@ func simulate(dt):
 	age += dt
 	phase_time += dt
 	audio.step(dt,active_speed)
+	if phase=="live" and not demo and not practice and shiho_ai != null:shiho_ai.tick(dt)
 	if phase=="down" and not knockout and phase_time-dt<3.12 and phase_time>=3.12:
 		audio.cue(audio.take("shift",0,3),active_speed,.22)
 	for dyn in dynamics:
@@ -591,15 +658,24 @@ func simulate(dt):
 func pose_frame(elapsed):
 	boxing.clock(elapsed)
 	var celebrating=phase=="end" and winner==0
+	var animal_celebrating=phase=="end" and winner==1 and knockout
 	if celebrating:
 		players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
-	if pose_updated or celebrating:
-		var actors=dynamics if pose_updated and not (celebrating and knockout) else [dynamics[0]]
+	if animal_celebrating:
+		players[1].seek(fposmod(phase_time,Motion.BOOK.Win_1.duration),true)
+	if pose_updated or celebrating or animal_celebrating:
+		var actors=dynamics
+		if knockout and celebrating:actors=[dynamics[0]]
+		elif animal_celebrating:actors=[dynamics[1]]
 		# Pose both shoulders first. The grip on the other shoulder then uses this same frame.
 		for dyn in actors:
 			if celebrating and dyn.id==0:
 				dyn.pose_body(phase_time)
 				motion_layer.poses.celebrate(dyn)
+				continue
+			if animal_celebrating and dyn.id==1:
+				dyn.pose_body(phase_time)
+				dyn.remember()
 				continue
 			dyn.pose_body(clip_time)
 			motion_layer.carry(dyn,elapsed)
