@@ -21,10 +21,10 @@ func run()->void:
 		quit(1)
 		return
 	ai.enabled=false
-	var fixture={"message":{"role":"assistant","thinking":"Хорошо, мне нужно придумать ответ.","content":"{\\\"line\\\":\\\"Наконец-то ты открылся, Рокки!\\\"}"}}
+	var fixture={"message":{"role":"assistant","thinking":"Хорошо, мне нужно придумать ответ.","content":"{\"line\":\"Наконец-то ты открылся, Рокки!\"}"}}
 	verify(ai.extract_reply(fixture)=="Наконец-то ты открылся, Рокки!","only the structured final line is parsed; thinking is ignored")
 	verify(ai.extract_reply({"message":{"content":"Хорошо, мне нужно создать новую реплику."}}).is_empty(),"unstructured reasoning text is never shown")
-	verify(ai.extract_reply({"message":{"content":"{\\\"line\\\":\\\"Сначала проверю, что сказать.\\\"}"}}).is_empty(),"reasoning inside a structured field is rejected")
+	verify(ai.extract_reply({"message":{"content":"{\"line\":\"Сначала проверю, что сказать.\"}"}}).is_empty(),"reasoning inside a structured field is rejected")
 	verify(ai.extract_reply({"message":{"content":42}}).is_empty(),"non-text Ollama content is rejected")
 	ai._queue_reply("Шихо попала по Рокки.",false)
 	ai._queue_reply("Рокки заблокировал удар.",false)
