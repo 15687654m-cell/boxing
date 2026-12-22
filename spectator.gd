@@ -70,7 +70,7 @@ func eyes(bout,dt,who,enter):
 	var wobble=kick*.72
 	basis=frame*Basis.from_euler(Vector3(gaze.y+wobble*cos(bout.age*69.),gaze.x+wobble*sin(bout.age*58.),0))
 	near=.031
-	fov=clampf((82. if who==0 else 76.)/pow(zoom,.54),63.,98.)
+	fov=clampf((94. if who==0 else 86.)/pow(zoom,.54),70.,104.)
 	if not bout.paused:kick*=exp(-22.*dt)
 
 func update_view(bout,dt):

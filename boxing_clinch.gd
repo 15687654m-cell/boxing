@@ -105,7 +105,7 @@ func travel():
 	var drive=(into*(.063+.031*layer.weight_shift)+.055*tuck-.047*frame_out)*layer.grip_side
 	game.pair.position=start.lerp(finish,pivot)+dir*drive+game.pair.basis.z*(.06*tuck-.047*frame_out)*exit_dir
 	game.pair.rotation.y=angle0+exit_dir*angle*pivot
-	game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))-1.21*layer.lock
+	game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))-1.05*layer.lock
 
 func foot(d,side,ankle,t,progress,travel):
 	var delay=.096 if d.id!=lead else 0.

@@ -561,7 +561,7 @@ func _draw():
 	elif banner!="":
 		words(banner,0,155,size.x,44,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
 		if subtitle!="":
-			var width=454. if rest else 306.
+			var width=minf(maxf(454. if rest else 306.,BODY.get_string_size(subtitle,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+28.),size.x-24.)
 			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
 			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
 	if shiho_line_time>0.0 and game.phase not in ["ready","study"] and size.x>0.0:
