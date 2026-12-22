@@ -43,6 +43,25 @@ func observe():
 	peak_tail=maxf(peak_tail,maxf(absf(end.x),absf(end.z)))
 	looked+=1
 
+func corner_steering():
+	game.reset_match()
+	game.start_round()
+	game.state("live")
+	game.switch_motion("Guard",0.)
+	var w=game.walk
+	w.pos=[Vector3(2.68,0.,2.68),Vector3(-2.68,0.,-2.68)]
+	w.change=[game.age+20.,game.age+20.]
+	w.advance=[0.,0.]
+	w.side=[0.,0.]
+	var dir=(w.pos[1]-w.pos[0]).normalized()
+	for i in 2:
+		var inward=Vector3(-w.pos[i].x,0.,-w.pos[i].z).normalized()
+		var command=w.goal(i,dir,w.shape,-1,false)
+		verify(command.dot(inward)>.2,"steering leaves corner pocket")
+		var route=w.route_target(w.pos[i])
+		verify(minf(absf(route.x),absf(route.z))<2.35,"circling route avoids corner pocket")
+	game.reset_match()
+
 func walls():
 	# Force a stationary guard against each of the four physical mesh sides.
 	for side in 4:
@@ -145,6 +164,7 @@ func run():
 	game.audio.enabled=false
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
+	corner_steering()
 	walls()
 	mood()
 	game.reset_match()
