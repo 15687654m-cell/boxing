@@ -9,6 +9,8 @@ uniform bool athlete=false;
 uniform bool full_lighting=true;
 uniform vec4 team_color : source_color=vec4(1.,.51,.07,1.);
 uniform bool fabric = false;
+uniform bool bare_torso = false;
+uniform float bare_torso_cut = 1.08;
 uniform bool fur = false;
 uniform vec4 omit = vec4(0.);
 uniform vec4 spot = vec4(0.);
@@ -162,6 +164,9 @@ float bead(vec3 p,float seed,float clock,float heat,float aa){
 	return (tip+.24*trail)*heat*fade*smoothstep(.026,.046,p.z);
 }
 void fragment() {
+	# Clip only the upper clothing region on Shiho's outfit mesh.
+	# The body mesh underneath remains visible as a bare athletic torso.
+	if (fabric && bare_torso && UV2.x>.5 && world_pos.y>bare_torso_cut) {discard;}
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
 	if (athlete && omit.w>0. && UV2.y>.5) { discard; }
 	vec4 tex = texture(atlas, UV);
