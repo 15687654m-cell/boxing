@@ -85,6 +85,8 @@ func _init(bout):
 			if i==0:
 				mat.set_shader_parameter("athlete",true)
 				mat.set_shader_parameter("fabric",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("bare_torso",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("bare_torso_cut",1.08)
 				mat.set_shader_parameter("hair",mesh.name==NODE_HAIR)
 				mat.set_shader_parameter("skin_surface",mesh.name==NODE_BODY)
 			else:
