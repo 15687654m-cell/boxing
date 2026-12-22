@@ -65,7 +65,7 @@ func sit(d,t,entry,leaving):
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
 	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
 	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
-	var local_goal=goal-d.actor.position
+	var local_goal=d.actor.transform.affine_inverse()*goal
 	var center=hips.lerp(local_goal,seating)
 	var motion=Transform3D(Basis.IDENTITY,center-hips)
 	d.move_bones(range(rig.get_bone_count()),motion)
@@ -84,11 +84,11 @@ func sit(d,t,entry,leaving):
 		var foot=Source.at(clip,u,9+2*arm)
 		var j=69+12*arm if animal else 3+6*arm
 		var side=f*(1. if arm==0 else -1.)
-		var target=Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)-d.actor.position
+		var target=d.actor.transform.affine_inverse()*Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)
 		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
 		if animal:
 			var paw=Source.at("sit",animal_u,9+arm*2)-fox
-			target=Vector3(goal.x-.29-paw.x*.68,.161,side*.292)-d.actor.position
+			target=d.actor.transform.affine_inverse()*Vector3(goal.x-.29-paw.x*.68,.161,side*.292)
 			pole=Vector3(-.26,.59,side*.31)
 		var old=rig.get_bone_pose_position(j+2)-motion.origin
 		var progress=seating*(.54+.46*depth)
