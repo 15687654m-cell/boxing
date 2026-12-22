@@ -99,7 +99,7 @@ func begin_break():
 	var rate=game.Motion.BOOK.Guard.duration/length
 	game.switch_motion("Guard",.36*rate,rate)
 	steps=[]
-	for i in 5:steps.append([.31+.361*i,"step" if i%2==0 else "hop"])
+	for i in 6:steps.append([.31+.43*i,"step"])
 	steps.append([2.31,"breathing"])
 	steps.append([3.74,"relax"])
 	var breath=6.67
@@ -111,7 +111,7 @@ func begin_break():
 	schedule_return()
 
 func schedule_return():
-	for i in 4:steps.append([exit_time+.19+.43*i,"hop" if i%2 else "step"])
+	for i in 4:steps.append([exit_time+.19+.46*i,"step"])
 
 func skip_break():
 	if game.phase!="break" or game.paused or skip or game.phase_time>=exit_time:return
@@ -157,8 +157,10 @@ func tick(dt):
 		recovered=maxf(recovered,REGAIN*clampf(t/length,0.,1.))
 		if t>=length-.000001:recovered=REGAIN
 		for i in 2:
-			game.health[i]=minf(100.,rest_health[i]+recovered)
-			game.stamina[i]=minf(100.,rest_stamina[i]+recovered)
+			var efficiency=game.recovery_efficiency if i==0 else 1.0
+			var gained=recovered*efficiency
+			game.health[i]=minf(100.,rest_health[i]+gained)
+			game.stamina[i]=minf(100.,rest_stamina[i]+gained)
 		outside=smoothstep(.06,entry-.36,t)*(1.-smoothstep(exit_time+.12,length-.08,t))
 		if t>=length-.000001:
 			outside=0.
@@ -246,6 +248,8 @@ func posture(d,dt):
 	var hurt_tilt=slump*room
 	var low=away*(1.-.53*smoothstep(entry,exit_time,t)) if rest and exit_time>entry else away
 	var rate=tie if close else away
+	var corner_turn=smoothstep(.08,1.22,t)*(1.-smoothstep(exit_time+.18,exit_time+1.48,t)) if rest else 0.
+	d.actor.rotation.y=PI*corner_turn
 	var travel_x=0.
 	var step_cycles=1.
 	if close:
