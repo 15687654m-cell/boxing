@@ -66,7 +66,7 @@ func run():
 	var sk=b.secondary
 	var t=sk.tissue
 	var bar=b.hud.tissue_slider
-	verify(bar.value==100 and sk.chest_response==1.,"default setting")
+	verify(bar.value==150 and bar.max_value==200 and sk.chest_response==1.5,"150 percent default and 200 percent maximum")
 	var frame=b.dynamics[0].rig.global_transform*b.dynamics[0].rig.get_bone_pose(1)
 	var point=frame*Vector3(.1,.30,.18)
 	b.register_contact([0,"guard",1,.53,"body",1],point)
@@ -107,9 +107,9 @@ func run():
 			bar.value=0.
 			verify(sk.soft[0]==Vector3.ZERO and sk.middle[1]==Vector3.ZERO and sk.abdominal_motion==Vector3.ZERO,"slider off while paused")
 			verify(original.origin.distance_to(rig.get_bone_global_pose(id).origin)>.003,"visible rig follows slider")
+			bar.value=200.
+			verify(sk.soft[0].length()>snapshot[0].length(),"increased response at 200 percent")
 			bar.value=150.
-			verify(sk.soft[0].length()>=snapshot[0].length(),"increased response")
-			bar.value=100.
 			verify(sk.soft==snapshot and rig.get_bone_global_pose(id).is_equal_approx(original),"restore same sample")
 			verify(t.support==support and scores==b.hits and health==b.health,"no scoring or volume changes")
 			b.toggle_play()
