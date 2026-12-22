@@ -316,8 +316,8 @@ func posture(d,dt):
 					# Bring the rear foot forward before settling back onto the
 					# cushion. Keep both heels in front of the wooden frame.
 					var ready=smoothstep(.72,.99,step_in)
-					var stance=Vector3(-poses.SEAT_DISTANCE+.44,0.,.19 if foot==0 else -.19)
-					var stance_local=d.actor.transform.affine_inverse()*stance
+					var stance=poses.chair.to_global(Vector3(.44,0.,.19 if foot==0 else -.19))
+					var stance_local=d.actor.global_transform.affine_inverse()*stance
 					target.x=lerpf(target.x,stance_local.x,ready)
 					target.z=lerpf(target.z,stance_local.z,ready)
 			var facing_seat=smoothstep(.52,.81,step_in) if rest and not i else 0.
