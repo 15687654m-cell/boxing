@@ -1,7 +1,7 @@
 extends Node
-## Context-driven Shiho dialogue. Text comes from the Responses API; no taunt lines are hard-coded.
-const API_URL="https://api.openai.com/v1/responses"
-const MODEL="gpt-6.3-astra"
+## Context-driven Shiho dialogue. Text is generated locally by Ollama; no taunt lines or cloud API are used.
+const API_URL="http://127.0.0.1:11434/api/chat"
+var model := "qwen3:4b"
 const INSTRUCTIONS="Ты — Шихо, взрослая вымышленная боксёрша. Ты дерзкая, жестокая в спортивном соперничестве, самоуверенная, язвительная и любишь психологически доминировать над Рокки. Ты можешь естественно материться. Всегда говори по-русски от первого лица, как живая участница боя. Учитывай только переданный контекст события и текущее состояние матча. Каждый раз придумай новую, уместную реплику; не используй шаблонные списки, не повторяй последние реплики, не пересказывай описание события. Одна короткая фраза, обычно 6–18 слов. Не упоминай ИИ, API, настройки или то, что ты персонаж. Рокки — зверь и не разговаривает; обращайся к нему напрямую, но не пиши за него."
 var game
 var dominance := 0.52
@@ -18,7 +18,7 @@ var http: HTTPRequest
 
 func _ready():
 	http=HTTPRequest.new()
-	http.timeout=16.0
+	http.timeout=45.0
 	http.body_size_limit=65536
 	add_child(http)
 	http.request_completed.connect(_on_response)
@@ -29,8 +29,8 @@ func _ready():
 
 func setup(owner):
 	game=owner
-	if DisplayServer.get_name()!="headless" and OS.get_environment("OPENAI_API_KEY").strip_edges().is_empty():
-		push_warning("Shiho AI needs the OPENAI_API_KEY environment variable.")
+	var configured=OS.get_environment("SHIHO_OLLAMA_MODEL").strip_edges()
+	if not configured.is_empty():model=configured
 
 func reset():
 	if pending_request and is_instance_valid(http):http.cancel_request()
@@ -115,35 +115,27 @@ func on_match_end(winner:int):
 	_request_reply(outcome+" Произнеси короткую заключительную реплику.",true)
 
 func extract_reply(data:Dictionary)->String:
-	var line=str(data.get("output_text","")).strip_edges()
-	if not line.is_empty():return line
-	for item in data.get("output",[]):
-		if not item is Dictionary:continue
-		for part in item.get("content",[]):
-			if part is Dictionary and part.get("type","")=="output_text":
-				line+=str(part.get("text",""))+" "
-	return line.strip_edges()
+	var message=data.get("message",{})
+	return str(message.get("content","")).strip_edges() if message is Dictionary else ""
 
 func _request_reply(event:String,force:bool=false):
 	if not enabled or game==null or game.demo or game.practice or game.preview or pending_request:return
-	var key=OS.get_environment("OPENAI_API_KEY").strip_edges()
-	if key.is_empty():return
 	if cooldown>0.0 and not force:return
 	pending_request=true
 	cooldown=4.2
 	var recent=" | ".join(PackedStringArray(history))
 	var prompt="Событие: %s\nРаунд: %d из %d. Фаза: %s. Здоровье Шихо: %.0f%%, Рокки: %.0f%%. Выносливость Шихо: %.0f%%, Рокки: %.0f%%. Доминирование Шихо: %.0f%%. Агрессия Шихо: %.0f%%. Последние реплики Шихо (не повторять): %s" % [event,game.round_id,game.max_rounds,game.phase,game.health[0],game.health[1],game.stamina[0],game.stamina[1],dominance*100.0,aggression*100.0,recent]
-	var payload={"model":MODEL,"instructions":INSTRUCTIONS,"input":prompt,"max_output_tokens":64,"store":false}
-	var headers=PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+key])
+	var payload={"model":model,"messages":[{"role":"system","content":INSTRUCTIONS},{"role":"user","content":prompt}],"stream":false,"think":false,"keep_alive":"10m","options":{"temperature":.94,"top_p":.91,"num_predict":64,"repeat_penalty":1.12}}
+	var headers=PackedStringArray(["Content-Type: application/json"])
 	var error=http.request(API_URL,headers,HTTPClient.METHOD_POST,JSON.stringify(payload))
 	if error!=OK:
 		pending_request=false
-		push_warning("Shiho AI request could not start: %s"%error)
+		push_warning("Shiho local AI request could not start: %s"%error)
 
 func _on_response(result:int,response_code:int,_headers:PackedStringArray,body:PackedByteArray):
 	pending_request=false
 	if result!=HTTPRequest.RESULT_SUCCESS or response_code<200 or response_code>=300:
-		push_warning("Shiho AI request failed (HTTP %d)."%response_code)
+		push_warning("Shiho local AI request failed (HTTP %d). Check that Ollama is running and the model is installed."%response_code)
 		return
 	var parsed=JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:return
