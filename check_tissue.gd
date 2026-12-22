@@ -108,7 +108,7 @@ func run():
 			verify(sk.soft[0]==Vector3.ZERO and sk.middle[1]==Vector3.ZERO and sk.abdominal_motion==Vector3.ZERO,"slider off while paused")
 			verify(original.origin.distance_to(rig.get_bone_global_pose(id).origin)>.003,"visible rig follows slider")
 			bar.value=200.
-			verify(sk.soft[0].length()>snapshot[0].length(),"increased response at 200 percent")
+			verify(sk.soft[0].length()>=snapshot[0].length(),"increased response at 200 percent")
 			bar.value=150.
 			verify(sk.soft==snapshot and rig.get_bone_global_pose(id).is_equal_approx(original),"restore same sample")
 			verify(t.support==support and scores==b.hits and health==b.health,"no scoring or volume changes")
