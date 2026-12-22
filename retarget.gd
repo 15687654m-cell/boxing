@@ -71,12 +71,16 @@ func sit(d,t,entry,leaving):
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
 	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
-	if not animal:goal.x-=.22*depth # ближе к стулу
-	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
+	if not animal:
+		# The chair is rotated 45 degrees in the ring. Build the hip target
+		# from the chair's own seat frame instead of the ring's X/Z axes.
+		goal=chair.to_global(Vector3(.032,.565+(root.y-.54)*.98,0.))
+	else:
+		goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
 	# goal is in Formation space. The actor is turned 180 degrees toward
 	# the corner during the break, so subtracting its origin alone mirrors
 	# the target and leaves Shiho beside the chair instead of on its seat.
-	var local_goal=d.actor.transform.affine_inverse()*goal
+	var local_goal=d.actor.global_transform.affine_inverse()*goal
 	var center=hips.lerp(local_goal,seating)
 	var motion=Transform3D(Basis.IDENTITY,center-hips)
 	d.move_bones(range(rig.get_bone_count()),motion)
@@ -99,13 +103,13 @@ func sit(d,t,entry,leaving):
 		var foot=Source.at(clip,u,9+2*arm)
 		var j=69+12*arm if animal else 3+6*arm
 		var side=f*(1. if arm==0 else -1.)
-		var foot_goal=Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)
-		var target=d.actor.transform.affine_inverse()*foot_goal
+		var foot_goal=chair.to_global(Vector3(.33+foot.x,.118,side*.206)) if not animal else Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)
+		var target=d.actor.global_transform.affine_inverse()*foot_goal
 		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
 		if animal:
 			var paw=Source.at("sit",animal_u,9+arm*2)-fox
 			var paw_goal=Vector3(goal.x-.29-paw.x*.68,.161,side*.292)
-			target=d.actor.transform.affine_inverse()*paw_goal
+			target=d.actor.global_transform.affine_inverse()*paw_goal
 			pole=Vector3(-.26,.59,side*.31)
 		var old=rig.get_bone_pose_position(j+2)-motion.origin
 		var progress=seating*(.54+.46*depth)
