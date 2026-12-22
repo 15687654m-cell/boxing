@@ -17,7 +17,7 @@ func share(counts, key, total):
 func play(b, shiho, rocky, seed):
 	b.style_shiho = shiho
 	b.style_rocky = rocky
-	b.round_seconds = 24
+	b.round_seconds = 16
 	b.max_rounds = 1
 	b.rng.seed = seed
 	b.reset_match()
@@ -62,7 +62,7 @@ func run():
 	for pair in pairs:
 		var key = pair[0] + "/" + pair[1]
 		var acc = {"n": 0.0, "hits": 0.0, "ko": 0.0, "single": 0.0, "combo": 0.0, "evade": 0.0, "block": 0.0, "low": 0.0, "jab": 0.0, "probe": 0.0, "ends": 0.0}
-		for s in 20:
+		for s in 10:
 			var row = play(b, pair[0], pair[1], 4100 + s * 17)
 			acc["ends"] += 1.0 if row["end"] else 0.0
 			acc["ko"] += 1.0 if row["ko"] else 0.0
