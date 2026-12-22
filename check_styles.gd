@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless style comparison. Twenty seeds, one short round per pair.
 var errors = 0
+const SEEDS = 10
 
 func verify(ok, label):
 	if not ok:
@@ -62,14 +63,14 @@ func run():
 	for pair in pairs:
 		var key = pair[0] + "/" + pair[1]
 		var acc = {"n": 0.0, "hits": 0.0, "ko": 0.0, "single": 0.0, "combo": 0.0, "evade": 0.0, "block": 0.0, "low": 0.0, "jab": 0.0, "probe": 0.0, "ends": 0.0}
-		for s in 10:
+		for s in SEEDS:
 			var row = play(b, pair[0], pair[1], 4100 + s * 17)
 			acc["ends"] += 1.0 if row["end"] else 0.0
 			acc["ko"] += 1.0 if row["ko"] else 0.0
 			for field in ["n", "hits", "single", "combo", "evade", "block", "low", "jab", "probe"]:
 				acc[field] += float(row[field])
 		for field in acc.keys():
-			acc[field] /= 20.0
+			acc[field] /= float(SEEDS)
 		summary[key] = acc
 		print("Style %s  exchanges %.1f  pools S %.2f C %.2f E %.2f B %.2f L %.2f  jab %.2f probe %.2f  hits %.2f  ko %.2f" % [key, acc["n"], acc["single"], acc["combo"], acc["evade"], acc["block"], acc["low"], acc["jab"], acc["probe"], acc["hits"], acc["ko"]])
 		verify(acc["ends"] > .9, key + " finished")
