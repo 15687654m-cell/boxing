@@ -14,6 +14,7 @@ const PATH_BOXER_PLAYER := NodePath("Formation/Boxer/AnimationPlayer")
 const PATH_ROCKY_PLAYER := NodePath("Formation/Rocky/AnimationPlayer")
 const Motion = preload("res://motion.gd")
 const SPEEDS = [1.0, 0.5, 0.25, 1.5, 2.0]
+const CAREER_PATH = "user://boxing_career.cfg"
 var kit
 var capture_layer=preload("res://capture_motion.gd").new()
 var lighting
@@ -68,6 +69,10 @@ var health = [100.0, 100.0]
 var stamina = [100.0, 100.0]
 var wins = [0, 0]
 var hits = [0, 0]
+## Persistent multiplier for Shiho's between-round health recovery.
+var recovery_efficiency: float = 1.0
+var career_bouts: int = 0
+var career_penalty_applied := false
 var fell = [false, false]
 var phase = "ready"
 var paused = false
@@ -112,6 +117,7 @@ func _ready():
 		rng.seed = random_seed
 	else:
 		rng.randomize()
+	load_career()
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
@@ -158,7 +164,32 @@ func adjust_light():
 	env.tonemap_white=4.2
 	lighting.adjust(self)
 
+func load_career():
+	var config=ConfigFile.new()
+	if config.load(CAREER_PATH)==OK:
+		recovery_efficiency=clampf(float(config.get_value("career","shiho_recovery_efficiency",1.0)),.25,1.0)
+		career_bouts=maxi(0,int(config.get_value("career","completed_bouts",0)))
+
+func save_career():
+	# Headless CI must not write into a player's local career save.
+	if DisplayServer.get_name()=="headless":return
+	var config=ConfigFile.new()
+	if config.load(CAREER_PATH)!=OK:config=ConfigFile.new()
+	config.set_value("career","shiho_recovery_efficiency",recovery_efficiency)
+	config.set_value("career","completed_bouts",career_bouts)
+	var error=config.save(CAREER_PATH)
+	if error!=OK:push_warning("Could not save boxing career: %s"%error)
+
+func apply_career_penalty():
+	if career_penalty_applied or preview or demo or practice:return
+	career_penalty_applied=true
+	var loss=rng.randf_range(.05,.09)
+	recovery_efficiency=maxf(.25,recovery_efficiency*(1.0-loss))
+	career_bouts+=1
+	save_career()
+
 func reset_match():
+	career_penalty_applied=false
 	camera.kick=0.
 	kit.clear()
 	preview=false
@@ -479,6 +510,15 @@ func begin_victory():
 	players[0].play("Guard",0.)
 	players[0].advance(0.)
 
+func begin_animal_victory():
+	# Rocky has a character-specific Win_1 animation in his own AnimationPlayer.
+	# Reuse it instead of retargeting the human celebration onto the kangaroo rig.
+	var d=dynamics[1]
+	d.capture_transition(.46)
+	d.falling=false
+	players[1].play("Win_1",0.)
+	players[1].advance(0.)
+
 func decide():
 	series.clear()
 	if phase=="clinch":motion_layer.release_grip()
@@ -502,6 +542,7 @@ func decide():
 	# A KO always takes priority. At the final bell use all scored rounds.
 	if knockout:
 		state("end")
+		if winner==1:begin_animal_victory()
 	elif not demo and round_id>=max_rounds:
 		winner=-1 if wins[0]==wins[1] else (0 if wins[0]>wins[1] else 1)
 		state("end")
@@ -512,6 +553,7 @@ func decide():
 	audio.cue("end",1.,.62)
 	if phase == "end":
 		if winner==0:begin_victory()
+		apply_career_penalty()
 		hud.show_interface()
 		audio.result(winner)
 
@@ -591,15 +633,24 @@ func simulate(dt):
 func pose_frame(elapsed):
 	boxing.clock(elapsed)
 	var celebrating=phase=="end" and winner==0
+	var animal_celebrating=phase=="end" and winner==1 and knockout
 	if celebrating:
 		players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
-	if pose_updated or celebrating:
-		var actors=dynamics if pose_updated and not (celebrating and knockout) else [dynamics[0]]
+	if animal_celebrating:
+		players[1].seek(fposmod(phase_time,Motion.BOOK.Win_1.duration),true)
+	if pose_updated or celebrating or animal_celebrating:
+		var actors=dynamics
+		if knockout and celebrating:actors=[dynamics[0]]
+		elif animal_celebrating:actors=[dynamics[1]]
 		# Pose both shoulders first. The grip on the other shoulder then uses this same frame.
 		for dyn in actors:
 			if celebrating and dyn.id==0:
 				dyn.pose_body(phase_time)
 				motion_layer.poses.celebrate(dyn)
+				continue
+			if animal_celebrating and dyn.id==1:
+				dyn.pose_body(phase_time)
+				dyn.remember()
 				continue
 			dyn.pose_body(clip_time)
 			motion_layer.carry(dyn,elapsed)
