@@ -33,6 +33,7 @@ func run() -> void:
 	var before_hurt = ai.dominance
 	ai.on_her_hurt(7.0, "body")
 	verify(ai.dominance < before_hurt, "dominance falls when Shiho is hit")
+	verify(ai.aggression > 0.78, "Shiho becomes more aggressive after taking a hit")
 	verify(not bout.hud.shiho_line.is_empty(), "Shiho reacts to taking a heavy hit")
 	ai.reset()
 	ai.on_rocky_falls()
