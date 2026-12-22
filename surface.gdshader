@@ -25,6 +25,10 @@ uniform vec4 contact_a=vec4(0.);
 uniform vec4 contact_b=vec4(0.);
 uniform vec4 contact_c=vec4(0.);
 uniform vec4 contact_d=vec4(0.);
+uniform vec4 contact_e=vec4(0.);
+uniform vec4 contact_f=vec4(0.);
+uniform vec4 contact_g=vec4(0.);
+uniform vec4 contact_h=vec4(0.);
 uniform float drip_clock=0.;
 uniform float sweat = 0.;
 uniform float strain = 0.;
@@ -140,8 +144,11 @@ vec3 facial_marks(vec3 base,vec3 p,vec3 amount,float aa){
 	return mix(base,vec3(.21,.006,.009),min(strength*1.52,.88));
 }
 float recent_marks(vec2 uv) {
-	float k=max(contusion(contact_a,uv),contusion(contact_b,uv));
-	return max(k,max(contusion(contact_c,uv),contusion(contact_d,uv)));
+	float a=max(contusion(contact_a,uv),contusion(contact_b,uv));
+	float b=max(contusion(contact_c,uv),contusion(contact_d,uv));
+	float c=max(contusion(contact_e,uv),contusion(contact_f,uv));
+	float d=max(contusion(contact_g,uv),contusion(contact_h,uv));
+	return max(max(a,b),max(c,d));
 }
 // Tiny highlights move down two independent tracks. Local coordinates
 // keep them on the temples as the camera or the fighter turns.
