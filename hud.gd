@@ -142,9 +142,9 @@ func connect_controls(bout):
 	impact_slider=slider(preferences,189,0,135,game.reaction_strength*100.,impact_changed)
 	impact_changed(impact_slider.value)
 	tissue_label=caption(preferences,"",215)
-	tissue_slider=slider(preferences,234,0,150,roundi(game.secondary.chest_response*100.),tissue_changed)
+	tissue_slider=slider(preferences,234,0,200,roundi(game.secondary.chest_response*100.),tissue_changed)
 	tissue_slider.step=5
-	tissue_slider.tooltip_text="Движение груди и живота при шагах и ударах. 100 % — по умолчанию."
+	tissue_slider.tooltip_text="Движение груди и живота при шагах и ударах. 150 % — по умолчанию, 200 % — максимум."
 	tissue_label.text="Инерция тела Шихо   %d %%"%int(tissue_slider.value)
 	light_label=caption(preferences,"",260)
 	light_slider=slider(preferences,279,65,130,game.light_scale*100.,light_changed)
