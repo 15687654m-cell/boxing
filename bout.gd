@@ -62,6 +62,7 @@ var pose_updated = false
 @onready var secondary = get_node(PATH_BOXER)
 var rng = RandomNumberGenerator.new()
 var brain = preload("res://fighter_brain.gd").new()
+var shiho_ai
 var pose_prev: Array = [[], []]
 var pose_curr: Array = [[], []]
 var pose_blended := false
@@ -118,6 +119,8 @@ func _ready():
 	else:
 		rng.randomize()
 	load_career()
+	shiho_ai=preload("res://shiho_personality.gd").new()
+	shiho_ai.setup(self)
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
@@ -195,6 +198,7 @@ func apply_career_penalty():
 
 func reset_match():
 	career_penalty_applied=false
+	if shiho_ai != null:shiho_ai.reset()
 	camera.kick=0.
 	kit.clear()
 	preview=false
@@ -267,6 +271,7 @@ func start_round():
 	state("intro")
 	switch_motion("Guard", 0.32 if round_id == 1 else 0.29)
 	audio.cue("bell",1.,.54)
+	if not demo and not practice and shiho_ai != null:shiho_ai.on_round_start(round_id)
 	_reset_body_interpolation()
 
 func toggle_play():
@@ -421,6 +426,9 @@ func apply_event(event):
 		return
 	if sound == "miss":
 		audio.air_pass(active_speed,moves.duck)
+		if not demo and not practice and shiho_ai != null:
+			if int(event[2])==0:shiho_ai.on_her_miss()
+			else:shiho_ai.on_her_dodge()
 		series.interrupt()
 		next_attacker = 1-int(event[2])
 		opponent_can_reply = true
@@ -454,6 +462,13 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
+	if not demo and not practice and shiho_ai != null:
+		if block:
+			if i==0:shiho_ai.on_her_strike_blocked()
+			elif b==0:shiho_ai.on_her_block()
+		else:
+			if i==0:shiho_ai.on_her_hit(event[3],event[4])
+			if b==0:shiho_ai.on_her_hurt(event[3],event[4])
 	if not block:
 		audio.accent(event[4],event[3],active_speed)
 		kit.hit(b,event[4],event[5],event[3],at,skin_bone)
@@ -484,6 +499,9 @@ func begin_fall(b,event):
 	if phase=="clinch":
 		motion_layer.release_grip()
 	loser = b
+	if not demo and not practice and not preview and shiho_ai != null:
+		if b==1:shiho_ai.on_rocky_falls()
+		else:shiho_ai.on_shiho_falls()
 	knockout = not demo and health[b] <= 0
 	fell[b] = true
 	state("down")
@@ -557,6 +575,7 @@ func decide():
 		motion_layer.begin_break()
 	audio.cue("end",1.,.62)
 	if phase == "end":
+		if not demo and not practice and not preview and shiho_ai != null:shiho_ai.on_match_end(winner)
 		if winner==0:begin_victory()
 		apply_career_penalty()
 		hud.show_interface()
@@ -566,6 +585,7 @@ func simulate(dt):
 	age += dt
 	phase_time += dt
 	audio.step(dt,active_speed)
+	if phase=="live" and not demo and not practice and shiho_ai != null:shiho_ai.tick(dt)
 	if phase=="down" and not knockout and phase_time-dt<3.12 and phase_time>=3.12:
 		audio.cue(audio.take("shift",0,3),active_speed,.22)
 	for dyn in dynamics:
