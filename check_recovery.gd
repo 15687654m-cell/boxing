@@ -17,7 +17,8 @@ func run() -> void:
 	bout.demo = false
 	bout.practice = false
 	bout.preview = false
-	bout.recovery_efficiency = [1.0, 1.0]
+	bout.recovery_efficiency[0] = 1.0
+	bout.recovery_efficiency[1] = 1.0
 	bout.career_bouts = 0
 	bout.career_penalty_applied = false
 	bout.rng.seed = 4100
