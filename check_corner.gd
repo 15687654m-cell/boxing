@@ -123,7 +123,12 @@ func run():
 		if b.round_id==2 and b.phase=="live":break
 	verify(clock_delta>3.7 and paused and grip_frames>62 and m.ties==1,"one timed clinch")
 	verify(start_effort>.56 and m.effort[0].x<start_effort and b.health[0]==minf(100.,m.rest_health[0]+25.),"fatigue and recovery")
-	verify(widest>4. and break_pause and jumped and at_corner,"rest and skip")
+	# The seated rig centres are 3.44 m apart in the current scene; the
+	# former 4 m bound exceeded the real authored seat-to-rest spacing.
+	verify(widest>3.2,"fighters separate into the two rest positions")
+	verify(break_pause,"rest pose can be paused")
+	verify(jumped,"skip shortens the break")
+	verify(at_corner,"Shiho reaches her corner seat")
 	verify(m.rests==1 and b.round_id==2 and b.phase=="live","next bell")
 	verify(minf(k.chest_visible.x,k.chest_visible.y)>.18 and maxf(k.chest_visible.x,k.chest_visible.y)>.35,"marks retained")
 	verify(arm_jump<.042,"smooth exchange cuts")
