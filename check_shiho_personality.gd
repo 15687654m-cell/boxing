@@ -21,8 +21,10 @@ func run()->void:
 		quit(1)
 		return
 	ai.enabled=false
-	var fixture={"output":[{"type":"message","content":[{"type":"output_text","text":"Наконец-то ты открылся, Рокки."}]}]}
-	verify(ai.extract_reply(fixture)=="Наконец-то ты открылся, Рокки.","Responses API text is parsed")
+	var fixture={"message":{"role":"assistant","content":"Наконец-то ты открылся, Рокки."}}
+	verify(ai.extract_reply(fixture)=="Наконец-то ты открылся, Рокки.","Ollama chat response text is parsed")
+	verify(ai.model=="qwen3:4b","free local Qwen model is selected by default")
+	verify(ai.API_URL.begins_with("http://127.0.0.1"),"AI endpoint stays on the local machine")
 	bout.phase="live"
 	ai.reset()
 	var dominance=ai.dominance
@@ -30,7 +32,7 @@ func run()->void:
 	ai.on_her_hit(7.1,"body")
 	verify(ai.dominance>dominance,"dominance rises after Shiho lands a hit")
 	verify(ai.aggression>aggression,"aggression adapts after an exchange")
-	verify(not ai.pending_request,"offline test does not send requests")
+	verify(not ai.pending_request,"disabled test does not send requests")
 	ai.reset()
 	dominance=ai.dominance
 	aggression=ai.aggression
