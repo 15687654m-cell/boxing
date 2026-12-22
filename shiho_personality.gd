@@ -9,6 +9,8 @@ var aggression := 0.78
 var cooldown := 0.0
 var quiet_time := 0.0
 var pending_request := false
+var queued_event := ""
+var queued_force := false
 var enabled := true
 var muted := false
 var paused := false
@@ -35,6 +37,8 @@ func setup(owner):
 func reset():
 	if pending_request and is_instance_valid(http):http.cancel_request()
 	pending_request=false
+	queued_event=""
+	queued_force=false
 	dominance=.52
 	aggression=.78
 	cooldown=0.0
@@ -53,6 +57,9 @@ func set_paused(value):
 
 func tick(dt:float):
 	cooldown=maxf(0.0,cooldown-dt)
+	if not pending_request and not queued_event.is_empty():
+		_flush_queued_reply()
+		if pending_request:return
 	if game==null or game.phase!="live" or game.demo or game.practice:return
 	quiet_time+=dt
 	if quiet_time>=17.0 and cooldown<=0.0:
@@ -116,11 +123,30 @@ func on_match_end(winner:int):
 
 func extract_reply(data:Dictionary)->String:
 	var message=data.get("message",{})
-	return str(message.get("content","")).strip_edges() if message is Dictionary else ""
+	if not message is Dictionary:return ""
+	var content=message.get("content","")
+	return content.strip_edges() if content is String else ""
+
+func _queue_reply(event:String,force:bool=false):
+	# Keep the newest ordinary event, but never let it replace an important forced event.
+	if queued_event.is_empty() or force or not queued_force:
+		queued_event=event
+		queued_force=force
+
+func _flush_queued_reply():
+	if pending_request or queued_event.is_empty():return
+	if cooldown>0.0 and not queued_force:return
+	var event=queued_event
+	var force=queued_force
+	queued_event=""
+	queued_force=false
+	_request_reply(event,force)
 
 func _request_reply(event:String,force:bool=false):
-	if not enabled or game==null or game.demo or game.practice or game.preview or pending_request:return
-	if cooldown>0.0 and not force:return
+	if not enabled or game==null or game.demo or game.practice or game.preview:return
+	if pending_request or (cooldown>0.0 and not force):
+		_queue_reply(event,force)
+		return
 	pending_request=true
 	cooldown=4.2
 	var recent=" | ".join(PackedStringArray(history))
@@ -131,23 +157,33 @@ func _request_reply(event:String,force:bool=false):
 	if error!=OK:
 		pending_request=false
 		push_warning("Shiho local AI request could not start: %s"%error)
+		_flush_queued_reply()
 
 func _on_response(result:int,response_code:int,_headers:PackedStringArray,body:PackedByteArray):
+	# A cancelled request from the previous match must not update the new match.
+	if not pending_request:return
 	pending_request=false
 	if result!=HTTPRequest.RESULT_SUCCESS or response_code<200 or response_code>=300:
 		push_warning("Shiho local AI request failed (HTTP %d). Check that Ollama is running and the model is installed."%response_code)
+		_flush_queued_reply()
 		return
 	var parsed=JSON.parse_string(body.get_string_from_utf8())
-	if not parsed is Dictionary:return
+	if not parsed is Dictionary:
+		push_warning("Shiho local AI returned an invalid JSON response.")
+		_flush_queued_reply()
+		return
 	var line=extract_reply(parsed).replace("\n"," ").strip_edges()
-	if line.is_empty():return
+	if line.is_empty():
+		_flush_queued_reply()
+		return
 	if line.length()>180:line=line.substr(0,180)
 	history.append(line)
 	if history.size()>4:history.pop_front()
-	if game==null or not is_instance_valid(game.hud):return
-	var duration=clampf(3.8+line.length()*.045,4.0,9.0)
-	game.hud.show_shiho_line(line,duration)
-	_speak(line)
+	if game!=null and is_instance_valid(game.hud):
+		var duration=clampf(3.8+line.length()*.045,4.0,9.0)
+		game.hud.show_shiho_line(line,duration)
+		_speak(line)
+	_flush_queued_reply()
 
 func _speak(line:String):
 	if muted or paused or game==null or game.audio.muted or voice_id.is_empty() or DisplayServer.get_name()=="headless":return
