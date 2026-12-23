@@ -130,6 +130,7 @@ func connect_controls(bout):
 		option.add_theme_constant_override("h_separation",10)
 	caption(view_panel,"Приближение",419)
 	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
+	zoom_slider.step=0.0
 	preferences = panel(Vector2(330,618))
 	caption(preferences,"НАСТРОЙКИ",9)
 	breath_label=caption(preferences,"Дыхание бойцов",35)
@@ -428,7 +429,7 @@ func _unhandled_input(event):
 		match event.button_index:
 			MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT:
 				close_panels()
-				dragging = true
+				dragging = event.device != InputEvent.DEVICE_ID_EMULATION
 			MOUSE_BUTTON_WHEEL_UP: zoom_slider.value += 6
 			MOUSE_BUTTON_WHEEL_DOWN: zoom_slider.value -= 6
 	elif event is InputEventMouseMotion and dragging:
@@ -450,7 +451,8 @@ func _unhandled_input(event):
 
 func refresh(bout):
 	var starting = bout.phase in ["ready","end"]
-	shiho_line_time = maxf(0.0, shiho_line_time-get_process_delta_time())
+	if not bout.paused:
+		shiho_line_time = maxf(0.0, shiho_line_time-get_process_delta_time())
 	for key in ["Camera","Sound","Options","Kit"]:
 		buttons[key].visible = ui_visible
 	buttons.Return.visible = not ui_visible
@@ -537,6 +539,7 @@ func _draw():
 	elif game.phase=="down" and game.phase_time>.6:
 		banner="НОКАУТ" if game.knockout else "НОКДАУН"
 		subtitle=game.fighters[game.loser]
+		if not game.knockout:subtitle+="   ·   Счёт %d"%clampi(int(game.phase_time),1,8)
 	elif rest:
 		var back=game.phase_time>=game.motion_layer.exit_time
 		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id

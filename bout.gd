@@ -198,6 +198,7 @@ func apply_career_penalty():
 
 func reset_match():
 	career_penalty_applied=false
+	get_tree().call_group("sweat","queue_free")
 	if shiho_ai != null:shiho_ai.reset()
 	camera.kick=0.
 	kit.clear()
@@ -471,6 +472,7 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 			if b==0:shiho_ai.on_her_hurt(event[3],event[4])
 	if not block:
 		audio.accent(event[4],event[3],active_speed)
+		if event[4]!="body" and event[3]>=3.0 and at.is_finite():spray_sweat(at,event[3])
 		kit.hit(b,event[4],event[5],event[3],at,skin_bone)
 		if b==0:
 			var axis=Vector3(-1.,.66 if event[4]=="up" else -.06,event[5]*(.81 if event[4]=="hook" else .14))
@@ -493,6 +495,36 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 	var ordinary_fall=not block and not demo and not in_series and (health[b]<=0 or (not fell[b] and health[b]<30 and impulse>4.75 and rng.randf()<.61))
 	if ordinary_fall or (scripted_fall and not block):
 		begin_fall(b,event)
+
+func spray_sweat(at,force):
+	var drop=SphereMesh.new()
+	drop.radius=.006
+	drop.height=.012
+	drop.radial_segments=6
+	drop.rings=3
+	var water=StandardMaterial3D.new()
+	water.albedo_color=Color(.85,.93,1.,.75)
+	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material=water
+	var spray=CPUParticles3D.new()
+	spray.mesh=drop
+	spray.one_shot=true
+	spray.explosiveness=.95
+	spray.amount=int(clampf(force*6.,12.,40.))
+	spray.lifetime=.45
+	spray.direction=Vector3.UP
+	spray.spread=75.
+	spray.initial_velocity_min=.5
+	spray.initial_velocity_max=1.6
+	spray.gravity=Vector3(0,-6.,0)
+	spray.speed_scale=active_speed
+	spray.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	spray.add_to_group("sweat")
+	add_child(spray)
+	spray.global_position=at
+	spray.finished.connect(spray.queue_free)
+	spray.emitting=true
 
 func begin_fall(b,event):
 	if series.active:series.clear()
@@ -732,6 +764,7 @@ func _process(dt):
 		_blend_pose_snapshots(Engine.get_physics_interpolation_fraction())
 		pose_blended = true
 	var real_time=minf(.1,dt)
+	get_tree().call_group("sweat","set","speed_scale",0. if paused else active_speed)
 	audio.music_tick(real_time,phase=="ready")
 	if paused:kit.update(0.)
 	lighting.shadows(self)
