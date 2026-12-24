@@ -12,6 +12,107 @@ const MARK={
 	"Punch_cross_right_2":8,"Punch_jab_left_2":5
 }
 var used=[{},{}]
+## Shiho's punches from the video capture, 30 frames a second:
+## upper arm and forearm of the punching arm.
+const VIDEO_JAB=[
+	[Vector3(0.422,-0.906,0.016),Vector3(0.740,0.605,0.292)],
+	[Vector3(0.436,-0.900,0.032),Vector3(0.734,0.605,0.309)],
+	[Vector3(0.448,-0.893,0.037),Vector3(0.733,0.603,0.316)],
+	[Vector3(0.461,-0.887,0.037),Vector3(0.736,0.597,0.319)],
+	[Vector3(0.478,-0.877,0.036),Vector3(0.745,0.585,0.320)],
+	[Vector3(0.507,-0.862,0.030),Vector3(0.762,0.567,0.314)],
+	[Vector3(0.552,-0.834,0.025),Vector3(0.782,0.542,0.308)],
+	[Vector3(0.616,-0.787,0.026),Vector3(0.802,0.509,0.313)],
+	[Vector3(0.698,-0.715,0.034),Vector3(0.821,0.468,0.326)],
+	[Vector3(0.788,-0.615,0.037),Vector3(0.845,0.423,0.327)],
+	[Vector3(0.870,-0.492,0.013),Vector3(0.879,0.379,0.289)],
+	[Vector3(0.929,-0.367,-0.042),Vector3(0.916,0.340,0.213)],
+	[Vector3(0.956,-0.277,-0.095),Vector3(0.939,0.315,0.139)],
+	[Vector3(0.961,-0.251,-0.116),Vector3(0.945,0.306,0.113)],
+	[Vector3(0.957,-0.266,-0.115),Vector3(0.945,0.306,0.114)],
+	[Vector3(0.938,-0.334,-0.090),Vector3(0.940,0.313,0.137)],
+	[Vector3(0.888,-0.458,-0.040),Vector3(0.922,0.337,0.191)],
+	[Vector3(0.799,-0.601,-0.006),Vector3(0.899,0.378,0.222)],
+	[Vector3(0.691,-0.723,-0.003),Vector3(0.882,0.425,0.205)],
+	[Vector3(0.587,-0.809,-0.007),Vector3(0.865,0.472,0.169)],
+	[Vector3(0.508,-0.861,-0.003),Vector3(0.844,0.513,0.156)],
+	[Vector3(0.463,-0.886,0.007),Vector3(0.818,0.547,0.176)],
+	[Vector3(0.448,-0.894,0.016),Vector3(0.790,0.573,0.216)],
+	[Vector3(0.447,-0.894,0.023),Vector3(0.764,0.593,0.255)],
+	[Vector3(0.450,-0.893,0.028),Vector3(0.742,0.606,0.288)],
+	[Vector3(0.460,-0.888,0.033),Vector3(0.727,0.613,0.308)],
+	[Vector3(0.470,-0.882,0.035),Vector3(0.723,0.615,0.315)],
+	[Vector3(0.479,-0.877,0.034),Vector3(0.725,0.612,0.316)],
+	[Vector3(0.489,-0.872,0.030),Vector3(0.735,0.602,0.310)]
+]
+const VIDEO_CROSS=[
+	[Vector3(0.423,-0.865,0.269),Vector3(0.870,0.492,0.037)],
+	[Vector3(0.416,-0.869,0.267),Vector3(0.876,0.481,0.045)],
+	[Vector3(0.394,-0.880,0.266),Vector3(0.888,0.457,0.046)],
+	[Vector3(0.355,-0.896,0.266),Vector3(0.908,0.416,0.039)],
+	[Vector3(0.308,-0.912,0.272),Vector3(0.934,0.358,0.014)],
+	[Vector3(0.265,-0.919,0.292),Vector3(0.959,0.281,-0.025)],
+	[Vector3(0.235,-0.915,0.328),Vector3(0.980,0.189,-0.065)],
+	[Vector3(0.222,-0.900,0.374),Vector3(0.991,0.090,-0.102)],
+	[Vector3(0.245,-0.866,0.436),Vector3(0.994,-0.003,-0.109)],
+	[Vector3(0.314,-0.793,0.521),Vector3(0.992,-0.071,-0.107)],
+	[Vector3(0.437,-0.679,0.590),Vector3(0.986,-0.100,-0.134)],
+	[Vector3(0.598,-0.539,0.593),Vector3(0.976,-0.105,-0.191)],
+	[Vector3(0.757,-0.401,0.515),Vector3(0.953,-0.096,-0.288)],
+	[Vector3(0.861,-0.304,0.407),Vector3(0.914,-0.072,-0.400)],
+	[Vector3(0.897,-0.275,0.347),Vector3(0.869,-0.047,-0.492)],
+	[Vector3(0.900,-0.292,0.322),Vector3(0.831,-0.024,-0.556)],
+	[Vector3(0.878,-0.361,0.316),Vector3(0.806,0.010,-0.592)],
+	[Vector3(0.825,-0.475,0.307),Vector3(0.762,0.069,-0.644)],
+	[Vector3(0.754,-0.599,0.270),Vector3(0.698,0.154,-0.699)],
+	[Vector3(0.668,-0.705,0.238),Vector3(0.655,0.248,-0.714)],
+	[Vector3(0.576,-0.779,0.247),Vector3(0.674,0.330,-0.661)],
+	[Vector3(0.489,-0.824,0.285),Vector3(0.741,0.390,-0.547)],
+	[Vector3(0.424,-0.849,0.316),Vector3(0.804,0.429,-0.413)],
+	[Vector3(0.394,-0.860,0.325),Vector3(0.841,0.452,-0.299)],
+	[Vector3(0.387,-0.863,0.325),Vector3(0.860,0.464,-0.214)],
+	[Vector3(0.391,-0.862,0.322),Vector3(0.870,0.469,-0.153)],
+	[Vector3(0.406,-0.858,0.313),Vector3(0.876,0.471,-0.106)],
+	[Vector3(0.424,-0.853,0.304),Vector3(0.880,0.471,-0.067)],
+	[Vector3(0.436,-0.851,0.293),Vector3(0.882,0.470,-0.041)]
+]
+const VIDEO_BODY=[
+	[Vector3(0.473,-0.880,-0.046),Vector3(0.813,0.532,0.236)],
+	[Vector3(0.475,-0.880,-0.019),Vector3(0.813,0.545,0.203)],
+	[Vector3(0.468,-0.884,-0.011),Vector3(0.824,0.542,0.166)],
+	[Vector3(0.443,-0.896,-0.013),Vector3(0.849,0.513,0.124)],
+	[Vector3(0.401,-0.915,-0.028),Vector3(0.889,0.451,0.079)],
+	[Vector3(0.349,-0.934,-0.068),Vector3(0.933,0.359,0.039)],
+	[Vector3(0.299,-0.945,-0.133),Vector3(0.971,0.239,0.025)],
+	[Vector3(0.281,-0.935,-0.217),Vector3(0.992,0.099,0.076)],
+	[Vector3(0.336,-0.890,-0.307),Vector3(0.984,-0.030,0.173)],
+	[Vector3(0.466,-0.806,-0.365),Vector3(0.961,-0.117,0.251)],
+	[Vector3(0.607,-0.697,-0.382),Vector3(0.951,-0.154,0.269)],
+	[Vector3(0.697,-0.598,-0.396),Vector3(0.951,-0.161,0.263)],
+	[Vector3(0.746,-0.543,-0.385),Vector3(0.950,-0.160,0.268)],
+	[Vector3(0.786,-0.530,-0.318),Vector3(0.938,-0.154,0.312)],
+	[Vector3(0.812,-0.544,-0.211),Vector3(0.887,-0.139,0.439)],
+	[Vector3(0.794,-0.600,-0.099),Vector3(0.797,-0.101,0.595)],
+	[Vector3(0.738,-0.674,-0.033),Vector3(0.725,-0.024,0.689)],
+	[Vector3(0.669,-0.743,-0.033),Vector3(0.726,0.087,0.682)],
+	[Vector3(0.605,-0.794,-0.063),Vector3(0.782,0.211,0.587)],
+	[Vector3(0.556,-0.828,-0.081),Vector3(0.832,0.326,0.450)],
+	[Vector3(0.526,-0.847,-0.081),Vector3(0.849,0.420,0.320)],
+	[Vector3(0.512,-0.857,-0.066),Vector3(0.841,0.489,0.232)],
+	[Vector3(0.506,-0.861,-0.047),Vector3(0.825,0.536,0.180)],
+	[Vector3(0.501,-0.865,-0.030),Vector3(0.814,0.563,0.145)],
+	[Vector3(0.492,-0.870,-0.022),Vector3(0.812,0.571,0.117)],
+	[Vector3(0.477,-0.879,-0.021),Vector3(0.818,0.568,0.090)],
+	[Vector3(0.453,-0.891,-0.028),Vector3(0.836,0.545,0.059)],
+	[Vector3(0.420,-0.906,-0.055),Vector3(0.870,0.492,0.022)],
+	[Vector3(0.382,-0.919,-0.099),Vector3(0.913,0.408,-0.004)]
+]
+## Game clip name: [arm, frames]. The full punch is at frame 13.
+const VIDEO={
+	"JabLeft":[1,VIDEO_JAB],"Punch_jab_left_2":[1,VIDEO_JAB],
+	"CrossRight":[0,VIDEO_CROSS],"Punch_cross_right_2":[0,VIDEO_CROSS],
+	"BodyJabLeft":[1,VIDEO_BODY]
+}
 ## Shiho's stance from the video capture, 10 samples a second. Each row is
 ## right upper arm, right forearm, left upper arm, left forearm.
 const STANCE=[
@@ -122,7 +223,23 @@ func select_clip(e,i,alternate):
 		"cross":return "Punch_cross_right_2" if alternate and not left else "Cross"+side
 		_:return "Punch_jab_left_2" if alternate and left else "Jab"+side
 
+func video(d,k,key,dt):
+	var clip=VIDEO[key]
+	# The other hand stays in the stance.
+	if k!=clip[0]:return stance(d,k,0.)
+	used[d.id][key]=true
+	var frames=clip[1]
+	var u=clampf(13.+dt*1.12*30.,0.,float(frames.size()-1))
+	var i=mini(int(u),frames.size()-2)
+	var w=u-i
+	var mirror=Vector3(d.facing,1.,d.facing)
+	var pair=[]
+	for n in 2:
+		pair.append(frames[i][n].lerp(frames[i+1][n],w).normalized()*mirror)
+	return pair
+
 func around(d,k,key,dt):
+	if d.id==0 and VIDEO.has(key):return video(d,k,key,dt)
 	var speed=.71 if key.begins_with("Punch_") else 1.12
 	return sample_arm(d,k,key,MARK[key]*BANK.get_animation(key).step+dt*speed)
 
