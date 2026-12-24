@@ -247,7 +247,7 @@ func posture(d,dt):
 	var hurt_tilt=slump*room
 	var low=away*(1.-.53*smoothstep(entry,exit_time,t)) if rest and exit_time>entry else away
 	var rate=tie if close else away
-	var corner_turn=smoothstep(.08,1.22,t)*(1.-smoothstep(exit_time+.18,exit_time+1.48,t)) if rest else 0.
+	var corner_turn=smoothstep(.08,.8,t)*(1.-smoothstep(entry-1.1,entry-.4,t)) if rest else 0.
 	d.actor.rotation.y=PI*corner_turn
 	var travel_x=0.
 	var step_cycles=1.
@@ -262,6 +262,10 @@ func posture(d,dt):
 	d.actor.position.x=travel_x*step_in
 	d.actor.position.z=f*tie*grip_side*(.124+.005*sway)
 	var hip=rig.get_bone_pose_position(d.hip)
+	# Turn on the spot, around her own hips. Turning around the middle of the
+	# pair mirrored both fighters back to the centre of the ring.
+	var stand=Vector3(hip.x,0.,hip.z)
+	d.actor.position+=stand-stand.rotated(Vector3.UP,d.actor.rotation.y)
 	var settle=Vector3(f*(.023*tired+.019*hurt_tilt*sway),-.039*tired-.043*hurt_tilt,.026*hurt_tilt*sway)
 	settle.y+=breath*(.006*tired+.012*low)-(.057 if i==lead else .043)*tie-.029*low
 	settle.x+=f*(.018*sin(5.2*t)*tie-.023*away)
@@ -310,12 +314,12 @@ func posture(d,dt):
 			else:
 				var half=smoothstep(0.,.61,phase) if foot==0 else smoothstep(.39,1.,phase)
 				var step=(floorf(cycle)+half)/step_cycles
-				target.x+=clampf(travel_x*(step-rate),-.147,.147)
+				target.x+=clampf(travel_x*(step-rate),-.147,.147)*cos(d.actor.rotation.y)
 				target.y+=sin(half*PI)*(.064 if i else .073)
 				if rest and not i:
 					# Bring the rear foot forward before settling back onto the
 					# cushion. Keep both heels in front of the wooden frame.
-					var ready=smoothstep(.72,.99,step_in)
+					var ready=smoothstep(.72,.99,step_in)*(1.-corner_turn)
 					var stance=-poses.SEAT_DISTANCE+.44-d.actor.position.x
 					target.x=lerpf(target.x,stance,ready)
 					target.z=lerpf(target.z,.19 if foot==0 else -.19,ready)

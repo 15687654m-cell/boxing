@@ -71,7 +71,10 @@ func sit(d,t,entry,leaving):
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
 	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
-	if not animal:goal.x-=.22*depth # ближе к стулу
+	# On the cushion, clear of the backrest (its front is 14 cm behind the centre).
+	if not animal:
+		goal.x+=.03*depth
+		goal.y+=.035*depth
 	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
 	var local_goal=goal-d.actor.position
 	var center=hips.lerp(local_goal,seating)
