@@ -7,6 +7,39 @@ var front=[]
 var mesh:MeshInstance3D
 var to_upper=Transform3D.IDENTITY
 var to_lower=Transform3D.IDENTITY
+# Verlet-like damped point masses for the imported hair guide bones.
+var hair_position={}
+var hair_velocity={}
+var hair_ready={}
+
+func reset():
+	hair_position.clear()
+	hair_velocity.clear()
+	hair_ready.clear()
+
+func simulate_bone(j:int,target:Vector3,dt:float)->Vector3:
+	if not hair_ready.get(j,false):
+		hair_position[j]=target
+		hair_velocity[j]=Vector3.ZERO
+		hair_ready[j]=true
+		return target
+	var p:Vector3=hair_position[j]
+	var v:Vector3=hair_velocity[j]
+	var remain=minf(dt,.05)
+	while remain>0.000001:
+		var step=minf(remain,1.0/120.0)
+		remain-=step
+		# Inertia resists sudden head motion; gravity keeps the long strands hanging.
+		var acceleration=(target-p)*82.0 + Vector3(0.,-0.92,0.) - v*13.5
+		v+=acceleration*step
+		p+=v*step
+		var offset=p-target
+		if offset.length()>.145:
+			p=target+offset.normalized()*.145
+			v=v.slide(offset.normalized())
+	hair_position[j]=p
+	hair_velocity[j]=v
+	return p
 
 func _init(actor,rig,rest):
 	mesh=actor.get_node("Hair")
@@ -42,7 +75,7 @@ func _init(actor,rig,rest):
 	tagged.surface_set_material(0,source.surface_get_material(0))
 	mesh.mesh=tagged
 
-func solve(driver,head,torso,base,swing,trail,soft):
+func solve(driver,head,torso,base,swing,trail,soft,dt):
 	var rig=driver.rig
 	var frame=rig.global_transform
 	to_upper=torso.affine_inverse()
@@ -54,8 +87,8 @@ func solve(driver,head,torso,base,swing,trail,soft):
 		var w=1.-smoothstep(.88,1.52,p.y)
 		var tr=torso.interpolate_with(base,.88*lower).interpolate_with(head,root)
 		var q=to_upper*(tr*p)
-		q.x+=swing*.056*w*w
-		q.z+=trail*.036*w*w
+		q.x+=swing*.074*w*w
+		q.z+=trail*.052*w*w
 		# Skin thickness of the shoulder blades, narrowing to the lumbar region.
 		var curve=.142-.014*(1.-smoothstep(1.13,1.29,q.y))
 		var limit=-curve+.045*smoothstep(1.36,1.49,q.y)
@@ -65,6 +98,7 @@ func solve(driver,head,torso,base,swing,trail,soft):
 			var hp=to_lower*at
 			hp.z=minf(hp.z,-.124-.077*lower)
 			at=base*hp
+		at=simulate_bone(j,at,dt)
 		driver.place(j,driver.at_point(tr.basis,p,at))
 	for j in front:
 		var p=driver.rest[j].origin
@@ -78,8 +112,9 @@ func solve(driver,head,torso,base,swing,trail,soft):
 		q.y+=.045*fall
 		var depth=.064+.166*(1.-smoothstep(1.20,1.41,q.y))
 		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
-		q+=soft[1 if side>0. else 0]*fall*.69
-		driver.place(j,driver.at_point(tr.basis,p,torso*q))
+		q+=soft[1 if side>0. else 0]*fall*.86
+		var at=simulate_bone(j,torso*q,dt)
+		driver.place(j,driver.at_point(tr.basis,p,at))
 	var mat=mesh.material_override
 	if mat is ShaderMaterial:
 		mat.set_shader_parameter("hair_upper",(frame*torso).affine_inverse())

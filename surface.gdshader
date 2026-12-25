@@ -154,16 +154,17 @@ float recent_marks(vec2 uv) {
 	float d=max(contusion(contact_g,uv),contusion(contact_h,uv));
 	return max(max(a,b),max(c,d));
 }
-// Tiny highlights move down two independent tracks. Local coordinates
-// keep them on the temples as the camera or the fighter turns.
-float bead(vec3 p,float seed,float clock,float heat,float aa){
-	float u=fract(clock*(.213+.043*seed)+seed);
-	vec2 at=vec2(.055+.006*seed+.003*sin(u*5.2),1.547-.082*u);
-	float fade=smoothstep(.02,.18,u)*(1.-smoothstep(.77,1.,u));
-	vec2 q=vec2(abs(p.x),p.y)-at;
-	float tip=1.-smoothstep(.0012-aa,.0026+aa,length(q*vec2(1.,.73)));
-	float trail=trace_line(q,vec2(0.),vec2(.001,.012*u),.0014,.0002,aa);
-	return (tip+.24*trail)*heat*fade*smoothstep(.026,.046,p.z);
+// A small moving bead pulls a tapered wet trail down the skin. The path is
+// evaluated in the model's bind space, so it remains attached while she moves.
+float sweat_stream(vec3 p, float x, float top, float bottom, float seed, float clock, float heat, float aa) {
+	float u = fract(clock * (.145 + .018 * seed) + seed);
+	float y = mix(top, bottom, u);
+	float fade = smoothstep(.025, .16, u) * (1. - smoothstep(.83, 1., u));
+	vec2 q = vec2(abs(p.x) - x, p.y - y);
+	float tip = 1. - smoothstep(.0010 + aa, .0025 + aa, length(q * vec2(.82, 1.12)));
+	float trail = trace_line(q, vec2(0., top - y), vec2(0., 0.), .00105, .00030, aa);
+	float front = smoothstep(.020, .036, p.z);
+	return (tip + trail * .78) * heat * fade * front;
 }
 void fragment() {
 	// Clip the whole upper clothing section, including the thin straps;
@@ -213,25 +214,22 @@ void fragment() {
 		float chest=max(contusion(chest_l,UV),contusion(chest_r,UV));
 		vec3 tint=mix(vec3(.94,.49,.42),vec3(.39,.20,.455),smoothstep(.13,.60,chest));
 		c*=mix(vec3(1.),tint,clamp(chest*(.93+.09*noise),0.,.9));
-		vec2 grid = UV * vec2(430.,324.);
-		float drops = smoothstep(.91,.975,grain(floor(grid))) * (1.-smoothstep(.06,.27,length(fract(grid)-.5)));
+		float drops = 0.;
 		if (ringside_detail) {
-			float dry=1.-sweat;
-			float heat=1.-dry*dry;
-			float fresnel=pow(grazing,2.);
-			float area=1.-smoothstep(.5,1.65,length(fwidth(grid)));
-			vec2 cells=UV*vec2(233.,202.);
-			vec2 q=fract(cells)-.5;
-			float offset=grain(floor(cells));
-			q+=vec2(.22,-.25)*(offset-.5);
-			float beads=smoothstep(.79,.92,offset)*(1.-smoothstep(.034,.232,length(q*vec2(1.,.86))));
-			float run=bead(rest_position,rest_position.x>0.?.17:.71,drip_clock,heat,aa);
-			c=c*(1.-heat*.049)+vec3(.055,.058,.069)*heat*(.23+fresnel);
-			c+=vec3(.37,.408,.44)*(beads*heat*area+run*.91);
-			drops=max(drops,beads*area);
+			float heat = 1. - (1. - sweat) * (1. - sweat);
+			float fresnel = pow(grazing, 2.);
+			float streams = 0.;
+			streams = max(streams, sweat_stream(rest_position, .055, 1.548, 1.455, .17, drip_clock, heat, aa));
+			streams = max(streams, sweat_stream(rest_position, .055, 1.548, 1.455, .71, drip_clock, heat, aa));
+			streams = max(streams, sweat_stream(rest_position, .137, 1.421, 1.335, .39, drip_clock, heat, aa));
+			streams = max(streams, sweat_stream(rest_position, .137, 1.421, 1.335, .83, drip_clock, heat, aa));
+			c = c * (1. - heat * .045) + vec3(.055, .058, .069) * heat * (.20 + fresnel);
+			// Darker wet channel with a narrow specular edge, not a field of white dots.
+			c = mix(c, c * vec3(.72, .76, .80), streams * .20);
+			c += vec3(.20, .235, .27) * streams * .68;
+			drops = streams;
 		}
-		c+=vec3(.14,.155,.17)*sweat*drops;
-		ROUGHNESS = clamp(.83-sweat*(.29+drops*.14),.36,1.);
+		ROUGHNESS = clamp(.83 - sweat * (.29 + drops * .14), .36, 1.);
 		SPECULAR = .16+sweat*.13;
 		if (ringside_detail) {
 			ROUGHNESS=max(.225,ROUGHNESS-sweat*.162);

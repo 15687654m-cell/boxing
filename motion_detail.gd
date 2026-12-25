@@ -3,9 +3,9 @@ extends Node3D
 ## Independent follow-through for hair and the supported chest.
 ## The visible character uses only the author’s original deform rig and facial targets.
 const Spring = preload("res://secondary_motion.gd")
-@export_range(0.0,1.5,.05) var hair_response: float = 1.0
+@export_range(0.0,1.5,.05) var hair_response: float = 1.25
 @export_range(0.0,2.0,.05) var chest_response: float = 1.5
-var hair = Spring.new(Vector3(0.,-.12,-.088),2.62,.55,.045,.67)
+var hair = Spring.new(Vector3(0.,-.12,-.088),2.38,.49,.058,.78)
 var chest = Spring.new(Vector3(0.,.291,.131),4.12,.64,.0115,.275)
 var blink = 0.0
 var exhale = 0.0
@@ -82,7 +82,9 @@ func restart():
 	trail_amount=0.
 	sight=Vector2.ZERO
 	gaze=Vector2.ZERO
-	if transfer:face()
+	if transfer:
+		transfer.hair_guard.reset()
+		face()
 
 func mood(game,dt):
 	var tired=1.-game.stamina[0]*.01
@@ -165,7 +167,7 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=fals
 	var eye_shift=((look-sight).limit_length(.225) if fighting else Vector2(0.,-.115*loss))*(1.-lids)
 	gaze=gaze.lerp(eye_shift,1.-exp(-23.*dt))
 	face()
-	sync_pose()
+	sync_pose(dt)
 
 func body_hit(world_point,world_direction,strength):
 	var thorax=($Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)).orthonormalized()
@@ -178,8 +180,8 @@ func apply_tissue():
 		soft[j]=tissue.displacement(j+2,chest_response)
 	abdominal_motion=tissue.displacement(4,chest_response)
 
-func sync_pose():
-	transfer.update(soft,middle,swing_amount,trail_amount,sin(breath_phase),sight,gaze)
+func sync_pose(dt: float = 1.0 / 60.0):
+	transfer.update(soft,middle,swing_amount,trail_amount,sin(breath_phase),sight,gaze,dt)
 
 func expression(key,weight):
 	$Body.set_blend_shape_value(keys[key],clampf(weight,0.,1.))
