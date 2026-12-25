@@ -108,7 +108,7 @@ func adjust(b) -> void:
 	ring_spot.light_energy = 3.4 * b.light_scale
 	bar_spot.light_energy = 2.0 * b.light_scale
 	for light in interior_lights:
-		light.light_energy = light.get_meta("base_energy") * b.light_scale
+		light.light_energy = float(light.get_meta("base_energy", 1.0)) * b.light_scale
 
 func place(index: int, p: Vector3, size: Vector2, alpha: float, turn: float) -> void:
 	var obj := disks[index]
