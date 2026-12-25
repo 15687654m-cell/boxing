@@ -70,10 +70,12 @@ func install(actor: Node) -> bool:
 func _follow_head() -> void:
 	if rig == null or hair_instance == null or head_index < 0:
 		return
-	# The mesh is a sibling of Rigify, in the actor's local space. Do not parent
-	# it under the Skeleton3D or apply rig.transform: that would reintroduce
-	# the scale that caused the visual offset.
-	hair_instance.transform = rig.get_bone_global_pose(head_index) * hair_to_bone
+	# Bone poses are in Skeleton3D-local space. Convert them to the actor's
+	# local space, preserving Rigify's translation and rotation while discarding
+	# only its node scale (which was the source of the original offset).
+	var rig_to_actor: Transform3D = rig.transform
+	rig_to_actor.basis = rig_to_actor.basis.orthonormalized()
+	hair_instance.transform = rig_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
 
 func _read_nested_obj() -> String:
 	var outer := ZIPReader.new()
