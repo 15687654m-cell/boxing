@@ -81,8 +81,9 @@ func sit(d,t,entry,leaving):
 		# it through world space because the chair and fighter have different
 		# parents and the fighter turns toward the corner during the break.
 		goal=Vector3(.032,.565+(root.y-.54)*.98,0.)
+		# Keep the hip at the authored cushion height. Raising it by another
+		# 3.5 cm put the pelvis just outside the chair-height tolerance.
 		goal.x+=.03*depth
-		goal.y+=.035*depth
 		goal_world=chair.to_global(goal)
 	# Bone pose positions belong to Skeleton3D local space, not Actor space.
 	# Include the skeleton's own transform, Formation translation, and turn.
