@@ -38,6 +38,9 @@ jobs:
       - name: Import project resources
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
 
+      - name: Verify rooftop replacement and boxer outfit
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_new_ring.gd
+
       - name: Verify classic decision sequence
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_brain.gd
 
