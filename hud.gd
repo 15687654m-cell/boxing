@@ -491,7 +491,6 @@ func _draw():
 	var rest=game.phase=="break"
 	var label="РАУНД  %d / %d"%[game.round_id,game.max_rounds]
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
-	if game.phase=="clinch":label="КЛИНЧ"
 	if game.series.striking:label="У КАНАТОВ"
 	if game.phase=="study":label="МОКАП"
 	if rest:label="ПЕРЕРЫВ"
@@ -520,7 +519,6 @@ func _draw():
 	var subtitle=""
 	if game.paused:
 		banner="ПАУЗА"
-		subtitle="Камера доступна"
 	elif game.phase=="ready" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
 		words("B   Мокап     ·     D   Демо     ·     K   Форма     ·     4   Полёт     ·     8 / 9   Вид из глаз     ·     P   Победа",0,size.y-109,size.x,15)
 	elif game.phase=="study" and game.camera.mode!=3:
@@ -529,13 +527,6 @@ func _draw():
 		banner=("ТЕХНИКА" if game.practice else "ДЕМО") if game.demo else "РАУНД "+str(game.round_id)
 		if game.demo: subtitle = "Esc   ·   Выйти из демо"
 		else:subtitle="%d:%02d   ·   Отдых %d:%02d" % [floori(game.round_seconds/60.),game.round_seconds%60,floori(game.rest_seconds/60.),game.rest_seconds%60]
-	elif game.phase=="live" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
-		if game.moves.actor>=0:
-			words(game.fighters[game.moves.actor]+"   ·   "+game.moves.LABEL[game.moves.key],0,size.y-105,size.x,16)
-		else:
-			for d in game.dynamics:
-				if d.steps.PLAYS.has(d.steps.active):
-					words(d.steps.PLAYS[d.steps.active],0,size.y-105,size.x,16)
 	elif game.phase=="down" and game.phase_time>.6:
 		banner="НОКАУТ" if game.knockout else "НОКДАУН"
 		subtitle=game.fighters[game.loser]
