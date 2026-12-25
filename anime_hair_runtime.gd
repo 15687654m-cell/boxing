@@ -51,7 +51,8 @@ func install(actor: Node) -> bool:
 	instance.material_override = hair_material
 	attachment.add_child(instance)
 
-	previous_angles = rig.get_bone_global_pose(head_index).basis.get_euler().xy
+	var initial_euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
+	previous_angles = Vector2(initial_euler.x, initial_euler.y)
 	set_process(true)
 	return true
 
@@ -164,7 +165,8 @@ func _process(delta: float) -> void:
 	if rig == null or head_index < 0 or hair_material == null:
 		return
 	clock += delta
-	var angles := rig.get_bone_global_pose(head_index).basis.get_euler().xy
+	var euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
+	var angles := Vector2(euler.x, euler.y)
 	var angular_speed := Vector2(
 		wrapf(angles.x - previous_angles.x, -PI, PI),
 		wrapf(angles.y - previous_angles.y, -PI, PI)
