@@ -29,6 +29,7 @@ var outfit = -1
 var picks = [0,1]
 var gloves = []
 var game
+var fallback_atlas: Texture2D
 var score = .25
 var surface = [[],[]]
 var wear = [Vector3.ZERO,Vector3.ZERO]
@@ -78,10 +79,16 @@ func _init(bout):
 		for mesh in actor.get_children():
 			if not mesh is MeshInstance3D: continue
 			if mesh.name==NODE_LASHES:continue
-			var base=mesh.get_active_material(0)
+			# AnimeShortHair owns a dedicated untextured spatial shader. Do not
+			# replace it with the skin/fabric shader or read BaseMaterial3D fields
+			# from its ShaderMaterial.
+			if mesh.name=="AnimeShortHair":continue
+			var base: Material=mesh.get_active_material(0)
+			var base_color := _material_albedo_color(base)
+			var atlas := _material_albedo_texture(base)
 			var mat=ShaderMaterial.new()
 			mat.shader=preload("res://surface.gdshader")
-			mat.set_shader_parameter("atlas",base.albedo_texture)
+			mat.set_shader_parameter("atlas",atlas)
 			if i==0:
 				mat.set_shader_parameter("athlete",true)
 				mat.set_shader_parameter("fabric",mesh.name==NODE_OUTFIT)
@@ -93,7 +100,7 @@ func _init(bout):
 				mat.set_shader_parameter("hair",mesh.name==NODE_HAIR)
 				mat.set_shader_parameter("skin_surface",mesh.name==NODE_BODY)
 			else:
-				mat.set_shader_parameter("albedo",base.albedo_color)
+				mat.set_shader_parameter("albedo",base_color)
 				mat.set_shader_parameter("fur",true)
 			mesh.material_override=mat
 			surface[i].append([mesh,mat])
@@ -101,23 +108,50 @@ func _init(bout):
 	game.audio.music_level=score
 	game.capture_layer.influence=1. if motion_on else 0.
 
+
+func _material_albedo_color(material: Material) -> Color:
+	if material is BaseMaterial3D:
+		return (material as BaseMaterial3D).albedo_color
+	if material is ShaderMaterial:
+		var value=(material as ShaderMaterial).get_shader_parameter("albedo")
+		if value is Color:
+			return value
+	return Color.WHITE
+
+func _material_albedo_texture(material: Material) -> Texture2D:
+	if material is BaseMaterial3D:
+		var texture=(material as BaseMaterial3D).albedo_texture
+		if texture != null:
+			return texture
+	if material is ShaderMaterial:
+		var value=(material as ShaderMaterial).get_shader_parameter("atlas")
+		if value is Texture2D:
+			return value
+	# surface.gdshader always samples atlas. Supply a real white texture when
+	# the imported material has no texture instead of sending a null sampler.
+	if fallback_atlas == null:
+		var image=Image.create(1,1,false,Image.FORMAT_RGBA8)
+		image.fill(Color.WHITE)
+		fallback_atlas=ImageTexture.create_from_image(image)
+	return fallback_atlas
+
 func _add_wrist_wrap(parent:Node3D):
 	# A compact ivory cotton wrap sits just behind each glove cuff.
 	for band in 3:
-		var wrap=MeshInstance3D.new()
-		wrap.name="HandWrap_%d"%band
+		var wrap_node=MeshInstance3D.new()
+		wrap_node.name="HandWrap_%d"%band
 		var mesh=CylinderMesh.new()
 		mesh.top_radius=.052
 		mesh.bottom_radius=.052
 		mesh.height=.014
 		mesh.radial_segments=24
-		wrap.mesh=mesh
-		wrap.position=Vector3(0.,-.073+band*.016,0.)
+		wrap_node.mesh=mesh
+		wrap_node.position=Vector3(0.,-.073+band*.016,0.)
 		var fabric=StandardMaterial3D.new()
 		fabric.albedo_color=Color("e9dfcf") if band!=1 else Color("f6eee0")
 		fabric.roughness=.94
-		wrap.material_override=fabric
-		parent.add_child(wrap)
+		wrap_node.material_override=fabric
+		parent.add_child(wrap_node)
 
 func save():
 	if volatile_run:return
@@ -249,9 +283,9 @@ func update(dt):
 		for k in mini(bruises[i].size(),8):
 			var patch=bruises[i][k]
 			patch.age+=dt
-			var tr=rig.global_transform*rig.get_bone_global_pose(patch.bone)
+			var patch_transform=rig.global_transform*rig.get_bone_global_pose(patch.bone)
 			var level=patch.amount*smoothstep(.04,1.73,patch.age)
-			marks_local[k]=v4(tr*patch.where,level)
+			marks_local[k]=v4(patch_transform*patch.where,level)
 		var shade=(developed[i]*1.18+flush[i]*.32).clamp(Vector3.ZERO,Vector3.ONE) if ringside_detail else wear[i]
 		var cheek=[head*Vector3(-.045,-.045,.090),head*Vector3(.045,-.045,.090)]
 		var belly=body*Vector3(0,.098,.086) if i==0 else body.origin
