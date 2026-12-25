@@ -111,9 +111,9 @@ func _ready():
 		# Cubic sampling preserves the exact keyed contacts at the 30 Hz source rate.
 		for name_key in players[i].get_animation_list():
 			var anim = players[i].get_animation(name_key)
-			for tr in anim.get_track_count():
-				if anim.track_get_type(tr) in [Animation.TYPE_POSITION_3D,Animation.TYPE_ROTATION_3D]:
-					anim.track_set_interpolation_type(tr,Animation.INTERPOLATION_CUBIC)
+			for track_index in anim.get_track_count():
+				if anim.track_get_type(track_index) in [Animation.TYPE_POSITION_3D,Animation.TYPE_ROTATION_3D]:
+					anim.track_set_interpolation_type(track_index,Animation.INTERPOLATION_CUBIC)
 	if random_seed:
 		rng.seed = random_seed
 	else:
@@ -783,9 +783,9 @@ func _capture_pose_snapshots():
 			curr.resize(count)
 			prev.resize(count)
 			for j in count:
-				var tr := rig.get_bone_pose(j)
-				curr[j] = tr
-				prev[j] = tr
+				var bone_transform := rig.get_bone_pose(j)
+				curr[j] = bone_transform
+				prev[j] = bone_transform
 			continue
 		for j in count:
 			prev[j] = curr[j]
