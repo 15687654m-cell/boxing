@@ -12,6 +12,11 @@ var head_index := -1
 var hair_material: ShaderMaterial
 var hair_instance: MeshInstance3D
 var hair_to_bone := Transform3D.IDENTITY
+# Slightly widen the cap and extend the fringe vertically so it follows the
+# head silhouette instead of reading as a small rigid helmet.
+var fit_scale := Vector3(0.86, 0.90, 0.86)
+# Lower the front edge over the forehead and bring the hairline forward.
+var fit_offset := Vector3(0.0, -0.020, 0.012)
 var previous_angles := Vector2.ZERO
 var spring := Vector2.ZERO
 var spring_velocity := Vector2.ZERO
@@ -54,10 +59,10 @@ func install(actor: Node) -> bool:
 	# OBJ vertices are authored in skeleton space. Fit the source mesh around
 	# the head's rest origin, then convert the result into DEF-Head local space.
 	var head_rest: Transform3D = rig.get_bone_global_rest(head_index)
-	var fit_scale := 0.78
+	var fit_origin := head_rest.origin * (Vector3.ONE - fit_scale) + fit_offset
 	var fit_transform := Transform3D(
-		Basis.from_scale(Vector3.ONE * fit_scale),
-		head_rest.origin * (1.0 - fit_scale)
+		Basis.from_scale(fit_scale),
+		fit_origin
 	)
 	hair_to_bone = head_rest.affine_inverse() * fit_transform
 
