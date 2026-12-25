@@ -10,7 +10,7 @@ var bar_spot: SpotLight3D
 var interior_lights: Array[OmniLight3D] = []
 var fighter_lights: Array[SpotLight3D] = []
 
-func setup(b) -> void:
+func setup(_b) -> void:
 	edge.name = "Edge"
 	edge.rotation = Vector3(-.41, -2.61, 0.)
 	edge.light_specular = .36
