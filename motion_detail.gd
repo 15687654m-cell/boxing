@@ -40,6 +40,12 @@ var opponent: Skeleton3D
 
 func _ready():
 	if not Engine.is_editor_hint():
+		# Keep the imported hairstyle from Boxer.scn visible; do not generate or
+		# substitute a replacement mesh here.
+		var original_hair := get_node_or_null("Hair") as MeshInstance3D
+		if original_hair != null:
+			original_hair.visible = true
+
 		# Compress only the visible Rigify skin. Combat skeletons, hitboxes,
 		# animation timing and foot IK remain in their original coordinate space.
 		var visual_rig := get_node_or_null("Rigify") as Skeleton3D
