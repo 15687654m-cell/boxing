@@ -107,13 +107,13 @@ func travel():
 	game.pair.rotation.y=angle0+exit_dir*angle*pivot
 	game.distance_between=lerpf(game.previous_gap,1.82,smoothstep(0.,.39,t))-1.05*layer.lock
 
-func foot(d,side,ankle,t,progress,travel):
+func foot(d,side,ankle,t,progress,foot_travel):
 	var delay=.096 if d.id!=lead else 0.
 	var retreat=.1 if d.id==lead else 0.
 	var front=side==1
 	var u=smoothstep(.03+delay,.63+delay,t) if front else smoothstep(.43+delay,1.067+delay,t)
 	var v=smoothstep(release+.36+retreat,duration-.068+retreat,t) if front else smoothstep(release+retreat,release+.62+retreat,t)
-	ankle.x+=clampf(travel*(u-v-progress),-.165,.165)
+	ankle.x+=clampf(foot_travel*(u-v-progress),-.165,.165)
 	ankle.y+=maxf(sin(PI*u),sin(PI*v))*(.056 if d.id else .069)
 	ankle.z+=d.facing*layer.lock*(.065 if not side else -.056)
 	if not front:
