@@ -9,7 +9,6 @@
 [ext_resource type="Script" path="res://sounds.gd" id="8_audio"]
 [ext_resource type="Script" path="res://motion_detail.gd" id="9_motion"]
 [ext_resource type="Script" path="res://new_ring.gd" id="10_new_ring"]
-[ext_resource type="Script" path="res://shiho_hair_style.gd" id="11_shiho_hair"]
 
 [sub_resource type="Environment" id="Night"]
 background_mode = 1
@@ -53,9 +52,6 @@ script = ExtResource("10_new_ring")
 
 [node name="Boxer" parent="Formation" instance=ExtResource("2_h")]
 script = ExtResource("9_motion")
-
-[node name="ShihoHairStyle" type="Node3D" parent="Formation/Boxer"]
-script = ExtResource("11_shiho_hair")
 
 [node name="Rocky" parent="Formation" instance=ExtResource("3_r")]
 
