@@ -37,10 +37,9 @@ func install(actor: Node) -> bool:
 		push_warning("Anime hair: OBJ mesh could not be built.")
 		return false
 
-	# The Body mesh and Rigify are siblings. A BoneAttachment3D under Rigify
-	# inherits Rigify.scale, which makes the separate hair mesh drift down/inward
-	# relative to the skinned head. Put the hair beside Rigify and follow the final
-	# head pose in actor space, preserving Rigify's position/rotation but not scale.
+	# Keep the separate hair mesh outside Rigify's scaled hierarchy. The runtime
+	# node is an identity child of the actor, so the skeleton-space head pose can
+	# be applied directly without inheriting Rigify.scale.
 	process_priority = 1000
 	hair_instance = MeshInstance3D.new()
 	hair_instance.name = "AnimeShortHair"
