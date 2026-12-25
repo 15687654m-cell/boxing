@@ -151,8 +151,8 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		var root=smoothstep(1.33,1.54,p.y)
 		var lower=1.-smoothstep(.93,1.18,p.y)
 		var w=1.-smoothstep(.88,1.52,p.y)
-		var tr=torso.interpolate_with(base,.88*lower).interpolate_with(head,root)
-		var q=to_upper*(tr*p)
+		var bone_transform=torso.interpolate_with(base,.88*lower).interpolate_with(head,root)
+		var q=to_upper*(bone_transform*p)
 		q.x+=swing*.074*w*w
 		q.z+=trail*.052*w*w
 		# Shape the lower silhouette into a soft layered bob instead of a
@@ -175,12 +175,12 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		if at.distance_squared_to(before_collision)>.0000001:
 			hair_position[j]=at
 			hair_velocity[j]=hair_velocity[j].slide((at-before_collision).normalized())
-		driver.place(j,driver.at_point(tr.basis,p,at))
+		driver.place(j,driver.at_point(bone_transform.basis,p,at))
 	for j in front:
 		var p=driver.rest[j].origin
 		var w=1.-smoothstep(1.32,1.515,p.y)
-		var tr=head.interpolate_with(torso,w)
-		var q=to_upper*(tr*p)
+		var head_transform=head.interpolate_with(torso,w)
+		var q=to_upper*(head_transform*p)
 		var side=signf(p.x)
 		var fall=1.-smoothstep(1.20,1.416,p.y)
 		# Curve over the clavicle. Side locks move with the surface they rest on.
