@@ -147,13 +147,13 @@ func setup(game,driver):
 	profile.angular_damp=.53
 	for i in NAMES.size():
 		add_bone(NAMES[i])
-		var tr=goal[i]
+		var bone_transform=goal[i]
 		var parent_index=PARENTS[i]
 		if parent_index>=0:
 			set_bone_parent(i,parent_index)
-			tr=goal[parent_index].affine_inverse()*tr
-		set_bone_rest(i,tr)
-		set_bone_pose(i,tr)
+			bone_transform=goal[parent_index].affine_inverse()*bone_transform
+		set_bone_rest(i,bone_transform)
+		set_bone_pose(i,bone_transform)
 		profile.bones[NAMES[i]]=spec(i)
 	var built=Builder.build(self,profile,"Motors")
 	sim=built.simulator
@@ -238,9 +238,9 @@ func recenter():
 		controller._tone_mul[n]=1.
 		controller.tone[n]=1.
 		var b=bodies[i]
-		var tr=goal[i]*b.body_offset
-		b.global_transform=tr
-		PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,tr)
+		var body_transform=goal[i]*b.body_offset
+		b.global_transform=body_transform
+		PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,body_transform)
 		b.linear_velocity=Vector3.ZERO
 		b.angular_velocity=Vector3.ZERO
 	mode="tracking"
@@ -349,15 +349,15 @@ func guide_fall(dt):
 		b.linear_velocity+=dv
 	landing_targets=next
 
-func set_rate(scale):
-	if is_equal_approx(speed_factor,scale):return
-	var rate=clampf(scale,.25,1.35)
+func set_rate(target_rate):
+	if is_equal_approx(speed_factor,target_rate):return
+	var rate=clampf(target_rate,.25,1.35)
 	for b in bodies:
 		b.gravity_scale=rate*rate
 		var ratio=rate/clampf(speed_factor,.25,1.35)
 		b.linear_velocity*=ratio
 		b.angular_velocity*=ratio
-	speed_factor=scale
+	speed_factor=target_rate
 
 func _physics_process(dt):
 	if not running:return
@@ -365,9 +365,9 @@ func _physics_process(dt):
 	if bout.paused:return
 	if sync:recenter()
 	write_pose()
-	var scale=1. if bout.phase in ["ready","end"] else bout.active_speed
-	set_rate(scale)
-	var h=dt*scale
+	var playback_rate=1. if bout.phase in ["ready","end"] else bout.active_speed
+	set_rate(playback_rate)
+	var h=dt*playback_rate
 	time_in_mode+=h
 	fatigue=maxf(0.,fatigue-.039*h)
 	for job in pending:strike(job)
