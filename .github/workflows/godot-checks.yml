@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   headless-tests:
@@ -43,6 +43,27 @@ jobs:
           if grep -E 'GDScript::reload:.*(UNUSED_PARAMETER|SHADOWED_GLOBAL_IDENTIFIER|INTEGER_DIVISION|SHADOWED_VARIABLE_BASE_CLASS|UNUSED_VARIABLE|CONFUSABLE_LOCAL_DECLARATION|SHADOWED_VARIABLE|INCOMPATIBLE_TERNARY)|SCRIPT ERROR: (Parse Error|Compile Error)|ERROR: Failed to load script' "$RUNNER_TEMP/godot-import.log"; then
             echo "GDScript warnings remain after import."
             exit 1
+          fi
+
+      - name: Repair empty embedded glove leather texture
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://scripts/repair_boxer_glove_texture.gd 2>&1 | tee "$RUNNER_TEMP/boxer-repair.log"
+          if ! grep -q "BOXER_REPAIR_OK" "$RUNNER_TEMP/boxer-repair.log" && ! grep -q "BOXER_REPAIR_NOT_NEEDED" "$RUNNER_TEMP/boxer-repair.log"; then
+            echo "Boxer glove texture repair did not complete."
+            exit 1
+          fi
+          if [[ -n "$(git status --porcelain -- Boxer.scn)" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add Boxer.scn
+              git commit -m "Repair empty glove leather texture in Boxer scene [skip ci]"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            else
+              echo "Repaired Boxer.scn in the pull-request test workspace."
+            fi
           fi
 
       - name: Verify texture assets with Compatibility GLES3 renderer
