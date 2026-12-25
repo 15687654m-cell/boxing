@@ -4,7 +4,7 @@ extends Node3D
 ## character's head so the imported hair rig follows head movement.
 
 const HAIR_SCENE_PATH := "res://assets/osana_hair/OsanaHairNewNP.fbx"
-const HAIR_TEXTURE: Texture2D = preload("res://assets/osana_hair/OsanaHairNew_NP.webp")
+const HAIR_TEXTURE_PATH := "res://assets/osana_hair/OsanaHairNew_NP.webp"
 const HEAD_BONE_CANDIDATES: Array[String] = ["DEF-Head", "Head", "head", "ORG-Head"]
 const HAIR_ROOT_BONE := "HairRoot"
 
@@ -93,7 +93,12 @@ func _install() -> void:
 		imported_root.scale = Vector3.ONE * fit_scale
 		imported_root.position = fit_offset
 
-	_apply_texture(imported_root)
+	var hair_texture := load(HAIR_TEXTURE_PATH) as Texture2D
+	if hair_texture == null:
+		attachment.queue_free()
+		push_warning("Osana hair: texture is not imported yet; original hair remains visible.")
+		return
+	_apply_texture(imported_root, hair_texture)
 
 	# Hide the original mesh only after the replacement has been instantiated
 	# and a renderable mesh has been verified.
@@ -122,9 +127,9 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 			return found
 	return null
 
-func _apply_texture(node: Node) -> void:
+func _apply_texture(node: Node, hair_texture: Texture2D) -> void:
 	var material := StandardMaterial3D.new()
-	material.albedo_texture = HAIR_TEXTURE
+	material.albedo_texture = hair_texture
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.roughness = 0.82
 	material.metallic = 0.0
