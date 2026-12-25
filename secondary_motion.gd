@@ -41,12 +41,12 @@ func update(dt, transform, gravity_amount):
 	speed = filtered
 	var local_accel = basis.transposed()*accel
 	var gravity = (basis.transposed()*Vector3.DOWN - Vector3.DOWN)*gravity_amount
-	var load = (-local_accel*inertia+gravity).limit_length(frequency*frequency*limit*1.35)
+	var spring_force = (-local_accel*inertia+gravity).limit_length(frequency*frequency*limit*1.35)
 	var remain = dt
 	while remain>.000001:
 		var step = minf(remain,1./180.)
 		remain -= step
-		rate += (load - value*(frequency*frequency) - rate*damping)*step
+		rate += (spring_force - value*(frequency*frequency) - rate*damping)*step
 		value += rate*step
 		if value.length_squared()>limit*limit:
 			value = value.limit_length(limit)
