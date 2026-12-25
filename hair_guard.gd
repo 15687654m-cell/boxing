@@ -4,6 +4,7 @@ extends RefCounted
 ## skinned vertices between guides, where a coarse bone collider leaves gaps.
 var back=[]
 var front=[]
+var crown=[]
 var mesh:MeshInstance3D
 var to_upper=Transform3D.IDENTITY
 var to_lower=Transform3D.IDENTITY
@@ -95,7 +96,12 @@ func _init(actor,rig,rest):
 	for i in rig.get_bone_count():
 		if not rig.get_bone_name(i).begins_with("DEF-joint"):continue
 		var p=rest[i].origin
-		if p.z<-.042:
+		# Crown guides are independent from the side/back locks. Their short
+		# travel gives the top tuft a light springy follow-through on head turns.
+		if p.y>=1.50 and absf(p.x)<.105:
+			crown.append(i)
+			flags[i]=Vector2.ZERO
+		elif p.z<-.042:
 			back.append(i)
 			flags[i]=Vector2(1.,0.)
 		elif absf(p.x)>.065 and p.y<1.53:
@@ -129,6 +135,17 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 	var colliders=body_capsules(rig)
 	to_upper=torso.affine_inverse()
 	to_lower=base.affine_inverse()
+	# Short crown strands lag slightly behind the skull, then settle back.
+	# Keep their roots attached to the head; only the guide tips receive inertia.
+	for j in crown:
+		var p=driver.rest[j].origin
+		var root=smoothstep(1.50,1.565,p.y)
+		var target=head*p
+		var at=simulate_bone(j,target,dt)
+		var offset=(at-target).limit_length(.042)
+		at=target+offset*root
+		hair_position[j]=at
+		driver.place(j,driver.at_point(head.basis,p,at))
 	for j in back:
 		var p=driver.rest[j].origin
 		var root=smoothstep(1.33,1.54,p.y)
