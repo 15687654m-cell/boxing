@@ -46,7 +46,7 @@ func _install() -> void:
 	attachment.bone_name = rig.get_bone_name(head_index)
 	rig.add_child(attachment)
 
-		var hair_scene := load(HAIR_SCENE_PATH) as PackedScene
+	var hair_scene := load(HAIR_SCENE_PATH) as PackedScene
 	if hair_scene == null:
 		push_warning("Osana hair: FBX has not been imported yet; original hair remains visible.")
 		return
