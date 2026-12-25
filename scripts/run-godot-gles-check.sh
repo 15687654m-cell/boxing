@@ -11,7 +11,7 @@ if ! command -v xvfb-run >/dev/null 2>&1; then
 fi
 
 xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
-  Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
+  Godot_v4.8-stable_linux.x86_64 --audio-driver Dummy --path . --rendering-method gl_compatibility \
   -s "$target" 2>&1 | tee "$log_file"
 
 if grep -E 'SCRIPT ERROR:|ERROR:|Parse Error:|[[:space:]]E [0-9]{1,2}:' "$log_file"; then
