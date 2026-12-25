@@ -28,7 +28,7 @@ func begin(key,info):
 func pulse(t,center,width):
 	return 1.-smoothstep(0.,width,absf(t-center))
 
-func apply(t,dt):
+func apply(t,_dt):
 	if d.falling:
 		pins=[0.,0.]
 		return
@@ -44,16 +44,16 @@ func apply(t,dt):
 		if ahead<-.48 or ahead>.58:continue
 		var hand=1 if e.size()<6 or e[5]>0 else -1
 		var strike=pulse(ahead,.044,.194)
-		var load=pulse(ahead,.26,.23)
+		var phase_load=pulse(ahead,.26,.23)
 		var exit=pulse(ahead,-.22,.215)
 		var arc=pulse(ahead,.132,.124)
 		var side=1 if hand>0 else 0
 		var wrist=d.hands[side]
 		var elbow=(13+42*side) if d.id else (8+6*side)
 		var extra=Vector3.ZERO
-		transfer+=.021*strike-.014*load
-		pivot+=hand*(.056*strike-.046*load)
-		squat+=.012*load
+		transfer+=.021*strike-.014*phase_load
+		pivot+=hand*(.056*strike-.046*phase_load)
+		squat+=.012*phase_load
 		match active:
 			"Jab","Double":
 				var fake=pulse(ahead,.363,.133)
@@ -61,7 +61,7 @@ func apply(t,dt):
 				lean+=.052*fake
 				if active=="Double":transfer+=.014*strike
 			"Cross":
-				lean+=.148*load
+				lean+=.148*phase_load
 				sidestep+=.042*f*load
 				pivot-=.056*strike
 			"Hook":
