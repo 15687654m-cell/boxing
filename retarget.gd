@@ -110,11 +110,13 @@ func sit(d,t,entry,leaving):
 		var foot=Source.at(clip,u,9+2*arm)
 		var j=69+12*arm if animal else 3+6*arm
 		var side=f*(1. if arm==0 else -1.)
-		var target=Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)-d.actor.position
+		var foot_goal_world=chair.to_global(Vector3(.33+foot.x,.118,side*.206)) if not animal else game.pair.to_global(Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206))
+		var target=rig_inverse*foot_goal_world
 		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
 		if animal:
 			var paw=Source.at("sit",animal_u,9+arm*2)-fox
-			target=Vector3(goal.x-.29-paw.x*.68,.161,side*.292)-d.actor.position
+			var paw_goal_world=game.pair.to_global(Vector3(goal.x-.29-paw.x*.68,.161,side*.292))
+			target=rig_inverse*paw_goal_world
 			pole=Vector3(-.26,.59,side*.31)
 		var old=rig.get_bone_pose_position(j+2)-motion.origin
 		var progress=seating*(.54+.46*depth)
