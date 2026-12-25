@@ -123,7 +123,7 @@ func skip_break():
 	schedule_return()
 	game.clip_rate=(game.Motion.BOOK.Guard.duration-game.clip_time)/maxf(.01,length-game.phase_time)
 
-func tick(dt):
+func tick(_dt):
 	var t=game.phase_time
 	while not steps.is_empty() and steps[0][0]<=t:
 		var cue=steps.pop_front()[1]
