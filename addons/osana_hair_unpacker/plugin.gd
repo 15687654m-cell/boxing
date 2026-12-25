@@ -24,6 +24,7 @@ const FBX_CHUNKS := PackedStringArray([
 ])
 
 const MODEL_PATH := "res://assets/osana_hair/OsanaHairNewNP.fbx"
+const COMPRESSED_MODEL_PATH := "res://assets/osana_hair/OsanaHairNewNP.fbx.gz"
 const MIN_MODEL_SIZE := 50000
 const MAX_MODEL_SIZE := 16 * 1024 * 1024
 
@@ -36,14 +37,21 @@ func _unpack_model() -> void:
 		if existing_model.size() >= MIN_MODEL_SIZE and _looks_like_fbx(existing_model):
 			return
 
-	var encoded_model := _read_chunks(FBX_CHUNKS)
-	if encoded_model.is_empty():
-		push_warning("Osana hair: one or more FBX payload chunks are missing.")
-		return
+	var compressed_model := PackedByteArray()
+	if FileAccess.file_exists(COMPRESSED_MODEL_PATH):
+		compressed_model = FileAccess.get_file_as_bytes(COMPRESSED_MODEL_PATH)
 
-	var compressed_model := Marshalls.base64_to_raw(encoded_model)
+	# The compressed binary is the primary source. The text chunks remain as
+	# a fallback for older checkouts that predate the .fbx.gz archive.
 	if compressed_model.is_empty():
-		push_warning("Osana hair: FBX payload is not valid base64.")
+		var encoded_model := _read_chunks(FBX_CHUNKS)
+		if encoded_model.is_empty():
+			push_warning("Osana hair: compressed FBX and fallback payload chunks are missing.")
+			return
+		compressed_model = Marshalls.base64_to_raw(encoded_model)
+
+	if compressed_model.is_empty():
+		push_warning("Osana hair: FBX payload is empty or invalid.")
 		return
 
 	var model_bytes := compressed_model.decompress_dynamic(
