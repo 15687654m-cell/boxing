@@ -8,6 +8,7 @@ var near_mat: ShaderMaterial
 var ring_spot: SpotLight3D
 var bar_spot: SpotLight3D
 var interior_lights: Array[OmniLight3D] = []
+var fighter_lights: Array[SpotLight3D] = []
 
 func setup(b) -> void:
 	edge.name = "Edge"
@@ -37,6 +38,21 @@ func setup(b) -> void:
 	bar_spot.spot_angle = 60.0
 	bar_spot.shadow_enabled = false
 	add_child(bar_spot)
+
+	# Moving fighter keys keep faces and shoulders readable as the boxers circle.
+	# One soft shadowed key plus one fill per fighter; the ring key remains the main shadow source.
+	for i in 2:
+		var key := SpotLight3D.new()
+		key.name = "FighterKey_%d" % i
+		key.light_color = Color("#ffd9b2") if i == 0 else Color("#9bbcff")
+		key.light_energy = 1.05 if i == 0 else .78
+		key.spot_range = 8.5
+		key.spot_angle = 52.0
+		key.shadow_enabled = i == 0
+		key.shadow_bias = .035
+		key.shadow_blur = .65
+		add_child(key)
+		fighter_lights.append(key)
 
 	var fill_specs := [
 		{"name": "Fill_West", "position": Vector3(-5.4, 5.2, 0.0), "energy": 1.45},
@@ -109,6 +125,9 @@ func adjust(b) -> void:
 	bar_spot.light_energy = 2.0 * b.light_scale
 	for light in interior_lights:
 		light.light_energy = float(light.get_meta("base_energy", 1.0)) * b.light_scale
+	for i in fighter_lights.size():
+		fighter_lights[i].light_energy = (1.05 if i == 0 else .78) * b.light_scale
+		fighter_lights[i].shadow_enabled = i == 0 and q > 0
 
 func place(index: int, p: Vector3, size: Vector2, alpha: float, turn: float) -> void:
 	var obj := disks[index]
@@ -136,3 +155,10 @@ func shadows(b) -> void:
 			var spread := Vector2(.59, .225) if d.id else Vector2(.42, .202)
 			var offset: Vector3 = b.pair.basis.x * (-0.152 if d.id else 0.052)
 			place(d.id * 3 + 1 + foot, point + offset, spread * (1.0 + height * .89), .46 * (1.0 - smoothstep(.0, .32, height)), yaw)
+		# Aim a soft moving key at the upper torso; target position comes from the live skeleton.
+		var focus := hip.lerp(skull, .62)
+		var side := Vector3(2.35, 3.65, 2.85) if d.id == 0 else Vector3(-2.35, 3.65, 2.85)
+		var key := fighter_lights[d.id]
+		key.global_position = focus + side
+		if key.global_position.distance_squared_to(focus) > .01:
+			key.look_at(focus, Vector3.UP)
