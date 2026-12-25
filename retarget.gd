@@ -67,10 +67,9 @@ func sit(d,t,entry,leaving):
 	var fox=Source.at("sit",animal_u,0)
 	var nose=Source.at("sit",animal_u,1)-fox
 	var pause=fposmod(t-entry,9.43)
-	var ease=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
+	var ease_weight=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
-	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
-	var goal:Vector3
+		var goal:Vector3
 	var goal_world:Vector3
 	if animal:
 		# Rocky's target is authored in Formation space.
@@ -96,7 +95,7 @@ func sit(d,t,entry,leaving):
 	var spine=rig.get_bone_pose_position(d.skull)-center
 	var desire=atan2(nose.x,nose.y)*.45 if animal else atan2(head.x,head.y)
 	var tilt=atan2(f*spine.x,spine.y)
-	desire+=(.085*ease-.13*scan) if not animal else (.042*ease-.19*scan)
+	desire+=(.085*ease_weight-.13*scan) if not animal else (.042*ease_weight-.19*scan)
 	desire+=rest_glance*(.12 if animal else -.09)
 	var yaw=scan*(.113 if animal else -.089)+rest_glance*.12+rest_wipe*.025
 	var pitch=-f*(desire-tilt+(rest_forward*.14+rest_wipe*.08)*seating)*seating
