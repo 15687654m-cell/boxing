@@ -1,0 +1,17 @@
+Asset attribution
+=================
+
+Model: Osana Hair edit
+Creator/uploader: djed
+Source: https://sketchfab.com/3d-models/osana-hair-edit-acf09ce566af45f6ba357bba97273f16
+
+The model page lists a Creative Commons Attribution (CC BY) license. Keep this
+credit when redistributing or adapting this asset and verify the exact license
+on the source page before publishing a redistributed build.
+
+Files provided by the project owner:
+- OsanaHairNewNP.fbx
+- OsanaHairNew_NP.png
+
+The supplied texture contains embedded credits for NoicePotato, FlannyMDev,
+Tomuu, and Dash; the texture is included unchanged.
