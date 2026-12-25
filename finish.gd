@@ -52,6 +52,7 @@ func setup(b) -> void:
 		light.position = spec["position"]
 		light.light_color = Color("#ffd1a1")
 		light.light_energy = float(spec["energy"])
+		light.set_meta("base_energy", float(spec["energy"]))
 		light.omni_range = 10.5
 		light.shadow_enabled = false
 		add_child(light)
