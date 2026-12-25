@@ -20,7 +20,7 @@ func line(a:Vector3,b:Vector3):
 
 func arc(center:Vector3,u:Vector3,v:Vector3,half=false):
 	var prev=center+u
-	for j in range(1,1+(SEGMENTS/2 if half else SEGMENTS)):
+	for j in range(1,1+(int(SEGMENTS*0.5) if half else SEGMENTS)):
 		var ang=j*TAU/SEGMENTS
 		var point=center+cos(ang)*u+sin(ang)*v
 		line(prev,point)
