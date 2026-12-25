@@ -69,7 +69,7 @@ func sit(d,t,entry,leaving):
 	var pause=fposmod(t-entry,9.43)
 	var ease_weight=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
-		var goal:Vector3
+	var goal:Vector3
 	var goal_world:Vector3
 	if animal:
 		# Rocky's target is authored in Formation space.
