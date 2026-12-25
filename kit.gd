@@ -87,6 +87,9 @@ func _init(bout):
 				mat.set_shader_parameter("fabric",mesh.name==NODE_OUTFIT)
 				mat.set_shader_parameter("bare_torso",mesh.name==NODE_OUTFIT)
 				mat.set_shader_parameter("bare_torso_cut",1.02)
+				# The upper outfit is already clipped; also remove the lower bikini mesh.
+				mat.set_shader_parameter("bare_lower",mesh.name==NODE_OUTFIT)
+				mat.set_shader_parameter("bare_lower_cut",1.02)
 				mat.set_shader_parameter("hair",mesh.name==NODE_HAIR)
 				mat.set_shader_parameter("skin_surface",mesh.name==NODE_BODY)
 			else:

@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://Interface.tscn" id="7_u"]
 [ext_resource type="Script" path="res://sounds.gd" id="8_audio"]
 [ext_resource type="Script" path="res://motion_detail.gd" id="9_motion"]
+[ext_resource type="Script" path="res://new_ring.gd" id="10_new_ring"]
 
 [sub_resource type="Environment" id="Day"]
 background_mode = 1
@@ -43,6 +44,9 @@ light_specular = 0.12
 
 
 [node name="Ring" parent="." instance=ExtResource("5_a")]
+
+[node name="NewRing" type="Node3D" parent="."]
+script = ExtResource("10_new_ring")
 
 [node name="Formation" type="Node3D" parent="."]
 
