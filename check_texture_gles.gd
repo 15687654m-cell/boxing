@@ -60,6 +60,8 @@ func run() -> void:
 	]
 	for dependency_path in DEPENDENCIES:
 		print("SCENE_DEPENDENCY_BEGIN ", dependency_path)
+		var dependency_list := ResourceLoader.get_dependencies(dependency_path)
+		print("SCENE_DEPENDENCIES ", dependency_path, " => ", dependency_list)
 		var dependency := ResourceLoader.load(dependency_path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		verify(dependency != null, "dependency loads: " + dependency_path)
 		if dependency is PackedScene:
