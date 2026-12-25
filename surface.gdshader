@@ -11,6 +11,8 @@ uniform vec4 team_color : source_color=vec4(1.,.51,.07,1.);
 uniform bool fabric = false;
 uniform bool bare_torso = false;
 uniform float bare_torso_cut = 1.08;
+uniform bool bare_lower = false;
+uniform float bare_lower_cut = 1.02;
 uniform bool fur = false;
 uniform vec4 omit = vec4(0.);
 uniform vec4 spot = vec4(0.);
@@ -166,7 +168,7 @@ float bead(vec3 p,float seed,float clock,float heat,float aa){
 void fragment() {
 	// Clip the whole upper clothing section, including the thin straps;
 	// the Body mesh underneath remains visible as bare skin.
-	if (fabric && bare_torso && world_pos.y>bare_torso_cut) {discard;}
+	if (fabric && ((bare_torso && world_pos.y>bare_torso_cut) || (bare_lower && world_pos.y<bare_lower_cut))) {discard;}
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
 	if (athlete && omit.w>0. && UV2.y>.5) { discard; }
 	vec4 tex = texture(atlas, UV);
