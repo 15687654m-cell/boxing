@@ -46,6 +46,28 @@ func run() -> void:
 				" image_empty=", image == null or image.is_empty())
 		await process_frame
 
+	const DEPENDENCIES := [
+		"res://Boxer.scn",
+		"res://Rocky.scn",
+		"res://Ring.scn",
+		"res://Spectator.tscn",
+		"res://Interface.tscn",
+		"res://Reactions.scn",
+		"res://Samples.scn",
+		"res://Ringside.scn",
+		"res://Impacts.scn",
+		"res://RingAudio.scn"
+	]
+	for dependency_path in DEPENDENCIES:
+		print("SCENE_DEPENDENCY_BEGIN ", dependency_path)
+		var dependency := ResourceLoader.load(dependency_path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		verify(dependency != null, "dependency loads: " + dependency_path)
+		if dependency is PackedScene:
+			print("SCENE_DEPENDENCY_OK ", dependency_path)
+		else:
+			print("SCENE_DEPENDENCY_TYPE ", dependency_path, " class=", dependency.get_class() if dependency != null else "NULL")
+		await process_frame
+
 	print("MATCH_SCENE_BEGIN")
 	var packed := load("res://Match.tscn") as PackedScene
 	verify(packed != null, "Match.tscn loads under GLES3")
