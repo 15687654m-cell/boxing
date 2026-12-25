@@ -3,9 +3,9 @@ extends Node3D
 ## Independent follow-through for hair and the supported chest.
 ## The visible character uses only the author’s original deform rig and facial targets.
 const Spring = preload("res://secondary_motion.gd")
-@export_range(0.0,1.5,.05) var hair_response: float = 1.0
+@export_range(0.0,1.5,.05) var hair_response: float = 1.25
 @export_range(0.0,2.0,.05) var chest_response: float = 1.5
-var hair = Spring.new(Vector3(0.,-.12,-.088),2.62,.55,.045,.67)
+var hair = Spring.new(Vector3(0.,-.12,-.088),2.38,.49,.058,.78)
 var chest = Spring.new(Vector3(0.,.291,.131),4.12,.64,.0115,.275)
 var blink = 0.0
 var exhale = 0.0
