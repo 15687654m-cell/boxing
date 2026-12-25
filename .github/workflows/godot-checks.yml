@@ -40,37 +40,37 @@ jobs:
         run: |
           set -euo pipefail
           Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
-          if grep -E 'GDScript::reload:.*(UNUSED_PARAMETER|SHADOWED_GLOBAL_IDENTIFIER|INTEGER_DIVISION|SHADOWED_VARIABLE_BASE_CLASS|UNUSED_VARIABLE|CONFUSABLE_LOCAL_DECLARATION|SHADOWED_VARIABLE|INCOMPATIBLE_TERNARY)' "$RUNNER_TEMP/godot-import.log"; then
+          if grep -E 'GDScript::reload:.*(UNUSED_PARAMETER|SHADOWED_GLOBAL_IDENTIFIER|INTEGER_DIVISION|SHADOWED_VARIABLE_BASE_CLASS|UNUSED_VARIABLE|CONFUSABLE_LOCAL_DECLARATION|SHADOWED_VARIABLE|INCOMPATIBLE_TERNARY)|SCRIPT ERROR: (Parse Error|Compile Error)|ERROR: Failed to load script' "$RUNNER_TEMP/godot-import.log"; then
             echo "GDScript warnings remain after import."
             exit 1
           fi
 
       - name: Verify anime hair attachment and OBJ winding
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_anime_hair.gd
+        run: bash scripts/run-godot-check.sh res://check_anime_hair.gd
 
       - name: Verify rooftop replacement and boxer outfit
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_new_ring.gd
+        run: bash scripts/run-godot-check.sh res://check_new_ring.gd
 
       - name: Verify classic decision sequence
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_brain.gd
+        run: bash scripts/run-godot-check.sh res://check_brain.gd
 
       - name: Verify fighter styles
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_styles.gd
+        run: bash scripts/run-godot-check.sh res://check_styles.gd
 
       - name: Verify ring movement and corner steering
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_ring.gd
+        run: bash scripts/run-godot-check.sh res://check_ring.gd
 
       - name: Verify break seating and rest poses
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_corner.gd
+        run: bash scripts/run-godot-check.sh res://check_corner.gd
 
       - name: Verify Shiho chest motion
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_tissue.gd
+        run: bash scripts/run-godot-check.sh res://check_tissue.gd
 
       - name: Verify clinch contacts
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_clinch.gd
+        run: bash scripts/run-godot-check.sh res://check_clinch.gd
 
       - name: Verify recovery decay for both fighters
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_recovery.gd
+        run: bash scripts/run-godot-check.sh res://check_recovery.gd
 
       - name: Verify Shiho personality reactions
-        run: Godot_v4.8-stable_linux.x86_64 --headless --path . -s res://check_shiho_personality.gd
+        run: bash scripts/run-godot-check.sh res://check_shiho_personality.gd
