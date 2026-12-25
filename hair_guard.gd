@@ -138,6 +138,11 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		var q=to_upper*(tr*p)
 		q.x+=swing*.074*w*w
 		q.z+=trail*.052*w*w
+		# Shape the lower silhouette into a soft layered bob instead of a
+		# straight curtain: the tips lift slightly and tuck toward the nape.
+		var bob_tip=1.-smoothstep(1.00,1.34,p.y)
+		q.y+=.034*bob_tip
+		q.x=lerpf(q.x,signf(p.x)*.018,bob_tip*.32)
 		# Skin thickness of the shoulder blades, narrowing to the lumbar region.
 		var curve=.142-.014*(1.-smoothstep(1.13,1.29,q.y))
 		var limit=-curve+.045*smoothstep(1.36,1.49,q.y)
@@ -163,7 +168,11 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		var fall=1.-smoothstep(1.20,1.416,p.y)
 		# Curve over the clavicle. Side locks move with the surface they rest on.
 		q.x=lerpf(q.x,side*(.092+.021*fall)+swing*.017*fall,w)
+		# Layer the cheek-framing locks: narrow their tips toward the jaw and
+		# give them a gentle inward curl rather than a stiff vertical drop.
+		q.x=lerpf(q.x,side*.074,fall*.28)
 		q.y+=.045*fall
+		q.z+=.014*fall
 		var depth=.064+.166*(1.-smoothstep(1.20,1.41,q.y))
 		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
 		q+=soft[1 if side>0. else 0]*fall*.86
