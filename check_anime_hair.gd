@@ -34,6 +34,11 @@ func run() -> void:
 	verify(runtime != null, "AnimeHairRuntime was installed")
 	var hair := boxer.get_node_or_null("AnimeShortHair") as MeshInstance3D
 	verify(hair != null, "AnimeShortHair is parented to the character root")
+	if runtime != null:
+		var hair_fit_scale: Vector3 = runtime.get("fit_scale")
+		var hair_fit_offset: Vector3 = runtime.get("fit_offset")
+		verify(hair_fit_scale.is_equal_approx(Vector3(0.86, 0.90, 0.86)), "hair proportions are fitted to head width and fringe height")
+		verify(hair_fit_offset.y < -0.015 and hair_fit_offset.z > 0.0, "hairline sits lower and slightly forward over the forehead")
 	if hair == null:
 		_finish()
 		return
