@@ -179,11 +179,40 @@ func update_view(bout,dt):
 	center.y = high
 	target = target.lerp(center,1.0-exp(-9*dt))
 	var offset = Vector3(sin(orbit)*cos(elevation),sin(elevation),cos(orbit)*cos(elevation))
-	position = target + offset*maxf(1.773,radius/maxf(1.0,zoom))
+	var desired = target + offset*maxf(1.773,radius/maxf(1.0,zoom))
+	position = avoid_fighter_intersection(bout, target + Vector3.UP*.08, desired)
 	fov = rad_to_deg(2.0*atan(1.0/(2.21*minf(1,view.x/view.y/1.227)*minf(1.0,zoom))))
 	look_at(target+Vector3(sin(t*98)*kick,cos(t*121)*kick,0), Vector3.UP)
 	if not bout.paused: kick *= exp(-21*dt)
 	walls(bout)
+
+
+func avoid_fighter_intersection(bout, focus: Vector3, desired: Vector3) -> Vector3:
+	# Only cinematic views use this sweep. First-person and free-camera modes
+	# intentionally place the camera at/inside the fighter or under user control.
+	if mode>=3:
+		return desired
+	var origin=focus
+	var destination=desired
+	for attempt in 3:
+		var query=PhysicsRayQueryParameters3D.create(origin,destination)
+		query.collide_with_areas=false
+		query.collide_with_bodies=true
+		var hit=get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			break
+		var collider=hit.get("collider") as Node
+		var boxer=bout.get_node_or_null("Formation/Boxer")
+		var rocky=bout.get_node_or_null("Formation/Rocky")
+		var belongs_to_fighter=false
+		if collider!=null:
+			belongs_to_fighter=(boxer!=null and (collider==boxer or boxer.is_ancestor_of(collider))) or (rocky!=null and (collider==rocky or rocky.is_ancestor_of(collider)))
+		if not belongs_to_fighter:
+			break
+		var normal:Vector3=hit.get("normal",Vector3(0.,0.,1.))
+		destination=hit.position+normal.normalized()*.24
+		origin=hit.position+normal.normalized()*.06
+	return destination
 
 func walls(bout):
 	# Keep the ropes between the viewer and the fight out of the frame.
