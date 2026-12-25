@@ -39,11 +39,12 @@ func drag(delta):
 func key(k):
 	return float(Input.is_physical_key_pressed(k))
 
-func fly(dt,axes,fast):
+func fly(dt,axes,fast,bout):
 	basis=Basis.from_euler(Vector3(free_pitch,free_yaw,0.))
 	var dir=basis*Vector3(axes.x,0.,axes.z)+Vector3.UP*axes.y
 	velocity=velocity.lerp(dir.limit_length(1.)*(6.2 if fast else 2.22),1.-exp(-16.*dt))
-	position=(position+velocity*dt).clamp(Vector3(-7.,.104,-7.),Vector3(7.,7.5,7.))
+	var desired=(position+velocity*dt).clamp(Vector3(-7.,.104,-7.),Vector3(7.,7.5,7.))
+	position=move_camera_safely(position,desired)
 	near=.028
 	fov=clampf(61./zoom,36.,91.)
 
@@ -87,7 +88,7 @@ func update_view(bout,dt):
 		walls(bout)
 		return
 	if mode==3:
-		fly(dt,Vector3(key(KEY_D)-key(KEY_A),key(KEY_E)-key(KEY_Q),key(KEY_S)-key(KEY_W)),Input.is_key_pressed(KEY_SHIFT))
+		fly(dt,Vector3(key(KEY_D)-key(KEY_A),key(KEY_E)-key(KEY_Q),key(KEY_S)-key(KEY_W)),Input.is_key_pressed(KEY_SHIFT),bout)
 		walls(bout)
 		return
 	near=.045
@@ -187,27 +188,39 @@ func update_view(bout,dt):
 	walls(bout)
 
 
+func move_camera_safely(from: Vector3, desired: Vector3) -> Vector3:
+	var state=get_world_3d().direct_space_state
+	var direction=desired-from
+	if direction.length_squared()<0.000001:
+		return desired
+	# Sweep the lens volume against the active-ragdoll bodies.
+	var sphere=SphereShape3D.new()
+	sphere.radius=.135
+	var shape_query=PhysicsShapeQueryParameters3D.new()
+	shape_query.shape=sphere
+	shape_query.transform=Transform3D(Basis.IDENTITY,from)
+	shape_query.motion=direction
+	shape_query.collision_mask=40
+	shape_query.collide_with_areas=false
+	shape_query.collide_with_bodies=true
+	var fractions=state.cast_motion(shape_query)
+	if fractions.size()>=2 and fractions[0]<1.0:
+		return from+direction*maxf(0.0,fractions[0]-.018/maxf(direction.length(),.018))
+	return desired
+
+
 func avoid_fighter_intersection(bout, focus: Vector3, desired: Vector3) -> Vector3:
 	# Only cinematic views use this sweep. First-person and free-camera modes
 	# intentionally place the camera at/inside the fighter or under user control.
-	if mode>=3:
-		return desired
 	var origin=focus
 	var destination=desired
 	for attempt in 3:
 		var query=PhysicsRayQueryParameters3D.create(origin,destination)
 		query.collide_with_areas=false
 		query.collide_with_bodies=true
+		query.collision_mask=40 # Active ragdoll bodies: Boxer layer 8 and Rocky layer 32.
 		var hit=get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
-			break
-		var collider=hit.get("collider") as Node
-		var boxer=bout.get_node_or_null("Formation/Boxer")
-		var rocky=bout.get_node_or_null("Formation/Rocky")
-		var belongs_to_fighter=false
-		if collider!=null:
-			belongs_to_fighter=(boxer!=null and (collider==boxer or boxer.is_ancestor_of(collider))) or (rocky!=null and (collider==rocky or rocky.is_ancestor_of(collider)))
-		if not belongs_to_fighter:
 			break
 		var normal:Vector3=hit.get("normal",Vector3(0.,0.,1.))
 		destination=hit.position+normal.normalized()*.24
