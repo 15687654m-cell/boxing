@@ -108,6 +108,9 @@ func run():
 			widest=maxf(widest,joint(0,0).distance_to(joint(1,0)))
 			if b.phase_time>3.32 and not break_pause:
 				verify(m.poses.chair.visible and abs(joint(0,0).y-.565)<.036,"seated on chair")
+				var seat_local=m.poses.chair.to_local(joint(0,0))
+				print("Shiho hip in chair frame ",seat_local)
+				verify(absf(seat_local.x-.032)<.17 and absf(seat_local.z)<.205,"Shiho hip centred over chair seat")
 				verify(abs(joint(1,0).y-.27)<.048,"animal resting on floor")
 				await pause_motion()
 				break_pause=true

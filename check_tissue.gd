@@ -117,6 +117,7 @@ func run():
 	verify(before>.002 and after>.009 and difference>.006,"visible movement before and after the strike")
 	var mat=sk.get_node("Body").material_override
 	var suit=sk.get_node("Outfit").material_override
+	verify(bool(suit.get_shader_parameter("bare_torso")) and is_equal_approx(suit.get_shader_parameter("bare_torso_cut"),1.02),"upper garment and straps clipped")
 	var delta=mat.get_shader_parameter("tissue_offset")
 	verify(tissue_peak>.002 and delta!=null and delta==suit.get_shader_parameter("tissue_offset"),"skin and fabric move together")
 	b.reset_match()

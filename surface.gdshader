@@ -164,9 +164,9 @@ float bead(vec3 p,float seed,float clock,float heat,float aa){
 	return (tip+.24*trail)*heat*fade*smoothstep(.026,.046,p.z);
 }
 void fragment() {
-	// Clip only the upper clothing region on Shiho's outfit mesh.
-	// The body mesh underneath remains visible as a bare athletic torso.
-	if (fabric && bare_torso && UV2.x>.5 && world_pos.y>bare_torso_cut) {discard;}
+	// Clip the whole upper clothing section, including the thin straps;
+	// the Body mesh underneath remains visible as bare skin.
+	if (fabric && bare_torso && world_pos.y>bare_torso_cut) {discard;}
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
 	if (athlete && omit.w>0. && UV2.y>.5) { discard; }
 	vec4 tex = texture(atlas, UV);

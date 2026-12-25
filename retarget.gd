@@ -70,13 +70,25 @@ func sit(d,t,entry,leaving):
 	var ease=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
-	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
-	# On the cushion, clear of the backrest (its front is 14 cm behind the centre).
-	if not animal:
+	var goal:Vector3
+	var goal_world:Vector3
+	if animal:
+		# Rocky's target is authored in Formation space.
+		goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
+		goal_world=game.pair.to_global(goal)
+	else:
+		# Shiho's pelvis target is authored in the chair's own frame. Convert
+		# it through world space because the chair and fighter have different
+		# parents and the fighter turns toward the corner during the break.
+		goal=Vector3(.032,.565+(root.y-.54)*.98,0.)
+		# Keep the hip at the authored cushion height. Raising it by another
+		# 3.5 cm put the pelvis just outside the chair-height tolerance.
 		goal.x+=.03*depth
-		goal.y+=.035*depth
-	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
-	var local_goal=goal-d.actor.position
+		goal_world=chair.to_global(goal)
+	# Bone pose positions belong to Skeleton3D local space, not Actor space.
+	# Include the skeleton's own transform, Formation translation, and turn.
+	var rig_inverse=rig.global_transform.affine_inverse()
+	var local_goal=rig_inverse*goal_world
 	var center=hips.lerp(local_goal,seating)
 	var motion=Transform3D(Basis.IDENTITY,center-hips)
 	d.move_bones(range(rig.get_bone_count()),motion)
@@ -99,11 +111,13 @@ func sit(d,t,entry,leaving):
 		var foot=Source.at(clip,u,9+2*arm)
 		var j=69+12*arm if animal else 3+6*arm
 		var side=f*(1. if arm==0 else -1.)
-		var target=Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206)-d.actor.position
+		var foot_goal_world=chair.to_global(Vector3(.33+foot.x,.118,side*.206)) if not animal else game.pair.to_global(Vector3(-SEAT_DISTANCE+.33+foot.x,.118,side*.206))
+		var target=rig_inverse*foot_goal_world
 		var pole=Vector3(.51,.06+clampf(knee.y,-.35,.03),side*.085)
 		if animal:
 			var paw=Source.at("sit",animal_u,9+arm*2)-fox
-			target=Vector3(goal.x-.29-paw.x*.68,.161,side*.292)-d.actor.position
+			var paw_goal_world=game.pair.to_global(Vector3(goal.x-.29-paw.x*.68,.161,side*.292))
+			target=rig_inverse*paw_goal_world
 			pole=Vector3(-.26,.59,side*.31)
 		var old=rig.get_bone_pose_position(j+2)-motion.origin
 		var progress=seating*(.54+.46*depth)
