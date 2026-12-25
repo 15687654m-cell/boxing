@@ -71,6 +71,15 @@ func run() -> void:
 	verify(game.lighting.interior_lights.size() >= 4, "interior fill lights created")
 	var visible_rig := game.secondary.get_node("Rigify") as Skeleton3D
 	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "visible Shiho rig proportions compressed")
+	var contact_plane := game.get_node_or_null("ContactPlane") as StaticBody3D
+	verify(contact_plane != null, "combat contact plane exists")
+	if contact_plane != null:
+		verify(absf(contact_plane.global_position.y) < 0.001, "combat contact plane remains at Y=0")
+	var source_rig: Skeleton3D = game.dynamics[0].rig
+	var right_foot := source_rig.global_transform * source_rig.get_bone_global_pose(5).origin
+	var left_foot := source_rig.global_transform * source_rig.get_bone_global_pose(11).origin
+	print("SHIHO FOOT ANKLES — ", right_foot.y, " / ", left_foot.y)
+	verify(minf(right_foot.y, left_foot.y) > -0.05 and maxf(right_foot.y, left_foot.y) < 0.28, "Shiho ankle positions stay in the floor contact band")
 	game.kit.quality = 0
 	game.lighting.adjust(game)
 	var all_shadow_disks_visible := true
