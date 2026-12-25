@@ -51,10 +51,10 @@ class Arm:
 		owner=d.id
 		side=k
 		var j=12+k*42 if owner else 6+k*6
-		var tr=d.actor.transform
-		shoulder=tr*d.rig.get_bone_pose_position(j)
-		elbow=tr*d.rig.get_bone_pose_position(j+(1 if owner else 2))
-		hand=tr*d.hands[k].position
+		var actor_transform=d.actor.transform
+		shoulder=actor_transform*d.rig.get_bone_pose_position(j)
+		elbow=actor_transform*d.rig.get_bone_pose_position(j+(1 if owner else 2))
+		hand=actor_transform*d.hands[k].position
 		start_h=hand
 		start_e=elbow
 		length_a=elbow.distance_to(shoulder)
@@ -380,7 +380,6 @@ func clear_arms(a:Arm,b:Arm):
 var close_range=false
 
 func commit_arm(a:Arm,index:int,dt:float):
-	var d=game.dynamics[a.owner]
 	if a.mobility<=0.:return
 	var correction=a.hand-a.start_h
 	var bend=a.elbow-a.start_e
@@ -751,7 +750,7 @@ func resolve(ev):
 		elif z.kind==LOWER:
 			var base=69 if j else 3
 			var stride=12 if j else 6
-			var limb=clampi(int((z.skin_bone-base)/stride),0,1)
+			var limb=clampi(floori(float(z.skin_bone-base)/float(stride)),0,1)
 			var segment=posmod(z.skin_bone-base,stride)
 			result.bone=(6 if limb==0 else 12)+mini(segment,2)
 		else:
