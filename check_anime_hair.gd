@@ -82,7 +82,7 @@ func run() -> void:
 			)
 			verify(origin_error < 0.00001 and basis_error < 0.00001, "hair transform follows DEF-Head in character-root space")
 
-	print("Anime hair test: ", vertices.size() / 3, " triangles; ", degenerate, " degenerate triangles; ", wrong_winding, " winding errors.")
+	print("Anime hair test: ", int(float(vertices.size()) / 3.0), " triangles; ", degenerate, " degenerate triangles; ", wrong_winding, " winding errors.")
 	_finish()
 
 func _finish() -> void:
