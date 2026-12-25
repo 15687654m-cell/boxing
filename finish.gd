@@ -134,5 +134,5 @@ func shadows(b) -> void:
 			var floor_height := .17 if d.id else .12
 			var height := maxf(0.0, point.y - floor_height)
 			var spread := Vector2(.59, .225) if d.id else Vector2(.42, .202)
-			var offset := b.pair.basis.x * (-.152 if d.id else .052)
+			var offset: Vector3 = b.pair.basis.x * (-0.152 if d.id else 0.052)
 			place(d.id * 3 + 1 + foot, point + offset, spread * (1.0 + height * .89), .46 * (1.0 - smoothstep(.0, .32, height)), yaw)
