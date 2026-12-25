@@ -70,13 +70,24 @@ func sit(d,t,entry,leaving):
 	var ease=smoothstep(1.04,1.79,pause)*(1.-smoothstep(2.32,3.31,pause))
 	var scan=smoothstep(4.08,4.91,pause)*(1.-smoothstep(5.58,6.73,pause))
 	var shift=lerpf(.43,(root.x+.33)*.39,smoothstep(.0,.93,depth))
-	var goal=Vector3(-SEAT_DISTANCE+shift,.565+(root.y-.54)*.98,root.z)
-	# On the cushion, clear of the backrest (its front is 14 cm behind the centre).
-	if not animal:
+	var goal:Vector3
+	var goal_world:Vector3
+	if animal:
+		# Rocky's target is authored in Formation space.
+		goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
+		goal_world=game.pair.to_global(goal)
+	else:
+		# Shiho's pelvis target is authored in the chair's own frame. Convert
+		# it through world space because the chair and fighter have different
+		# parents and the fighter turns toward the corner during the break.
+		goal=Vector3(.032,.565+(root.y-.54)*.98,0.)
 		goal.x+=.03*depth
 		goal.y+=.035*depth
-	if animal:goal=Vector3(1.94,.852-depth*.583+(fox.y-.39)*.3,0.)
-	var local_goal=goal-d.actor.position
+		goal_world=chair.to_global(goal)
+	# Bone pose positions belong to Skeleton3D local space, not Actor space.
+	# Include the skeleton's own transform, Formation translation, and turn.
+	var rig_inverse=rig.global_transform.affine_inverse()
+	var local_goal=rig_inverse*goal_world
 	var center=hips.lerp(local_goal,seating)
 	var motion=Transform3D(Basis.IDENTITY,center-hips)
 	d.move_bones(range(rig.get_bone_count()),motion)
