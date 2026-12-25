@@ -1,6 +1,6 @@
 extends Node3D
 ## Loads the supplied nested ZIP/OBJ at runtime, attaches it to DEF-Head,
-## and gives the crown a small spring-driven follow-through.
+## follows DEF-Head in actor space without inheriting the visual rig's scale.
 
 const ARCHIVE := "res://anime-style-short-hair.zip"
 const INNER_ARCHIVE := "user://anime_hair_inner.zip"
@@ -13,9 +13,16 @@ var previous_angles := Vector2.ZERO
 var spring := Vector2.ZERO
 var spring_velocity := Vector2.ZERO
 var clock := 0.0
+var hair_instance: MeshInstance3D
+var hair_to_bone := Transform3D.IDENTITY
+var actor_root: Node3D
 
 func install(actor: Node) -> bool:
-	rig = actor.get_node_or_null("Rigify") as Skeleton3D
+	actor_root = actor as Node3D
+	if actor_root == null:
+		push_warning("Anime hair: actor must be a Node3D.")
+		return false
+	rig = actor_root.get_node_or_null("Rigify") as Skeleton3D
 	if rig == null:
 		push_warning("Anime hair: Rigify skeleton was not found.")
 		return false
@@ -35,33 +42,46 @@ func install(actor: Node) -> bool:
 		push_warning("Anime hair: OBJ mesh could not be built.")
 		return false
 
-	var attachment := BoneAttachment3D.new()
-	attachment.name = "AnimeHairAttachment"
-	attachment.bone_name = HEAD_BONE
-	rig.add_child(attachment)
-
-	var instance := MeshInstance3D.new()
-	instance.name = "AnimeShortHair"
-	instance.mesh = hair_mesh
+	# The Body mesh and Rigify are siblings. A BoneAttachment3D under Rigify
+	# inherits Rigify.scale, which makes the separate hair mesh drift down/inward
+	# relative to the skinned head. Put the hair beside Rigify and follow the final
+	# head pose in actor space, preserving Rigify's position/rotation but not scale.
+	process_priority = 1000
+	hair_instance = MeshInstance3D.new()
+	hair_instance.name = "AnimeShortHair"
+	hair_instance.mesh = hair_mesh
 	# The OBJ is authored in skeleton space, but its raw bounds are too broad
 	# for Shiho's head. Fit it to 78% around the head-bone rest origin, then
-	# convert skeleton-space coordinates into the attachment's local space.
+	# convert skeleton-space coordinates into the head bone's local space.
 	var head_rest: Transform3D = rig.get_bone_global_rest(head_index)
 	var fit_scale := 0.78
 	var fit_transform := Transform3D(
 		Basis.from_scale(Vector3.ONE * fit_scale),
 		head_rest.origin * (1.0 - fit_scale)
 	)
-	instance.transform = head_rest.affine_inverse() * fit_transform
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	hair_to_bone = head_rest.affine_inverse() * fit_transform
+	hair_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	hair_material = _make_hair_material()
-	instance.material_override = hair_material
-	attachment.add_child(instance)
+	hair_instance.material_override = hair_material
+	actor_root.add_child(hair_instance)
+	if not rig.skeleton_updated.is_connected(_follow_head):
+		rig.skeleton_updated.connect(_follow_head)
+	_follow_head()
 
 	var initial_euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
 	previous_angles = Vector2(initial_euler.x, initial_euler.y)
 	set_process(true)
 	return true
+
+func _follow_head() -> void:
+	if actor_root == null or rig == null or hair_instance == null or head_index < 0:
+		return
+	# get_bone_global_pose() is relative to the Skeleton3D node, not the actor.
+	# Convert it into actor space. Orthonormalizing removes only the unwanted
+	# node scale while retaining Rigify's translation and orientation.
+	var rig_to_actor := rig.transform
+	rig_to_actor.basis = rig_to_actor.basis.orthonormalized()
+	hair_instance.transform = rig_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
 
 func _read_nested_obj() -> String:
 	var outer := ZIPReader.new()
@@ -172,6 +192,7 @@ func _process(delta: float) -> void:
 	if rig == null or head_index < 0 or hair_material == null:
 		return
 	clock += delta
+	_follow_head()
 	var euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
 	var angles := Vector2(euler.x, euler.y)
 	var angular_speed := Vector2(
