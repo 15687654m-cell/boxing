@@ -44,10 +44,10 @@ func style(color, radius=8):
 	box.shadow_offset = Vector2(0,3)
 	return box
 
-func button(where,id,caption,w,action,gold=false):
+func button(where,id,button_caption,w,action,gold=false):
 	var b = Button.new()
 	b.name = id
-	b.text = caption
+	b.text = button_caption
 	b.size = Vector2(w,52 if not gold else 59)
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
