@@ -180,7 +180,7 @@ func apply_tissue():
 		soft[j]=tissue.displacement(j+2,chest_response)
 	abdominal_motion=tissue.displacement(4,chest_response)
 
-func sync_pose(dt):
+func sync_pose(dt: float = 1.0 / 60.0):
 	transfer.update(soft,middle,swing_amount,trail_amount,sin(breath_phase),sight,gaze,dt)
 
 func expression(key,weight):
