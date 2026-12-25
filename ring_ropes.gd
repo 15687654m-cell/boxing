@@ -135,7 +135,7 @@ func reset():
 	curl_sign=1.
 	tail_dirs.clear()
 
-func press(d,dt):
+func press(d,_dt):
 	# A braced back and shoulder yield slightly under load.
 	if d.falling or b.phase not in ["live","clinch"]:return
 	var p=push[d.id]
@@ -182,11 +182,11 @@ func curl_tail(d,dt,xf,hip,edge):
 	var prev=base
 	var current=base
 	for j in range(94,114):
-		var tr=d.rig.get_bone_pose(j)
+		var bone_transform=d.rig.get_bone_pose(j)
 		var turn=Basis(UP,curled*curl_sign*1.85*smoothstep(93.,103.,float(j)))
-		current+=turn*(tr.origin-prev)
-		prev=tr.origin
-		d.rig.set_bone_pose(j,Transform3D(turn*tr.basis,current))
+		current+=turn*(bone_transform.origin-prev)
+		prev=bone_transform.origin
+		d.rig.set_bone_pose(j,Transform3D(turn*bone_transform.basis,current))
 
 # Follow the perimeter with the whole chain, including the release and
 # landing frames. Y stays with the floor solver. Rotate each link in XZ
