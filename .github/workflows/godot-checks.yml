@@ -45,6 +45,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify texture assets with Compatibility GLES3 renderer
+        run: bash scripts/run-godot-gles-check.sh res://check_texture_gles.gd
+
       - name: Verify anime hair attachment and OBJ winding
         run: bash scripts/run-godot-check.sh res://check_anime_hair.gd
 
