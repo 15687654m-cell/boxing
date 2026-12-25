@@ -243,16 +243,16 @@ func lean(d):
 	var f=d.facing
 	var side=f*(1. if support==0 else -1.)
 	var hip=d.rig.get_bone_pose_position(d.hip)
-	var load=grip*(.80+.20*sin(b.clip_time*5.7))
-	var shift=Vector3(-f*.015,-.052,side*.018)*load
-	var tr=d.pivot(hip,Basis.from_euler(Vector3(side*.072,side*.116,-f*.091)*load))
-	tr.origin+=shift
+	var grip_load=grip*(.80+.20*sin(b.clip_time*5.7))
+	var shift=Vector3(-f*.015,-.052,side*.018)*grip_load
+	var torso_transform=d.pivot(hip,Basis.from_euler(Vector3(side*.072,side*.116,-f*.091)*grip_load))
+	torso_transform.origin+=shift
 	d.rig.set_bone_pose_position(d.hip,hip+shift)
-	d.move_bones(d.torso_bones,tr)
-	d.move_bones(d.head_bones,tr)
+	d.move_bones(d.torso_bones,torso_transform)
+	d.move_bones(d.head_bones,torso_transform)
 	for k in 2:
-		d.move_bones(d.left_arm if k else d.right_arm,tr)
-		d.hands[k].transform=tr*d.hands[k].transform
+		d.move_bones(d.left_arm if k else d.right_arm,torso_transform)
+		d.hands[k].transform=torso_transform*d.hands[k].transform
 		var j=69+12*k if d.id else 3+6*k
 		d.steps.align(j,d.rig.get_bone_pose_position(j)+shift,d.rig.get_bone_pose_position(j+2))
 
