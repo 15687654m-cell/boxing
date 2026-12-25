@@ -39,7 +39,7 @@ func drag(delta):
 func key(k):
 	return float(Input.is_physical_key_pressed(k))
 
-func fly(dt,axes,fast,bout):
+func fly(dt,axes,fast,_bout):
 	basis=Basis.from_euler(Vector3(free_pitch,free_yaw,0.))
 	var dir=basis*Vector3(axes.x,0.,axes.z)+Vector3.UP*axes.y
 	velocity=velocity.lerp(dir.limit_length(1.)*(6.2 if fast else 2.22),1.-exp(-16.*dt))
@@ -79,8 +79,8 @@ func update_view(bout,dt):
 	if changed:
 		set_cull_mask_value(2,mode!=7)
 		set_cull_mask_value(3,mode!=8)
-		for key in [MESH_HAIR, MESH_TONGUE]:
-			bout.secondary.get_node(key).layers=2
+		for mesh_key in [MESH_HAIR, MESH_TONGUE]:
+			bout.secondary.get_node(mesh_key).layers=2
 		bout.pair.get_child(1).get_node(MESH_LASHES).layers=4
 		last_view=mode
 	if mode>=7:
@@ -173,10 +173,10 @@ func update_view(bout,dt):
 		pitch=.038
 		spin=yaw+.94+.14*sin(t*.76)
 		high=1.125
-	var ease = 1.0-exp(-(21 if mode==3 else 4.9)*dt)
-	orbit = lerp_angle(orbit,spin,1.0-exp(-(28 if mode==3 else 3.82)*dt))
-	radius = lerpf(radius,distance,ease)
-	elevation = lerpf(elevation,pitch,ease)
+	var camera_blend = 1.0-exp(-(21.0 if mode==3 else 4.9)*dt)
+	orbit = lerp_angle(orbit,spin,1.0-exp(-(28.0 if mode==3 else 3.82)*dt))
+	radius = lerpf(radius,distance,camera_blend)
+	elevation = lerpf(elevation,pitch,camera_blend)
 	center.y = high
 	target = target.lerp(center,1.0-exp(-9*dt))
 	var offset = Vector3(sin(orbit)*cos(elevation),sin(elevation),cos(orbit)*cos(elevation))
@@ -209,7 +209,7 @@ func move_camera_safely(from: Vector3, desired: Vector3) -> Vector3:
 	return desired
 
 
-func avoid_fighter_intersection(bout, focus: Vector3, desired: Vector3) -> Vector3:
+func avoid_fighter_intersection(_bout, focus: Vector3, desired: Vector3) -> Vector3:
 	# Only cinematic views use this sweep. First-person and free-camera modes
 	# intentionally place the camera at/inside the fighter or under user control.
 	var origin=focus
