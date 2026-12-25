@@ -14,9 +14,9 @@ var hair_instance: MeshInstance3D
 var hair_to_bone := Transform3D.IDENTITY
 # Slightly widen the cap and extend the fringe vertically so it follows the
 # head silhouette instead of reading as a small rigid helmet.
-var fit_scale := Vector3(0.86, 0.90, 0.86)
+var fit_scale := Vector3(0.81, 0.854, 0.83)
 # Lower the front edge over the forehead and bring the hairline forward.
-var fit_offset := Vector3(0.0, -0.020, 0.012)
+var fit_offset := Vector3(0.0, -0.053, -0.002)
 var previous_angles := Vector2.ZERO
 var spring := Vector2.ZERO
 var spring_velocity := Vector2.ZERO
@@ -198,17 +198,31 @@ func _resolve_obj_index(index: int, count: int) -> int:
 		return count + index
 	return -1
 
+# Three springs: fringe, nape and the loose tuft on top (points in mesh space).
+const POINTS := [Vector3(0.0, 1.60, 0.11), Vector3(0.0, 1.57, -0.10), Vector3(0.0, 1.81, 0.02)]
+const UNIFORMS := ["front", "back", "tuft"]
+var masses: Array[Vector3] = []
+var speeds: Array[Vector3] = []
+
 func _make_hair_material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode cull_back;
-uniform float motion_time = 0.0;
-uniform vec2 sway = vec2(0.0);
+render_mode cull_disabled;
+uniform vec3 front = vec3(0.0);
+uniform vec3 back = vec3(0.0);
+uniform vec3 tuft = vec3(0.0);
+uniform vec3 head_center;
+uniform vec3 head_size;
 void vertex() {
-	float crown = smoothstep(1.535, 1.785, VERTEX.y);
-	VERTEX.x += crown * (sway.x * 0.024 + sin(motion_time * 8.0 + VERTEX.z * 20.0) * 0.0025);
-	VERTEX.z += crown * (sway.y * 0.028 + sin(motion_time * 7.0 + VERTEX.x * 17.0) * 0.0035);
+	float tips = smoothstep(1.70, 1.54, VERTEX.y);
+	float top = smoothstep(1.772, 1.80, VERTEX.y);
+	vec3 before = VERTEX;
+	VERTEX += mix(back, front, smoothstep(-0.05, 0.07, VERTEX.z)) * tips + tuft * top;
+	// Hair never goes deeper into the head than it was at rest.
+	float keep = min(length((before - head_center) / head_size), 1.08);
+	vec3 now = (VERTEX - head_center) / head_size;
+	if (length(now) < keep) VERTEX = head_center + normalize(now) * keep * head_size;
 }
 void fragment() {
 	ALBEDO = vec3(0.025, 0.032, 0.055);
@@ -218,30 +232,33 @@ void fragment() {
 """
 	var material := ShaderMaterial.new()
 	material.shader = shader
+	# The skull in mesh space (undo the fit).
+	var head_rest: Transform3D = rig.get_bone_global_rest(head_index)
+	var shift := head_rest.origin * (Vector3.ONE - fit_scale) + fit_offset
+	material.set_shader_parameter("head_center", (Vector3(0.0, 1.53, -0.008) - shift) / fit_scale)
+	material.set_shader_parameter("head_size", Vector3(0.074, 0.10, 0.082) / fit_scale)
 	return material
 
 func _process(delta: float) -> void:
 	if rig == null or head_index < 0 or hair_material == null:
 		return
-
-	clock += delta
 	_follow_head()
-
-	var euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
-	var angles := Vector2(euler.x, euler.y)
-	var angular_speed := Vector2(
-		wrapf(angles.x - previous_angles.x, -PI, PI),
-		wrapf(angles.y - previous_angles.y, -PI, PI)
-	) / maxf(delta, 0.0001)
-	previous_angles = angles
-
-	# A damped spring makes only the upper tuft lag behind head turns.
-	var target := Vector2(-angular_speed.y, angular_speed.x) * 0.075
-	target = target.limit_length(1.0)
-	spring_velocity += (target - spring) * 34.0 * delta
-	spring_velocity *= exp(-8.5 * delta)
-	spring += spring_velocity * delta
-	spring = spring.limit_length(1.0)
-
-	hair_material.set_shader_parameter("motion_time", clock)
-	hair_material.set_shader_parameter("sway", spring)
+	var frame := hair_instance.global_transform
+	# Which way "down" pulls when the head tilts or she lies on the floor.
+	var sag := (Vector3.DOWN - frame.basis.orthonormalized() * Vector3.DOWN) * 0.022
+	var h := minf(delta, 0.05) / 3.0
+	for i in POINTS.size():
+		var goal: Vector3 = frame * POINTS[i] + sag
+		if masses.size() <= i:
+			masses.append(goal)
+			speeds.append(Vector3.ZERO)
+		if masses[i].distance_to(goal) > 0.5: # new round: no jump
+			masses[i] = goal
+			speeds[i] = Vector3.ZERO
+		var stiffness := 90.0 if i == 2 else 170.0
+		var damping := 5.0 if i == 2 else 12.0
+		for step in 3:
+			speeds[i] += ((goal - masses[i]) * stiffness - speeds[i] * damping) * h
+			masses[i] += speeds[i] * h
+		var offset := (masses[i] - goal).limit_length(0.05 if i == 2 else 0.035) + sag
+		hair_material.set_shader_parameter(UNIFORMS[i], frame.basis.inverse() * offset)

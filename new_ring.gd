@@ -35,6 +35,8 @@ func _ready() -> void:
 			shadow_casters += 1
 	print("ROOFTOP SHADOW CASTERS — ", shadow_casters)
 
+	merge(model)
+
 	for pattern in HIDE:
 		for part in model.find_children(pattern, "", true, false):
 			part.visible = false
@@ -78,6 +80,43 @@ func _create_npc_slots() -> void:
 		anchor.add_child(character)
 		for part in character.find_children("*", "MeshInstance3D", true, false):
 			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+# Hundreds of small objects cost one draw call each, for every shadowed light.
+# Join everything that shares a material into one mesh.
+func merge(model: Node3D) -> void:
+	var tools := {}
+	var parts := model.find_children("*", "MeshInstance3D", true, false)
+	var into := model.global_transform.affine_inverse()
+	for part in parts:
+		var place: Transform3D = into * part.global_transform
+		for s in part.mesh.get_surface_count():
+			var key := [part.get_active_material(s), part.cast_shadow]
+			if not tools.has(key):
+				tools[key] = SurfaceTool.new()
+			var source: Mesh = part.mesh
+			var index: int = s
+			if place.basis.determinant() < 0.0: # mirrored: keep the front faces in front
+				var arrays: Array = source.surface_get_arrays(s)
+				var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				for i in range(0, order.size(), 3):
+					var swap := order[i + 1]
+					order[i + 1] = order[i + 2]
+					order[i + 2] = swap
+				arrays[Mesh.ARRAY_INDEX] = order
+				var flipped := ArrayMesh.new()
+				flipped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+				source = flipped
+				index = 0
+			tools[key].append_from(source, index, place)
+	for key in tools:
+		var joined := MeshInstance3D.new()
+		joined.mesh = tools[key].commit()
+		joined.material_override = key[0]
+		joined.cast_shadow = key[1]
+		model.add_child(joined)
+	for part in parts:
+		part.get_parent().remove_child(part)
+		part.queue_free()
 
 func open_model() -> Node3D:
 	if ResourceLoader.exists(FILE):

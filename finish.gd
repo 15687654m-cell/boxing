@@ -90,7 +90,7 @@ func adjust(b) -> void:
 	var q: int = b.kit.quality
 	if q != quality:
 		quality = q
-		get_viewport().msaa_3d = [Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][q]
+		get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 		# Contact shadows are useful even on the lowest graphics preset.
 		for obj in disks:
 			obj.visible = true
@@ -108,7 +108,8 @@ func adjust(b) -> void:
 	env.tonemap_exposure = 1.05
 
 	var sun := b.get_node("Sun") as DirectionalLight3D
-	sun.shadow_enabled = true
+	sun.shadow_enabled = q == 2
+	ring_spot.shadow_enabled = q > 0
 	sun.shadow_blur = [.72, 1.22, 1.42][q]
 	sun.directional_shadow_max_distance = 24.0
 	sun.light_color = Color("#8ba4d7")
@@ -127,7 +128,7 @@ func adjust(b) -> void:
 		light.light_energy = float(light.get_meta("base_energy", 1.0)) * b.light_scale
 	for i in fighter_lights.size():
 		fighter_lights[i].light_energy = (1.05 if i == 0 else .78) * b.light_scale
-		fighter_lights[i].shadow_enabled = i == 0 and q > 0
+		fighter_lights[i].shadow_enabled = i == 0 and q == 2
 
 func place(index: int, p: Vector3, size: Vector2, alpha: float, turn: float) -> void:
 	var obj := disks[index]
