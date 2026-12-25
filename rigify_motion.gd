@@ -108,7 +108,7 @@ func limbs(side):
 	var hand=Basis(axes.z,.42*s)*Basis(axes.y*s,-axes.x*s,axes.z)
 	place(bone[5],at_point(hand,rest[bone[5]].origin,wrist))
 
-func update(soft,middle,swing,trail,breath,sight,gaze):
+func update(soft,middle,swing,trail,breath,sight,gaze,dt):
 	var hip=motion.get_bone_pose(0)
 	var chest=motion.get_bone_pose(1)
 	var skull=motion.get_bone_pose(2)
@@ -145,4 +145,4 @@ func update(soft,middle,swing,trail,breath,sight,gaze):
 	for row in bust:place(row[0],layers[row[1]][row[2]])
 	lean=Vector2(swing,trail)
 	for side in 2:limbs(side)
-	hair_guard.solve(self,head,torso,base,swing,trail,soft)
+	hair_guard.solve(self,head,torso,base,swing,trail,soft,dt)
