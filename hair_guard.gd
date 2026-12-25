@@ -41,6 +41,36 @@ func simulate_bone(j:int,target:Vector3,dt:float)->Vector3:
 	hair_velocity[j]=v
 	return p
 
+func body_capsules():
+	var result=[]
+	var links=[
+		["DEF-Neck","DEF-Head",.064],
+		["DEF-Spine","DEF-Chest",.112],
+		["DEF-Hips","DEF-Spine",.108],
+		["DEF-Chest","DEF-Left arm",.062],
+		["DEF-Chest","DEF-Right arm",.062]
+	]
+	for link in links:
+		var a=rig.find_bone(link[0])
+		var b=rig.find_bone(link[1])
+		if a<0 or b<0:continue
+		result.append([rig.get_bone_global_pose(a).origin,rig.get_bone_global_pose(b).origin,float(link[2])])
+	var head=rig.find_bone("DEF-Head")
+	if head>=0:
+		result.append([rig.get_bone_global_pose(head).origin,rig.get_bone_global_pose(head).origin,.092])
+	return result
+
+func keep_outside_body(point:Vector3,capsules:Array,radius:float)->Vector3:
+	for capsule in capsules:
+		var closest=Geometry3D.get_closest_point_to_segment(point,capsule[0],capsule[1])
+		var away=point-closest
+		var distance=away.length()
+		var minimum=float(capsule[2])+radius
+		if distance<minimum:
+			var normal=away/distance if distance>.00001 else Vector3(0.,0.,-1.)
+			point=closest+normal*minimum
+	return point
+
 func _init(actor,rig,rest):
 	mesh=actor.get_node("Hair")
 	var flags={}
@@ -78,6 +108,7 @@ func _init(actor,rig,rest):
 func solve(driver,head,torso,base,swing,trail,soft,dt):
 	var rig=driver.rig
 	var frame=rig.global_transform
+	var colliders=body_capsules()
 	to_upper=torso.affine_inverse()
 	to_lower=base.affine_inverse()
 	for j in back:
@@ -99,6 +130,7 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 			hp.z=minf(hp.z,-.124-.077*lower)
 			at=base*hp
 		at=simulate_bone(j,at,dt)
+		at=keep_outside_body(at,colliders,.032)
 		driver.place(j,driver.at_point(tr.basis,p,at))
 	for j in front:
 		var p=driver.rest[j].origin
@@ -114,6 +146,7 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
 		q+=soft[1 if side>0. else 0]*fall*.86
 		var at=simulate_bone(j,torso*q,dt)
+		at=keep_outside_body(at,colliders,.028)
 		driver.place(j,driver.at_point(tr.basis,p,at))
 	var mat=mesh.material_override
 	if mat is ShaderMaterial:
