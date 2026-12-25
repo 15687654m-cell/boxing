@@ -137,7 +137,8 @@ func mood():
 func interval():
 	# Each interval test starts with fresh, full recovery efficiency regardless
 	# of any earlier presentation scenario in this test script.
-	game.recovery_efficiency=[1.,1.]
+	game.recovery_efficiency[0]=1.0
+	game.recovery_efficiency[1]=1.0
 	game.career_penalty_applied=false
 	game.health=[38.,91.]
 	game.stamina=[96.,13.]
