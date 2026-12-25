@@ -46,6 +46,14 @@ func _ready():
 		if original_hair != null:
 			original_hair.visible = true
 
+		# Load the supplied nested ZIP/OBJ and attach it to the head bone.
+		# Keep the original rigged hair as a fallback if import fails.
+		var anime_hair_runtime := preload("res://anime_hair_runtime.gd").new()
+		anime_hair_runtime.name = "AnimeHairRuntime"
+		add_child(anime_hair_runtime)
+		if anime_hair_runtime.install(self) and original_hair != null:
+			original_hair.visible = false
+
 		# Compress only the visible Rigify skin. Combat skeletons, hitboxes,
 		# animation timing and foot IK remain in their original coordinate space.
 		var visual_rig := get_node_or_null("Rigify") as Skeleton3D
