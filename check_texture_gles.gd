@@ -49,9 +49,9 @@ func run() -> void:
 		return
 
 	var game := packed.instantiate()
+	root.add_child(game)
 	game.random_seed = 1
 	game.use_manual_clock()
-	root.add_child(game)
 	game.audio.enabled = false
 	await process_frame
 	await process_frame
