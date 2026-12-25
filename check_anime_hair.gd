@@ -17,7 +17,7 @@ func run() -> void:
 		quit(1)
 		return
 
-	var game := packed.instantiate()
+	var game = packed.instantiate()
 	root.add_child(game)
 	game.random_seed = 1
 	game.use_manual_clock()
@@ -74,7 +74,13 @@ func run() -> void:
 			skeleton_to_actor.basis = skeleton_to_actor.basis.orthonormalized()
 			var hair_to_bone: Transform3D = runtime.get("hair_to_bone")
 			var expected := skeleton_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
-			verify(hair.transform.is_equal_approx(expected), "hair transform follows DEF-Head in character-root space")
+			var actual := hair.transform
+			var origin_error := actual.origin.distance_to(expected.origin)
+			var basis_error := maxf(
+				maxf((actual.basis.x - expected.basis.x).length(), (actual.basis.y - expected.basis.y).length()),
+				(actual.basis.z - expected.basis.z).length()
+			)
+			verify(origin_error < 0.00001 and basis_error < 0.00001, "hair transform follows DEF-Head in character-root space")
 
 	print("Anime hair test: ", vertices.size() / 3, " triangles; ", degenerate, " degenerate triangles; ", wrong_winding, " winding errors.")
 	_finish()
