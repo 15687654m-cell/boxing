@@ -101,14 +101,14 @@ func body(d):
 	var tired=1.-b.stamina[i]*.01
 	var wobble=sin(r*.53+.53*i)
 	var travel=feet[i]
-	var load=sin(r)*.029
-	if travel.swing>=0:load=sin(travel.u*PI)*(.049 if travel.swing else -.049)
+	var step_load=sin(r)*.029
+	if travel.swing>=0:step_load=sin(travel.u*PI)*(.049 if travel.swing else -.049)
 	var weight=blend(d)
 	var roll=.042*wobble
 	var yaw=.082*sin(r*.67+i)
 	var forward=.028*cos(.71*r)
 	var dip=.019+.015*cos(r*2.)+.017*drive
-	var across=load+.018*wobble
+	var across=step_load+.018*wobble
 	var pitch=.029+tired*.050
 	var locked=0.
 	var t=b.clip_time
