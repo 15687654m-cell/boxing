@@ -15,14 +15,9 @@ var spring_velocity := Vector2.ZERO
 var clock := 0.0
 var hair_instance: MeshInstance3D
 var hair_to_bone := Transform3D.IDENTITY
-var actor_root: Node3D
 
 func install(actor: Node) -> bool:
-	actor_root = actor as Node3D
-	if actor_root == null:
-		push_warning("Anime hair: actor must be a Node3D.")
-		return false
-	rig = actor_root.get_node_or_null("Rigify") as Skeleton3D
+	rig = actor.get_node_or_null("Rigify") as Skeleton3D
 	if rig == null:
 		push_warning("Anime hair: Rigify skeleton was not found.")
 		return false
@@ -63,7 +58,7 @@ func install(actor: Node) -> bool:
 	hair_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	hair_material = _make_hair_material()
 	hair_instance.material_override = hair_material
-	actor_root.add_child(hair_instance)
+	add_child(hair_instance)
 	if not rig.skeleton_updated.is_connected(_follow_head):
 		rig.skeleton_updated.connect(_follow_head)
 	_follow_head()
@@ -74,14 +69,12 @@ func install(actor: Node) -> bool:
 	return true
 
 func _follow_head() -> void:
-	if actor_root == null or rig == null or hair_instance == null or head_index < 0:
+	if rig == null or hair_instance == null or head_index < 0:
 		return
-	# get_bone_global_pose() is relative to the Skeleton3D node, not the actor.
-	# Convert it into actor space. Orthonormalizing removes only the unwanted
-	# node scale while retaining Rigify's translation and orientation.
-	var rig_to_actor := rig.transform
-	rig_to_actor.basis = rig_to_actor.basis.orthonormalized()
-	hair_instance.transform = rig_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
+	# The mesh is a sibling of Rigify, in the actor's local space. Do not parent
+	# it under the Skeleton3D or apply rig.transform: that would reintroduce
+	# the scale that caused the visual offset.
+	hair_instance.transform = rig.get_bone_global_pose(head_index) * hair_to_bone
 
 func _read_nested_obj() -> String:
 	var outer := ZIPReader.new()
