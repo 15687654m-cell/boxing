@@ -199,7 +199,7 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		if at.distance_squared_to(before_collision)>.0000001:
 			hair_position[j]=at
 			hair_velocity[j]=hair_velocity[j].slide((at-before_collision).normalized())
-		driver.place(j,driver.at_point(tr.basis,p,at))
+		driver.place(j,driver.at_point(head_transform.basis,p,at))
 	var mat=mesh.material_override
 	if mat is ShaderMaterial:
 		mat.set_shader_parameter("hair_upper",(frame*torso).affine_inverse())
