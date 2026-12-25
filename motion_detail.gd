@@ -49,10 +49,21 @@ func _ready():
 		transfer=preload("res://rigify_motion.gd").new(self)
 		for j in $Body.get_blend_shape_count():
 			keys[$Body.mesh.get_blend_shape_name(j)]=j
-		chains=preload("res://springs.gd").new()
-		chains.name="ResponseRig"
-		add_child(chains)
-		chains.configure()
+		ensure_response_rig()
+
+func ensure_response_rig() -> bool:
+	# follow() can be reached by scripted previews/tests before _ready has
+	# finished constructing optional presentation nodes. Create the rig lazily
+	# as well, and avoid adding duplicate spring skeletons.
+	if is_instance_valid(chains):
+		return true
+	if Engine.is_editor_hint():
+		return false
+	chains=preload("res://springs.gd").new()
+	chains.name="ResponseRig"
+	add_child(chains)
+	chains.configure()
+	return true
 
 func restart():
 	soft.fill(Vector3.ZERO)
@@ -123,6 +134,7 @@ func mood(game,dt):
 
 func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=false):
 	if dt <= .000001: return
+	if not ensure_response_rig(): return
 	var head = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(2)
 	var thorax = $Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)
 	var tips = hair.update(dt,head,4.0)*hair_response
