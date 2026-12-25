@@ -1,31 +1,45 @@
 extends Node3D
-## Instantiates the Creed rooftop environment while retaining the four
-## deformable rope meshes from Ring.scn.
+## Creed rooftop environment plus the original deformable ropes.
 const FILE := "res://creed_rooftop.glb"
-const LIFT := 0.0 # The imported model's canvas is authored at y = 0.
+const LIFT := 0.0 # The GLB canvas and combat floor are both at Y=0.
 const HIDE: Array[String] = []
+const NPC_SLOTS := [
+	{"name": "Bartender", "asset": "res://npcs/bartender.glb", "position": Vector3(7.2, -1.0, -7.2), "yaw": PI},
+	{"name": "LoungeSpectator", "asset": "res://npcs/lounge_spectator.glb", "position": Vector3(8.1, -0.10, 1.0), "yaw": 1.47},
+	{"name": "TableSpectator", "asset": "res://npcs/table_spectator.glb", "position": Vector3(-7.5, -1.0, 5.0), "yaw": -0.98}
+]
 
 func _ready() -> void:
 	var model := open_model()
 	if model == null:
 		notice("Не удалось загрузить creed_rooftop.glb. Проверь, что файл лежит в корне проекта.")
 		return
-
 	model.name = "CreedRooftop"
 	add_child(model)
 	position.y = LIFT
 
-	# Use the game's lighting and keep the replacement environment inexpensive.
+	# Large architecture and furniture cast shadows. Small props and translucent
+	# glass stay non-casters to keep the Compatibility renderer efficient.
+	var shadow_casters := 0
 	for part in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_part := part as MeshInstance3D
-		mesh_part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var bounds := mesh_part.get_aabb()
+		var extent := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+		var material := mesh_part.get_active_material(0)
+		var translucent := false
+		if material is BaseMaterial3D:
+			translucent = (material as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+		var casts := extent >= 0.55 and not translucent
+		mesh_part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if casts:
+			shadow_casters += 1
+	print("ROOFTOP SHADOW CASTERS — ", shadow_casters)
 
 	for pattern in HIDE:
 		for part in model.find_children(pattern, "", true, false):
 			part.visible = false
 
 	# Keep Ring/Ropes0..3 alive: ring_ropes.gd deforms these meshes on impact.
-	# Hide only the static geometry that the imported environment replaces.
 	var old_ring := get_parent().get_node_or_null("Ring")
 	if old_ring == null:
 		notice("Не найдена старая сцена Ring.scn: новая арена загружена без замены старой.")
@@ -37,12 +51,39 @@ func _ready() -> void:
 		else:
 			push_warning("Ring replacement: node Ring/%s was not found." % title)
 
+	_create_npc_slots()
+
+func _create_npc_slots() -> void:
+	var slots := Node3D.new()
+	slots.name = "NPCSlots"
+	add_child(slots)
+	for definition in NPC_SLOTS:
+		var anchor := Marker3D.new()
+		anchor.name = definition["name"]
+		anchor.position = definition["position"]
+		anchor.rotation.y = float(definition["yaw"])
+		anchor.set_meta("asset_path", definition["asset"])
+		slots.add_child(anchor)
+
+		# Optional until each downloaded, licensed model is added to res://npcs/.
+		var asset_path: String = definition["asset"]
+		if not ResourceLoader.exists(asset_path):
+			continue
+		var packed := load(asset_path) as PackedScene
+		if packed == null:
+			push_warning("NPC slot %s: failed to load %s" % [anchor.name, asset_path])
+			continue
+		var character := packed.instantiate()
+		character.name = "Character"
+		anchor.add_child(character)
+		for part in character.find_children("*", "MeshInstance3D", true, false):
+			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
 func open_model() -> Node3D:
 	if ResourceLoader.exists(FILE):
 		var packed := load(FILE) as PackedScene
 		if packed != null:
 			return packed.instantiate() as Node3D
-
 	# Fallback for a fresh checkout before the GLB import cache exists.
 	if FileAccess.file_exists(FILE):
 		var document := GLTFDocument.new()
