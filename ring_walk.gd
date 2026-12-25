@@ -240,7 +240,6 @@ func foot_motion(old,dt):
 
 func place(d):
 	if not moving or b.phase!="live":return
-	var i=d.id
 	d.actor.position.x-=d.facing*(b.distance_between-shape)*.5
 
 func prepare_fall():
