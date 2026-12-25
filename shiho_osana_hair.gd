@@ -3,8 +3,8 @@ extends Node3D
 ## The source FBX contains a HairRoot bone; its rest pose is aligned to the
 ## character's head so the imported hair rig follows head movement.
 
-const HAIR_SCENE: PackedScene = preload("res://assets/osana_hair/OsanaHairNewNP.fbx")
-const HAIR_TEXTURE: Texture2D = preload("res://assets/osana_hair/OsanaHairNew_NP.png")
+const HAIR_SCENE_PATH := "res://assets/osana_hair/OsanaHairNewNP.fbx"
+const HAIR_TEXTURE: Texture2D = preload("res://assets/osana_hair/OsanaHairNew_NP.webp")
 const HEAD_BONE_CANDIDATES: Array[String] = ["DEF-Head", "Head", "head", "ORG-Head"]
 const HAIR_ROOT_BONE := "HairRoot"
 
@@ -46,7 +46,12 @@ func _install() -> void:
 	attachment.bone_name = rig.get_bone_name(head_index)
 	rig.add_child(attachment)
 
-	var imported_instance: Node = HAIR_SCENE.instantiate()
+		var hair_scene := load(HAIR_SCENE_PATH) as PackedScene
+	if hair_scene == null:
+		push_warning("Osana hair: FBX has not been imported yet; original hair remains visible.")
+		return
+
+	var imported_instance: Node = hair_scene.instantiate()
 	if not (imported_instance is Node3D):
 		attachment.queue_free()
 		push_warning("Osana hair: FBX root is not Node3D; original hair remains visible.")
