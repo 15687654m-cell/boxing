@@ -89,6 +89,20 @@ func run() -> void:
 	game.kit.quality = 1
 	game.lighting.adjust(game)
 
+	# Every generated surface shader must receive a real texture sampler,
+	# even when an imported source material has no albedo texture.
+	for actor_index in game.kit.surface.size():
+		for entry in game.kit.surface[actor_index]:
+			var surface_material := entry[1] as ShaderMaterial
+			verify(surface_material != null, "surface material exists")
+			if surface_material != null:
+				verify(surface_material.get_shader_parameter("atlas") is Texture2D, "surface atlas texture is non-null")
+
+	var generated_hair := game.secondary.get_node_or_null("AnimeShortHair") as MeshInstance3D
+	verify(generated_hair != null, "runtime anime hair exists after kit initialization")
+	if generated_hair != null:
+		verify(generated_hair.material_override is ShaderMaterial, "runtime anime hair keeps its own shader material")
+
 	var outfit := game.secondary.get_node_or_null("Outfit") as MeshInstance3D
 	verify(outfit != null, "Shiho Outfit mesh exists")
 	if outfit != null:
