@@ -147,6 +147,11 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 			var hp=to_lower*at
 			hp.z=minf(hp.z,-.124-.077*lower)
 			at=base*hp
+		# Short layered bob: keep the roots and crown full, but pull the lower
+		# rear sections toward the head so the silhouette ends around the jaw.
+		var haircut=lerpf(.62,1.,smoothstep(1.08,1.43,p.y))
+		var root=tr*Vector3(p.x,1.49,p.z)
+		at=root.lerp(at,haircut)
 		at=simulate_bone(j,at,dt)
 		var before_collision=at
 		at=keep_outside_body(at,colliders,.032)
@@ -167,7 +172,13 @@ func solve(driver,head,torso,base,swing,trail,soft,dt):
 		var depth=.064+.166*(1.-smoothstep(1.20,1.41,q.y))
 		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
 		q+=soft[1 if side>0. else 0]*fall*.86
-		var at=simulate_bone(j,torso*q,dt)
+		var at=torso*q
+		# Shorten the side locks into a cheek/jaw-length bob while preserving
+		# the short fringe and the volume close to the scalp.
+		var side_cut=lerpf(.72,1.,smoothstep(1.12,1.43,p.y))
+		var side_root=head*Vector3(p.x,1.49,p.z)
+		at=side_root.lerp(at,side_cut)
+		at=simulate_bone(j,at,dt)
 		var before_collision=at
 		at=keep_outside_body(at,colliders,.028)
 		if at.distance_squared_to(before_collision)>.0000001:
