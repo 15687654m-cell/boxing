@@ -1,25 +1,31 @@
 extends Node3D
-## Loads the supplied nested ZIP/OBJ at runtime, attaches it to DEF-Head,
-## follows DEF-Head in actor space without inheriting the visual rig's scale.
+## Loads the supplied nested ZIP/OBJ and keeps the separate hair mesh aligned
+## with DEF-Head in the character-root coordinate space.
 
 const ARCHIVE := "res://anime-style-short-hair.zip"
 const INNER_ARCHIVE := "user://anime_hair_inner.zip"
 const HEAD_BONE := "DEF-Head"
 
+var actor_root: Node3D
 var rig: Skeleton3D
 var head_index := -1
 var hair_material: ShaderMaterial
+var hair_instance: MeshInstance3D
+var hair_to_bone := Transform3D.IDENTITY
 var previous_angles := Vector2.ZERO
 var spring := Vector2.ZERO
 var spring_velocity := Vector2.ZERO
 var clock := 0.0
-var hair_instance: MeshInstance3D
-var hair_to_bone := Transform3D.IDENTITY
 
 func install(actor: Node) -> bool:
-	rig = actor.get_node_or_null("Rigify") as Skeleton3D
+	actor_root = actor as Node3D
+	if actor_root == null:
+		push_warning("Anime hair: actor root is not a Node3D.")
+		return false
+
+	rig = actor_root.get_node_or_null("Rigify") as Skeleton3D
 	if rig == null:
-		push_warning("Anime hair: Rigify skeleton was not found.")
+		push_warning("Anime hair: direct child Rigify Skeleton3D was not found.")
 		return false
 
 	head_index = rig.find_bone(HEAD_BONE)
@@ -29,7 +35,7 @@ func install(actor: Node) -> bool:
 
 	var obj_text := _read_nested_obj()
 	if obj_text.is_empty():
-		push_warning("Anime hair: could not read OBJ from anime-style-short-hair.zip.")
+		push_warning("Anime hair: OBJ was not found in anime-style-short-hair.zip.")
 		return false
 
 	var hair_mesh := _build_mesh(obj_text)
@@ -37,16 +43,16 @@ func install(actor: Node) -> bool:
 		push_warning("Anime hair: OBJ mesh could not be built.")
 		return false
 
-	# Keep the separate hair mesh outside Rigify's scaled hierarchy. The runtime
-	# node is an identity child of the actor, so the skeleton-space head pose can
-	# be applied directly without inheriting Rigify.scale.
+	# The hair node is parented directly to the character root. Its transform
+	# below is therefore expressed in exactly the same local space as Rigify.
+	# Do not parent it to Rigify: that would inherit Rigify's visual scale.
 	process_priority = 1000
 	hair_instance = MeshInstance3D.new()
 	hair_instance.name = "AnimeShortHair"
 	hair_instance.mesh = hair_mesh
-	# The OBJ is authored in skeleton space, but its raw bounds are too broad
-	# for Shiho's head. Fit it to 78% around the head-bone rest origin, then
-	# convert skeleton-space coordinates into the head bone's local space.
+
+	# OBJ vertices are authored in skeleton space. Fit the source mesh around
+	# the head's rest origin, then convert the result into DEF-Head local space.
 	var head_rest: Transform3D = rig.get_bone_global_rest(head_index)
 	var fit_scale := 0.78
 	var fit_transform := Transform3D(
@@ -54,10 +60,13 @@ func install(actor: Node) -> bool:
 		head_rest.origin * (1.0 - fit_scale)
 	)
 	hair_to_bone = head_rest.affine_inverse() * fit_transform
+
 	hair_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	hair_material = _make_hair_material()
 	hair_instance.material_override = hair_material
-	add_child(hair_instance)
+	actor_root.add_child(hair_instance)
+
+	# skeleton_updated fires after the final skeleton pose has been calculated.
 	if not rig.skeleton_updated.is_connected(_follow_head):
 		rig.skeleton_updated.connect(_follow_head)
 	_follow_head()
@@ -68,36 +77,44 @@ func install(actor: Node) -> bool:
 	return true
 
 func _follow_head() -> void:
-	if rig == null or hair_instance == null or head_index < 0:
+	if actor_root == null or rig == null or hair_instance == null or head_index < 0:
 		return
-	# Bone poses are in Skeleton3D-local space. Convert them to the actor's
-	# local space, preserving Rigify's translation and rotation while discarding
-	# only its node scale (which was the source of the original offset).
-	var rig_to_actor: Transform3D = rig.transform
-	rig_to_actor.basis = rig_to_actor.basis.orthonormalized()
-	hair_instance.transform = rig_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
+
+	# get_bone_global_pose() is relative to the Skeleton3D node, not the
+	# character. Convert Skeleton3D-local -> character-root-local. Remove only
+	# Rigify's node scale, while retaining its translation and orientation.
+	var skeleton_to_actor: Transform3D = rig.transform
+	skeleton_to_actor.basis = skeleton_to_actor.basis.orthonormalized()
+	hair_instance.transform = skeleton_to_actor * rig.get_bone_global_pose(head_index) * hair_to_bone
 
 func _read_nested_obj() -> String:
 	var outer := ZIPReader.new()
 	if outer.open(ARCHIVE) != OK:
+		push_warning("Anime hair: cannot open " + ARCHIVE)
 		return ""
+
 	var inner_bytes: PackedByteArray = outer.read_file("source/rambut pendek.zip")
 	outer.close()
 	if inner_bytes.is_empty():
+		push_warning("Anime hair: source/rambut pendek.zip is missing from the outer archive.")
 		return ""
 
 	var inner_file := FileAccess.open(INNER_ARCHIVE, FileAccess.WRITE)
 	if inner_file == null:
+		push_warning("Anime hair: cannot write temporary inner archive.")
 		return ""
 	inner_file.store_buffer(inner_bytes)
 	inner_file.close()
 
 	var inner := ZIPReader.new()
 	if inner.open(INNER_ARCHIVE) != OK:
+		push_warning("Anime hair: cannot open the inner hairstyle archive.")
 		return ""
+
 	var obj_bytes: PackedByteArray = inner.read_file("rambut pendek.obj")
 	inner.close()
 	if obj_bytes.is_empty():
+		push_warning("Anime hair: rambut pendek.obj is missing from the inner archive.")
 		return ""
 	return obj_bytes.get_string_from_utf8()
 
@@ -109,12 +126,13 @@ func _build_mesh(source: String) -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	for raw_line in source.split("\n"):
-		var line := raw_line.strip_edges()
+		var line := raw_line.strip_edges().replace("\t", " ")
 		if line.is_empty() or line.begins_with("#"):
 			continue
 		var fields := line.split(" ", false)
 		if fields.is_empty():
 			continue
+
 		match fields[0]:
 			"v":
 				if fields.size() >= 4:
@@ -128,37 +146,49 @@ func _build_mesh(source: String) -> ArrayMesh:
 			"f":
 				if fields.size() < 4:
 					continue
-				# Fan triangulation also supports OBJ quads and n-gons.
+				# The supplied OBJ uses triangles and quads; fan triangulation
+				# also handles convex n-gons.
 				for i in range(2, fields.size() - 1):
-					_add_obj_vertex(surface, fields[1], vertices, uvs, normals)
-					_add_obj_vertex(surface, fields[i], vertices, uvs, normals)
-					_add_obj_vertex(surface, fields[i + 1], vertices, uvs, normals)
+					if not _add_obj_vertex(surface, fields[1], vertices, uvs, normals):
+						return null
+					if not _add_obj_vertex(surface, fields[i], vertices, uvs, normals):
+						return null
+					if not _add_obj_vertex(surface, fields[i + 1], vertices, uvs, normals):
+						return null
 
-	if vertices.is_empty() or normals.is_empty():
+	if vertices.is_empty() or uvs.is_empty() or normals.is_empty():
 		return null
+
 	surface.generate_tangents()
 	return surface.commit()
 
 func _add_obj_vertex(surface: SurfaceTool, token: String, vertices: Array[Vector3],
-		uvs: Array[Vector2], normals: Array[Vector3]) -> void:
+		uvs: Array[Vector2], normals: Array[Vector3]) -> bool:
 	var parts := token.split("/")
-	if parts.is_empty():
-		return
+	if parts.is_empty() or parts.size() < 3:
+		return false
+
 	var vi := _resolve_obj_index(int(parts[0]), vertices.size())
+	var ti := _resolve_obj_index(int(parts[1]), uvs.size())
+	var ni := _resolve_obj_index(int(parts[2]), normals.size())
 	if vi < 0 or vi >= vertices.size():
-		return
-	if parts.size() > 1 and not parts[1].is_empty():
-		var ti := _resolve_obj_index(int(parts[1]), uvs.size())
-		if ti >= 0 and ti < uvs.size():
-			surface.set_uv(uvs[ti])
-	if parts.size() > 2 and not parts[2].is_empty():
-		var ni := _resolve_obj_index(int(parts[2]), normals.size())
-		if ni >= 0 and ni < normals.size():
-			surface.set_normal(normals[ni])
+		return false
+	if ti < 0 or ti >= uvs.size():
+		return false
+	if ni < 0 or ni >= normals.size():
+		return false
+
+	surface.set_uv(uvs[ti])
+	surface.set_normal(normals[ni])
 	surface.add_vertex(vertices[vi])
+	return true
 
 func _resolve_obj_index(index: int, count: int) -> int:
-	return index - 1 if index > 0 else count + index
+	if index > 0:
+		return index - 1
+	if index < 0:
+		return count + index
+	return -1
 
 func _make_hair_material() -> ShaderMaterial:
 	var shader := Shader.new()
@@ -185,8 +215,10 @@ void fragment() {
 func _process(delta: float) -> void:
 	if rig == null or head_index < 0 or hair_material == null:
 		return
+
 	clock += delta
 	_follow_head()
+
 	var euler: Vector3 = rig.get_bone_global_pose(head_index).basis.get_euler()
 	var angles := Vector2(euler.x, euler.y)
 	var angular_speed := Vector2(
