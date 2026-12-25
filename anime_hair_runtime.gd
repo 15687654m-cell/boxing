@@ -149,9 +149,12 @@ func _build_mesh(source: String) -> ArrayMesh:
 				# The supplied OBJ uses triangles and quads; fan triangulation
 				# also handles convex n-gons.
 				for i in range(2, fields.size() - 1):
-					if not _add_obj_vertex(surface, fields[1], vertices, uvs, normals):
-						return null
+					# Match Godot's own OBJ importer: reverse the first two
+					# vertices of each triangle so front faces use Godot's
+					# clockwise winding. Keep UVs and normals attached to tokens.
 					if not _add_obj_vertex(surface, fields[i], vertices, uvs, normals):
+						return null
+					if not _add_obj_vertex(surface, fields[1], vertices, uvs, normals):
 						return null
 					if not _add_obj_vertex(surface, fields[i + 1], vertices, uvs, normals):
 						return null
