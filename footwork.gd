@@ -62,7 +62,7 @@ func apply(t,_dt):
 				if active=="Double":transfer+=.014*strike
 			"Cross":
 				lean+=.148*phase_load
-				sidestep+=.042*f*load
+				sidestep+=.042*f*phase_load
 				pivot-=.056*strike
 			"Hook":
 				pivot+=.18*hand*exit
@@ -70,11 +70,11 @@ func apply(t,_dt):
 				transfer-=.047*exit
 				extra.z+=.075*f*hand*arc
 			"Body":
-				squat+=.045*load
+				squat+=.045*phase_load
 				extra=Vector3(.018*f,-.089,.065*f*hand)*arc
-				lean+=.12*load
+				lean+=.12*phase_load
 			"Uppercut":
-				squat+=.059*load
+				squat+=.059*phase_load
 				extra.y-=.064*arc
 				release+=.013*strike
 			"OneTwo":
