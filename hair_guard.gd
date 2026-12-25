@@ -41,7 +41,7 @@ func simulate_bone(j:int,target:Vector3,dt:float)->Vector3:
 	hair_velocity[j]=v
 	return p
 
-func body_capsules():
+func body_capsules(rig: Skeleton3D):
 	var result=[]
 	var links=[
 		["DEF-Neck","DEF-Head",.064],
@@ -108,7 +108,7 @@ func _init(actor,rig,rest):
 func solve(driver,head,torso,base,swing,trail,soft,dt):
 	var rig=driver.rig
 	var frame=rig.global_transform
-	var colliders=body_capsules()
+	var colliders=body_capsules(rig)
 	to_upper=torso.affine_inverse()
 	to_lower=base.affine_inverse()
 	for j in back:
