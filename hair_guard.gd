@@ -54,8 +54,8 @@ func solve(driver,head,torso,base,swing,trail,soft):
 		var w=1.-smoothstep(.88,1.52,p.y)
 		var tr=torso.interpolate_with(base,.88*lower).interpolate_with(head,root)
 		var q=to_upper*(tr*p)
-		q.x+=swing*.056*w*w
-		q.z+=trail*.036*w*w
+		q.x+=swing*.074*w*w
+		q.z+=trail*.052*w*w
 		# Skin thickness of the shoulder blades, narrowing to the lumbar region.
 		var curve=.142-.014*(1.-smoothstep(1.13,1.29,q.y))
 		var limit=-curve+.045*smoothstep(1.36,1.49,q.y)
@@ -78,7 +78,7 @@ func solve(driver,head,torso,base,swing,trail,soft):
 		q.y+=.045*fall
 		var depth=.064+.166*(1.-smoothstep(1.20,1.41,q.y))
 		q.z=lerpf(q.z,maxf(q.z,depth+trail*.012*fall),w)
-		q+=soft[1 if side>0. else 0]*fall*.69
+		q+=soft[1 if side>0. else 0]*fall*.86
 		driver.place(j,driver.at_point(tr.basis,p,torso*q))
 	var mat=mesh.material_override
 	if mat is ShaderMaterial:
