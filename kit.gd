@@ -30,6 +30,7 @@ var picks = [0,1]
 var gloves = []
 var game
 var fallback_atlas: Texture2D
+var fallback_leather: Texture2D
 var score = .25
 var surface = [[],[]]
 var wear = [Vector3.ZERO,Vector3.ZERO]
@@ -67,9 +68,16 @@ func _init(bout):
 		for arm in [NODE_GLOVE_L, NODE_GLOVE_R]:
 			var glove=ShaderMaterial.new()
 			glove.shader=preload("res://leather.gdshader")
-			var source=actor.get_node(arm+"/"+NODE_LEATHER).get_active_material(0)
-			glove.set_shader_parameter("leather",source.get_shader_parameter("leather"))
-			actor.get_node(arm+"/"+NODE_LEATHER).material_override=glove
+			var leather_node := actor.get_node(arm+"/"+NODE_LEATHER) as MeshInstance3D
+			var source: Material = leather_node.get_active_material(0)
+			var leather_texture: Texture2D
+			if source is ShaderMaterial:
+				leather_texture = (source as ShaderMaterial).get_shader_parameter("leather") as Texture2D
+			if not _is_valid_texture(leather_texture):
+				push_warning("Kit: missing or empty leather texture on " + str(leather_node.get_path()) + "; using safe fallback.")
+				leather_texture = _make_fallback_leather()
+			glove.set_shader_parameter("leather",leather_texture)
+			leather_node.material_override=glove
 			actor_gloves.append(glove)
 		gloves.append(actor_gloves)
 		if i==0:
@@ -108,6 +116,24 @@ func _init(bout):
 	game.audio.music_level=score
 	game.capture_layer.influence=1. if motion_on else 0.
 
+
+func _is_valid_texture(texture: Texture2D) -> bool:
+	if texture == null:
+		return false
+	var dimensions := texture.get_size()
+	return dimensions.x > 0.0 and dimensions.y > 0.0 and texture.get_rid().is_valid()
+
+func _make_fallback_leather() -> Texture2D:
+	if fallback_leather != null:
+		return fallback_leather
+	var image := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var grain := float((x * 13 + y * 7 + (x * y) % 5) % 7) * 0.004
+			var seam := 0.012 if y % 8 == 0 else 0.0
+			image.set_pixel(x, y, Color(0.36 + grain, 0.105 + grain * 0.35, 0.052 + seam, 1.0))
+	fallback_leather = ImageTexture.create_from_image(image)
+	return fallback_leather
 
 func _material_albedo_color(material: Material) -> Color:
 	if material is BaseMaterial3D:
