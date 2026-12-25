@@ -44,8 +44,8 @@ func track(dt):
 		if b.phase=="clinch":
 			# As the gap closes, tuck the chin beside the opponent's shoulder
 			# and angle the long muzzle off the line between the two heads.
-			var turn=-b.motion_layer.grip_side*(.31 if i else .115)
-			look.x=lerpf(look.x,turn,b.motion_layer.lock)
+			var clinch_turn=-b.motion_layer.grip_side*(.31 if i else .115)
+			look.x=lerpf(look.x,clinch_turn,b.motion_layer.lock)
 		neck[i]=neck[i].lerp(look,1.-exp(-14.*dt))
 		var r=rotation(neck[i])
 		var pivot=skull.basis.orthonormalized()
