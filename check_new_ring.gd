@@ -27,7 +27,18 @@ func run() -> void:
 	if rooftop != null:
 		var meshes := rooftop.find_children("*", "MeshInstance3D", true, false)
 		verify(not meshes.is_empty(), "rooftop contains visible mesh nodes")
-		print("ROOFTOP MODEL — ", meshes.size(), " mesh nodes")
+		var shadow_casters := 0
+		for item in meshes:
+			var mesh := item as MeshInstance3D
+			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				shadow_casters += 1
+		verify(shadow_casters > 0, "architectural meshes cast shadows")
+		print("ROOFTOP MODEL — ", meshes.size(), " mesh nodes / ", shadow_casters, " shadow casters")
+		var canvas := rooftop.find_child("S_ArenaRing_Canvas_197", true, false) as MeshInstance3D
+		verify(canvas != null, "imported ring canvas exists")
+		if canvas != null:
+			var canvas_point := canvas.global_transform * Vector3(0.0, 1.0, 0.0)
+			verify(absf(canvas_point.y) < 0.025, "ring canvas top remains aligned with world floor Y=0")
 		for i in mini(meshes.size(), 24):
 			var mesh := meshes[i] as MeshInstance3D
 			print("  ", mesh.get_path(), " local AABB ", mesh.get_aabb())
@@ -43,6 +54,40 @@ func run() -> void:
 		for side in 4:
 			var rope := old_ring.get_node_or_null("Ropes%d" % side)
 			verify(rope != null and rope.visible, "dynamic rope %d remains visible" % side)
+
+	var npc_slots := game.get_node_or_null("NewRing/NPCSlots")
+	verify(npc_slots != null, "NPC anchor container exists")
+	if npc_slots != null:
+		for slot_name in ["Bartender", "LoungeSpectator", "TableSpectator"]:
+			var slot := npc_slots.get_node_or_null(slot_name) as Marker3D
+			verify(slot != null, "NPC slot exists: " + slot_name)
+			if slot != null:
+				verify(slot.has_meta("asset_path"), "NPC slot has model path: " + slot_name)
+
+	var world_env := game.get_node("World").environment as Environment
+	verify(world_env.background_color.r < 0.1 and world_env.background_color.b < 0.2, "night environment is enabled")
+	verify(game.get_node("Sun").shadow_enabled, "directional shadows enabled")
+	verify(game.lighting.ring_spot != null and game.lighting.ring_spot.shadow_enabled, "ring spotlight with shadows enabled")
+	verify(game.lighting.interior_lights.size() >= 4, "interior fill lights created")
+	var visible_rig := game.secondary.get_node("Rigify") as Skeleton3D
+	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "visible Shiho rig proportions compressed")
+	var contact_plane := game.get_node_or_null("ContactPlane") as StaticBody3D
+	verify(contact_plane != null, "combat contact plane exists")
+	if contact_plane != null:
+		verify(absf(contact_plane.global_position.y) < 0.001, "combat contact plane remains at Y=0")
+	var source_rig: Skeleton3D = game.dynamics[0].rig
+	var right_foot := source_rig.global_transform * source_rig.get_bone_global_pose(5).origin
+	var left_foot := source_rig.global_transform * source_rig.get_bone_global_pose(11).origin
+	print("SHIHO FOOT ANKLES — ", right_foot.y, " / ", left_foot.y)
+	verify(minf(right_foot.y, left_foot.y) > -0.05 and maxf(right_foot.y, left_foot.y) < 0.28, "Shiho ankle positions stay in the floor contact band")
+	game.kit.quality = 0
+	game.lighting.adjust(game)
+	var all_shadow_disks_visible := true
+	for disk in game.lighting.disks:
+		all_shadow_disks_visible = all_shadow_disks_visible and disk.visible
+	verify(all_shadow_disks_visible, "contact shadows remain visible on low graphics quality")
+	game.kit.quality = 1
+	game.lighting.adjust(game)
 
 	var outfit := game.secondary.get_node_or_null("Outfit") as MeshInstance3D
 	verify(outfit != null, "Shiho Outfit mesh exists")

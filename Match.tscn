@@ -10,12 +10,12 @@
 [ext_resource type="Script" path="res://motion_detail.gd" id="9_motion"]
 [ext_resource type="Script" path="res://new_ring.gd" id="10_new_ring"]
 
-[sub_resource type="Environment" id="Day"]
+[sub_resource type="Environment" id="Night"]
 background_mode = 1
-background_color = Color(1,0.894,0.675,1)
+background_color = Color(0.02,0.04,0.09,1)
 ambient_light_source = 2
-ambient_light_color = Color(1,0.94,0.88,1)
-ambient_light_energy = 0.445
+ambient_light_color = Color(0.25,0.34,0.52,1)
+ambient_light_energy = 0.17
 tonemap_mode = 2
 tonemap_white = 4.2
 
@@ -23,12 +23,12 @@ tonemap_white = 4.2
 script = ExtResource("1_bout")
 
 [node name="World" type="WorldEnvironment" parent="."]
-environment = SubResource("Day")
+environment = SubResource("Night")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.84,2.128,0)
-light_color = Color(1,0.902,0.738,1)
-light_energy = 0.75
+light_color = Color(0.54,0.65,0.86,1)
+light_energy = 0.13
 light_specular = 0.54
 shadow_enabled = true
 shadow_bias = 0.026
@@ -38,8 +38,8 @@ directional_shadow_max_distance = 12.0
 
 [node name="Bounce" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.72,-0.46,0)
-light_color = Color(0.99,0.94,0.88,1)
-light_energy = 0.145
+light_color = Color(0.20,0.29,0.47,1)
+light_energy = 0.055
 light_specular = 0.12
 
 

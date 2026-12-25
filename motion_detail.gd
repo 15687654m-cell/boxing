@@ -40,6 +40,11 @@ var opponent: Skeleton3D
 
 func _ready():
 	if not Engine.is_editor_hint():
+		# Compress only the visible Rigify skin. Combat skeletons, hitboxes,
+		# animation timing and foot IK remain in their original coordinate space.
+		var visual_rig := get_node_or_null("Rigify") as Skeleton3D
+		if visual_rig != null:
+			visual_rig.scale = Vector3(0.96, 0.93, 0.96)
 		opponent=get_node("../Rocky/Skeleton3D")
 		transfer=preload("res://rigify_motion.gd").new(self)
 		for j in $Body.get_blend_shape_count():

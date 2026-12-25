@@ -97,9 +97,17 @@ func details():
 	verify(marks.x>.3 and marks.y>.3 and marks.z<.001,"nose and correct brow")
 	verify(kit.bruises[0].size()==2 and mat.get_shader_parameter("contact_a").w>.1,"local bruising develops")
 	verify(mat.get_shader_parameter("sweat")>.01,"sweat after work")
-	var tr=mat.get_shader_parameter("head_to_rest")
-	var reference=Vector3(0.,1.548,-.018)
-	verify((tr*head(b.dynamics[0]).origin).distance_to(reference)<.001,"marks track the head")
+	var tr: Transform3D = mat.get_shader_parameter("head_to_rest")
+	# Face marks are drawn on the visible Rigify skin. Its head bone may have
+	# a presentation-only scale, so compare against the same skeleton's actual
+	# bind/rest pose rather than a hard-coded height or the combat skeleton.
+	var face_rig := b.secondary.get_node("Rigify") as Skeleton3D
+	var face_joint := face_rig.find_bone("DEF-Head")
+	var visible_head := face_rig.global_transform * face_rig.get_bone_global_pose(face_joint)
+	var reference: Vector3 = face_rig.get_bone_global_rest(face_joint).origin
+	var mark_head_position: Vector3 = tr * visible_head.origin
+	print("Face mark head space ", mark_head_position, " expected rest ", reference)
+	verify(mark_head_position.distance_to(reference) < .001, "marks track the visible head")
 	b.toggle_play()
 	var t=kit.drip_clock
 	var score=b.hits.duplicate()
