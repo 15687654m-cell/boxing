@@ -19,10 +19,13 @@ func log_material_textures(label: String, material: Material) -> void:
 		if value is Texture2D:
 			var texture := value as Texture2D
 			var rid := texture.get_rid()
+			var dimensions := texture.get_size()
+			verify(dimensions.x > 0.0 and dimensions.y > 0.0 and rid.is_valid(),
+					"material texture has a valid RID and non-zero size: " + label + " / " + str(property_name))
 			print("MATERIAL_TEXTURE ", label, " property=", property_name,
 					" class=", texture.get_class(),
 					" path=", texture.resource_path,
-					" size=", texture.get_size(),
+					" size=", dimensions,
 					" rid_valid=", rid.is_valid(),
 					" local_to_scene=", texture.resource_local_to_scene,
 					" size_override=", texture.get("size_override"))
