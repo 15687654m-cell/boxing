@@ -43,9 +43,16 @@ func install(actor: Node) -> bool:
 	var instance := MeshInstance3D.new()
 	instance.name = "AnimeShortHair"
 	instance.mesh = hair_mesh
-	# The OBJ vertices are already in the character's skeleton-space coordinates.
-	# Convert them to the local space of the head-bone attachment.
-	instance.transform = rig.get_bone_global_rest(head_index).affine_inverse()
+	# The OBJ is authored in skeleton space, but its raw bounds are too broad
+	# for Shiho's head. Fit it to 78% around the head-bone rest origin, then
+	# convert skeleton-space coordinates into the attachment's local space.
+	var head_rest: Transform3D = rig.get_bone_global_rest(head_index)
+	var fit_scale := 0.78
+	var fit_transform := Transform3D(
+		Basis.from_scale(Vector3.ONE * fit_scale),
+		head_rest.origin * (1.0 - fit_scale)
+	)
+	instance.transform = head_rest.affine_inverse() * fit_transform
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	hair_material = _make_hair_material()
 	instance.material_override = hair_material
