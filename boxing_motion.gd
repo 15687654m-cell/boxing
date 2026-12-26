@@ -110,6 +110,19 @@ func body(d):
 	var dip=.019+.015*cos(r*2.)+.017*drive
 	var across=step_load+.018*wobble
 	var pitch=.029+tired*.050
+	if i==0:
+		# Two light knee compressions per weight transfer; shoulders follow.
+		var spring=cos(2.*r)
+		dip+=.011*spring*(1.-.5*tired)
+		yaw+=.056*sin(r-.34)
+		forward+=.022*sin(r+.47)
+	else:
+		# Upright balance over the hocks, with a deeper load before take-off.
+		pitch-=.084
+		yaw*=.53
+		roll*=.62
+		if travel.bound and travel.swing>=0:
+			dip+=.032*bell(travel.u,.15,.15)+.025*bell(travel.u,.87,.13)
 	var locked=0.
 	var t=b.clip_time
 	for e in cue:
@@ -122,6 +135,16 @@ func body(d):
 		locked=maxf(locked,1.-smoothstep(.043,.171,absf(age)))
 		if i==e[2]:
 			var power=1. if e[4] in ["hook","cross","up"] else .64
+			if i==0:
+				# Step into the lead, then roll back over the opposite hip.
+				forward+=.041*bell(age,-.122,.145)-.026*out
+				yaw-=direction*.11*bell(age,-.114,.127)
+				across-=direction*.027*out
+			else:
+				var stretch=bell(age,-.12,.154)+.75*bell(age,.165,.19)
+				dip+=.034*draw-.039*stretch
+				forward+=.049*stretch
+				pitch+=.068*stretch-.083*out
 			yaw+=direction*power*(.415*draw-.305*strike+.24*out)
 			forward+=power*(.058*strike-.099*draw-.064*out)
 			dip+=draw*(.105 if e[4] in ["up","body"] else .052)
@@ -156,6 +179,8 @@ func body(d):
 	if b.series.striking and i==b.series.defender:weight*=1.-.86*b.series.grip
 	var hip=d.rig.get_bone_pose_position(d.hip)
 	var shift=Vector3(f*forward,-dip,f*across)*weight
+	travel.hop=travel.flight()*weight
+	shift.y+=travel.hop
 	var base=d.pivot(hip,Basis(UP,yaw*.48*weight))
 	base.origin+=shift
 	var transform=d.pivot(hip,Basis.from_euler(Vector3(f*roll,yaw,-f*pitch)*weight))
