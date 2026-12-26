@@ -16,6 +16,18 @@ func check_actor(slots: Node, slot_name: String, clips: Array) -> Routine:
 	verify(actor != null, slot_name + " model loaded")
 	if actor == null:
 		return null
+	var rigs := actor.find_children("*", "Skeleton3D", true, false)
+	verify(rigs.size() == 1, slot_name + " has one skeleton")
+	if rigs.size() == 1:
+		var rig := rigs[0] as Skeleton3D
+		for side in ["L", "R"]:
+			var parent := rig.find_bone(side + "Hand")
+			verify(parent >= 0, slot_name + " hand")
+			for joint in ["Fingers", "Thumb"]:
+				var index := rig.find_bone(side + joint)
+				verify(index >= 0 and rig.get_bone_parent(index) == parent, slot_name + " " + side + joint)
+			var tips := rig.find_bone(side + "FingerTips")
+			verify(tips >= 0 and rig.get_bone_parent(tips) == rig.find_bone(side + "Fingers"), slot_name + " finger curl")
 	var meshes := actor.find_children("*", "MeshInstance3D", true, false)
 	verify(not meshes.is_empty() and actor.is_visible_in_tree(), slot_name + " has visible geometry")
 	for part in meshes:
@@ -27,6 +39,15 @@ func check_actor(slots: Node, slot_name: String, clips: Array) -> Routine:
 	for clip in clips:
 		var animation: Animation = routine.player.get_animation(clip) if routine.player.has_animation(clip) else null
 		verify(animation != null and animation.get_track_count() > 0, slot_name + " plays " + clip)
+		if animation != null:
+			var wrists := {}
+			for track in animation.get_track_count():
+				if animation.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+					continue
+				var bone := String(animation.track_get_path(track).get_concatenated_subnames())
+				if bone in ["LHand", "RHand"] and animation.track_get_key_count(track) > 1:
+					wrists[bone] = true
+			verify(wrists.size() == 2, slot_name + " animated wrists in " + clip)
 	verify(routine.player.current_animation == clips[0], slot_name + " starts in its routine")
 	return routine
 

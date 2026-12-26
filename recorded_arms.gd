@@ -268,13 +268,13 @@ func apply(d,b,layer):
 	var t=layer.sample_time(b.clip_time)
 	var clock=b.age+i*.63
 	var weight=layer.blend(d)
-	var style=1.
+	var style=layer.room(i)
 	for event in layer.cue:
 		style=minf(style,smoothstep(.042,.12,absf(t-event[0])))
 	for k in 2:
 		var pair=guard(d,k,clock)
 		var rest=Reference.guard(d,k,layer.rhythm[i])
-		var twist=rest[2]
+		var twist=rest[2]*style
 		overlay(pair,rest,style*(.88 if i else .76))
 		if layer.intensity[i]>.01:
 			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32))

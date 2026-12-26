@@ -92,12 +92,20 @@ func clock(dt):
 func blend(d):
 	return smoothstep(0.,maxf(d.fade,.08),b.clip_time) if d.fade>0. else 1.
 
+# Blend back to the braced stance as the back approaches a rope.
+# Free bobbing here can unload the cable before its recoil reaches the hips.
+func room(i):
+	if b.phase!="live" or not b.walk.moving:return 1.
+	var pos=b.walk.pos[i]
+	return 1.-smoothstep(2.28,2.67,maxf(absf(pos.x),absf(pos.z)))
+
 func body(d):
 	if d.falling or not fights():return
 	var i=d.id
 	var f=d.facing
 	var r=rhythm[i]
 	var drive=clampf(intensity[i],0.,1.)
+	var space=room(i)
 	var tired=1.-b.stamina[i]*.01
 	var wobble=sin(r*.53+.53*i)
 	var travel=feet[i]
@@ -113,16 +121,16 @@ func body(d):
 	if i==0:
 		# Two light knee compressions per weight transfer; shoulders follow.
 		var spring=cos(2.*r)
-		dip+=.011*spring*(1.-.5*tired)
-		yaw+=.056*sin(r-.34)
-		forward+=.022*sin(r+.47)
+		dip+=.011*space*spring*(1.-.5*tired)
+		yaw+=.056*space*sin(r-.34)
+		forward+=.022*space*sin(r+.47)
 	else:
 		# Upright balance over the hocks, with a deeper load before take-off.
-		pitch-=.084
-		yaw*=.53
-		roll*=.62
+		pitch-=.084*space
+		yaw*=1.-.47*space
+		roll*=1.-.38*space
 		if travel.bound and travel.swing>=0:
-			dip+=.032*bell(travel.u,.15,.15)+.025*bell(travel.u,.87,.13)
+			dip+=space*(.032*bell(travel.u,.15,.15)+.025*bell(travel.u,.87,.13))
 	var locked=0.
 	var t=b.clip_time
 	for e in cue:
@@ -137,14 +145,14 @@ func body(d):
 			var power=1. if e[4] in ["hook","cross","up"] else .64
 			if i==0:
 				# Step into the lead, then roll back over the opposite hip.
-				forward+=.041*bell(age,-.122,.145)-.026*out
-				yaw-=direction*.11*bell(age,-.114,.127)
-				across-=direction*.027*out
+				forward+=space*(.041*bell(age,-.122,.145)-.026*out)
+				yaw-=direction*space*.11*bell(age,-.114,.127)
+				across-=direction*space*.027*out
 			else:
 				var stretch=bell(age,-.12,.154)+.75*bell(age,.165,.19)
-				dip+=.034*draw-.039*stretch
-				forward+=.049*stretch
-				pitch+=.068*stretch-.083*out
+				dip+=space*(.034*draw-.039*stretch)
+				forward+=space*.049*stretch
+				pitch+=space*(.068*stretch-.083*out)
 			yaw+=direction*power*(.415*draw-.305*strike+.24*out)
 			forward+=power*(.058*strike-.099*draw-.064*out)
 			dip+=draw*(.105 if e[4] in ["up","body"] else .052)
@@ -179,7 +187,7 @@ func body(d):
 	if b.series.striking and i==b.series.defender:weight*=1.-.86*b.series.grip
 	var hip=d.rig.get_bone_pose_position(d.hip)
 	var shift=Vector3(f*forward,-dip,f*across)*weight
-	travel.hop=travel.flight()*weight
+	travel.hop=travel.flight()*weight*space
 	shift.y+=travel.hop
 	var base=d.pivot(hip,Basis(UP,yaw*.48*weight))
 	base.origin+=shift
