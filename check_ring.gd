@@ -43,6 +43,42 @@ func observe():
 	peak_tail=maxf(peak_tail,maxf(absf(end.x),absf(end.z)))
 	looked+=1
 
+func reference_poses():
+	const Ref=preload("res://reference_motion.gd")
+	for d in game.dynamics:
+		var low=1.
+		var high=-1.
+		var turns=Vector2(1.,-1.)
+		for frame in 121:
+			for k in 2:
+				var rest=Ref.guard(d,k,TAU*frame/120.)
+				var y=rest[0].y*d.arms.length_a+rest[1].y*d.arms.length_b
+				low=minf(low,y)
+				high=maxf(high,y)
+				var dt=-.36+frame/150.
+				var shot=Ref.strike(d,k,[0.,"hit",d.id,4.,"jab",1],dt)
+				for pair in [rest,shot]:
+					verify(pair[0].is_normalized() and pair[1].is_normalized(),"unit arm directions")
+					verify(pair[0].angle_to(pair[1])<deg_to_rad(152.),"arm flexion")
+				turns.x=minf(turns.x,shot[2])
+				turns.y=maxf(turns.y,shot[2])
+		verify(high-low>.04 and turns.y-turns.x>.20,"guard and wrist articulation")
+		if d.id==0:
+			verify(low>-.14 and high<.14,"chest guard")
+		else:
+			verify(high<-.19,"paws below chest")
+			for k in 2:
+				var reach=Ref.strike(d,k,[0.,"hit",1,4.,"jab",1],-.07)
+				verify(reach[1].y>.44,"both forearms rise together")
+	var step=preload("res://boxing_steps.gd").new()
+	step.swing=1
+	step.seconds=.18
+	step.bound=true
+	step.u=.51
+	verify(step.flight()>.015 and step.flight()<.023,"short hop")
+	step.u=1.
+	verify(is_zero_approx(step.flight()),"landing")
+
 func corner_steering():
 	game.reset_match()
 	game.start_round()
@@ -174,6 +210,7 @@ func run():
 	game.audio.enabled=false
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
+	reference_poses()
 	corner_steering()
 	walls()
 	mood()

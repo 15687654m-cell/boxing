@@ -12,6 +12,8 @@ var last_foot=-1
 var u=0.
 var seconds=0.
 var clearance=0.
+var hop=0.
+var bound=false
 var valid=false
 var settled=0.
 const BANK=preload("res://assets/BoxingArms.res")
@@ -36,7 +38,17 @@ func recorded_lift():
 	return clampf(rise/maxf(.01,top),0.,1.)
 
 
+# On a long forward step Rocky briefly leaves the canvas with both feet.
+# The same ballistic displacement drives hips and feet. Other steps keep
+# a stationary support, including retreats and changes of direction.
+func flight():
+	if not bound or swing<0:return 0.
+	var at=clampf(u-.16,0.,.70)
+	return .5*9.81*seconds*seconds*at*(.70-at)
+
 func reset():
+	hop=0.
+	bound=false
 	take=""
 	take_weight=0.
 	valid=false
@@ -98,6 +110,7 @@ func plant(d,b,dt):
 			if d.id:seconds*=.96
 			var target=aim[leg]+velocity*(seconds*.78)
 			landing=origin+(target-origin).limit_length(.45)
+			bound=d.id==1 and swing==1 and take=="Advance" and (landing-origin).dot(fore)>.135
 			clearance=clampf(landing.distance_to(origin)*.205,.030,.082)*(.78 if d.id else 1.)
 	if swing>=0:
 		u=minf(1.,u+dt/seconds)
@@ -130,6 +143,6 @@ func plant(d,b,dt):
 		if ray.length()>max_span:
 			foot=hip.slide(UP)+ray.limit_length(max_span)
 			planted[k]=foot
-		foot.y=height[k]+lift
+		foot.y=height[k]+lift+hop
 		var pole=Vector3(d.facing*.59,-.14,d.facing*side*.17)
 		d.steps.align(j,thigh,inv*foot,pole,.44 if d.id else .87)

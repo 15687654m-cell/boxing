@@ -1,6 +1,8 @@
 extends Node3D
 ## Both AnimationPlayers are advanced on a single clock. A clip contains a
 ## short exchange. Round progression and the choice of exchange happen here.
+signal heavy_hit
+
 const Dynamics = preload("res://impact_motion.gd")
 const DEMO_CLIPS = ["R_Body","Clinch","H_Cross","Rest","R_Probe","R_OneTwo","R_Hook","H_Uppercut"]
 const DRILLS = [
@@ -460,6 +462,9 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 	if not block:
 		if in_series:series.last_hit=event
 		health[b]=maxf(1. if in_series else 0.,health[b]-value)
+		# Use the confirmed impulse before the round's damage multiplier.
+		if impulse > 6.0:
+			heavy_hit.emit()
 	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)

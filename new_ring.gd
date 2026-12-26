@@ -4,8 +4,8 @@ const FILE := "res://creed_rooftop.glb"
 const LIFT := 0.0 # The GLB canvas and combat floor are both at Y=0.
 const HIDE: Array[String] = []
 const NPC_SLOTS := [
-	{"name": "Bartender", "asset": "res://npcs/bartender.glb", "position": Vector3(7.2, -1.0, -7.2), "yaw": PI},
-	{"name": "LoungeSpectator", "asset": "res://npcs/lounge_spectator.glb", "position": Vector3(8.1, -0.10, 1.0), "yaw": 1.47},
+	{"name": "Bartender", "asset": "res://npcs/bartender.glb", "position": Vector3(5.6, -1.0, -8.0), "yaw": 0.0},
+	{"name": "LoungeSpectator", "asset": "res://npcs/lounge_spectator.glb", "position": Vector3(8.04, -1.0, 1.01), "yaw": -1.224},
 	{"name": "TableSpectator", "asset": "res://npcs/table_spectator.glb", "position": Vector3(-7.5, -1.0, 5.0), "yaw": -0.98}
 ]
 
@@ -67,25 +67,30 @@ func _create_npc_slots() -> void:
 		anchor.set_meta("asset_path", definition["asset"])
 		slots.add_child(anchor)
 
-		# Optional until each downloaded, licensed model is added to res://npcs/.
+		# The table seat stays vacant until its optional model is supplied.
 		var asset_path: String = definition["asset"]
-		if not ResourceLoader.exists(asset_path):
+		var character := open_model(asset_path)
+		if character == null:
+			if anchor.name != "TableSpectator" or FileAccess.file_exists(asset_path):
+				push_warning("NPC slot %s: failed to load %s" % [anchor.name, asset_path])
 			continue
-		var packed := load(asset_path) as PackedScene
-		if packed == null:
-			push_warning("NPC slot %s: failed to load %s" % [anchor.name, asset_path])
-			continue
-		var character := packed.instantiate()
 		character.name = "Character"
 		anchor.add_child(character)
 		for part in character.find_children("*", "MeshInstance3D", true, false):
-			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var brain := preload("res://npc.gd").new()
+		brain.name = "Routine"
+		brain.game = get_parent()
+		brain.bartender = definition["name"] == "Bartender"
+		character.add_child(brain)
 
 # Hundreds of small objects cost one draw call each, for every shadowed light.
 # Join everything that shares a material into one mesh.
 func merge(model: Node3D) -> void:
 	var tools := {}
 	var parts := model.find_children("*", "MeshInstance3D", true, false)
+	# The canvas has its own material. Keep its transform for floor alignment.
+	parts.erase(model.find_child("S_ArenaRing_Canvas_197", true, false))
 	var into := model.global_transform.affine_inverse()
 	for part in parts:
 		var place: Transform3D = into * part.global_transform
@@ -118,16 +123,16 @@ func merge(model: Node3D) -> void:
 		part.get_parent().remove_child(part)
 		part.queue_free()
 
-func open_model() -> Node3D:
-	if ResourceLoader.exists(FILE):
-		var packed := load(FILE) as PackedScene
+func open_model(path: String = FILE) -> Node3D:
+	if ResourceLoader.exists(path):
+		var packed := load(path) as PackedScene
 		if packed != null:
 			return packed.instantiate() as Node3D
 	# Fallback for a fresh checkout before the GLB import cache exists.
-	if FileAccess.file_exists(FILE):
+	if FileAccess.file_exists(path):
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()
-		if document.append_from_file(FILE, state) == OK:
+		if document.append_from_file(path, state) == OK:
 			return document.generate_scene(state) as Node3D
 	return null
 
