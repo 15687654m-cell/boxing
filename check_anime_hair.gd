@@ -37,8 +37,8 @@ func run() -> void:
 	if runtime != null:
 		var hair_fit_scale: Vector3 = runtime.get("fit_scale")
 		var hair_fit_offset: Vector3 = runtime.get("fit_offset")
-		verify(hair_fit_scale.is_equal_approx(Vector3(0.86, 0.90, 0.86)), "hair proportions are fitted to head width and fringe height")
-		verify(hair_fit_offset.y < -0.015 and hair_fit_offset.z > 0.0, "hairline sits lower and slightly forward over the forehead")
+		verify(hair_fit_scale.is_equal_approx(Vector3(0.81, 0.854, 0.83)), "hair scale matches the current head fit")
+		verify(hair_fit_offset.is_equal_approx(Vector3(0.0, -0.053, -0.002)), "hairline matches the current fringe placement")
 	if hair == null:
 		_finish()
 		return

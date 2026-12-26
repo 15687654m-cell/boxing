@@ -91,6 +91,11 @@ func adjust(b) -> void:
 	if q != quality:
 		quality = q
 		get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+		# Cheaper presets: lower 3D resolution and fewer lamps.
+		get_viewport().scaling_3d_scale = [0.77, 0.9, 1.0][q]
+		for i in interior_lights.size():
+			interior_lights[i].visible = q == 2 or i in [0, 1, 4]
+		fighter_lights[1].visible = q > 0
 		# Contact shadows are useful even on the lowest graphics preset.
 		for obj in disks:
 			obj.visible = true

@@ -20,7 +20,7 @@ func go():
 	var count=0
 	for i in 3:
 		h.buttons.Quality.pressed.emit()
-		verify(b.kit.quality==(i+2)%3 and v.msaa_3d==1+b.kit.quality,"quality")
+		verify(b.kit.quality==(i+2)%3 and v.msaa_3d==[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][b.kit.quality],"quality")
 		var energy=b.get_node("Sun").light_energy
 		b.lighting.adjust(b)
 		verify(b.get_node("Sun").light_energy==energy,"lighting stable")
