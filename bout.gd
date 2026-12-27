@@ -764,6 +764,7 @@ func pose_frame(elapsed):
 			dyn.finish_pose(clip_time,elapsed,false)
 		pose_updated = false
 		contacts.solve(elapsed)
+		roo.resolve_kick()
 		series.watch()
 	if phase=="break":audio.seat_motion(motion_layer.poses.seating,active_speed)
 	ropes.update(elapsed)

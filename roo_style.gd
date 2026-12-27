@@ -1,13 +1,14 @@
 extends RefCounted
 ## Extra movement in open play. Paired clinches retain their own IK and
 ## the non-scoring tail push from roo_exchange.gd.
+const Contact = preload("res://contact_solver.gd")
 const KICKS := true
 const KICK_TIME := 1.15
 const KICK_DAMAGE := 6.0
 var b
 var rng := RandomNumberGenerator.new()
 var kick := -1.0
-var landed := false
+var resolved := false
 var next_kick := 6.0
 var tall := 0.0
 var tail_support = preload("res://roo_exchange.gd").new()
@@ -20,7 +21,7 @@ func reset() -> void:
 	rng.seed = (b.rng.seed ^ 71337) + b.round_id
 	next_kick = b.age + 6.0
 	kick = -1.0
-	landed = false
+	resolved = false
 	tall = 0.0
 
 func apply(d, dt: float) -> void:
@@ -45,6 +46,13 @@ func apply(d, dt: float) -> void:
 	var hips := rig.get_bone_pose_position(d.hip)
 	var rear := smoothstep(0.0, 0.34, kick) * (1.0 - smoothstep(0.75, KICK_TIME, kick))
 	var strike := smoothstep(0.25, 0.5, kick) * (1.0 - smoothstep(0.6, 0.95, kick))
+	var foe = b.dynamics[0]
+	var target: Vector3 = foe.actor.transform * foe.rig.get_bone_pose_position(foe.hip)
+	if rear > 0.0:
+		# Hop into range before extending the legs. A retreat can still
+		# outrun the bounded approach, in which case there is no hit.
+		var gap: float = (d.actor.transform * hips).x - target.x
+		d.actor.position.x -= rear * clampf(gap - 1.06, 0.0, 0.87)
 	var chest: Transform3D = d.pivot(hips, Basis(Vector3.FORWARD, 0.16 * tall + 0.39 * rear))
 	d.move_bones(d.torso_bones, chest)
 	d.move_bones(d.head_bones, chest)
@@ -56,7 +64,9 @@ func apply(d, dt: float) -> void:
 			# length-preserving knee solver as the paired push.
 			var j := 69 + k * 12
 			var foot := rig.get_bone_pose_position(j + 2)
-			var goal := hips + Vector3(-0.77, 0.08, -0.13 if k == 0 else 0.13)
+			var goal := hips + Vector3(-0.77, 0.08, -0.09 if k == 0 else 0.09)
+			goal.z += clampf(target.z - hips.z, -0.14, 0.14)
+			goal.y = clampf(target.y + 0.12, hips.y, hips.y + 0.24)
 			var pole := Vector3(-0.63, 0.81, -0.15 if k == 0 else 0.15)
 			d.steps.align(j, rig.get_bone_pose_position(j), foot.lerp(goal, strike), pole, strike)
 			var ankle := rig.get_bone_pose_position(j + 2)
@@ -73,7 +83,7 @@ func _timers(dt: float) -> void:
 		var window: float = (b.Motion.BOOK.Guard.duration - b.clip_time) / b.clip_rate
 		if gap > 1.0 and gap < 2.2 and b.stamina[1] > 18.0 and b.remaining > 2.0 and window >= KICK_TIME:
 			kick = 0.0
-			landed = false
+			resolved = false
 			next_kick = b.age + rng.randf_range(7.0, 13.0)
 			b.stamina[1] = maxf(0.0, b.stamina[1] - 7.0)
 			b.audio.cue("swing", b.active_speed, 0.5)
@@ -82,11 +92,23 @@ func _timers(dt: float) -> void:
 		kick = -1.0
 		return
 	kick += dt
-	if not landed and kick >= 0.5:
-		landed = true
-		_hit()
 	if kick >= KICK_TIME:
 		kick = -1.0
+
+# Wait for the final skinned-foot and torso capsules, after body separation.
+func resolve_kick() -> void:
+	if resolved or kick < 0.5 or b.phase != "live" or b.current != "Guard":
+		return
+	resolved = true
+	for foot in b.contacts.core[1]:
+		if foot.skin_bone not in [71, 83]:
+			continue
+		for torso in b.contacts.core[0]:
+			if torso.skin_bone not in [0, 1]:
+				continue
+			if Contact.offset(foot, torso).length() <= foot.r + torso.r + Contact.TOUCH:
+				_hit()
+				return
 
 func _hit() -> void:
 	var line: Vector3 = b.walk.pos[0] - b.walk.pos[1]

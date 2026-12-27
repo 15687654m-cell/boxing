@@ -27,8 +27,8 @@ jobs:
           Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
             Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
-            --resolution 832x468 --fixed-fps 20 --write-movie "$RUNNER_TEMP/fight.avi" \
-            --quit-after 525 -s res://scripts/record_fight.gd |& tee "$RUNNER_TEMP/fight.log"
+            --resolution 1280x720 --fixed-fps 30 --write-movie "$RUNNER_TEMP/fight.avi" \
+            --quit-after 775 -s res://scripts/record_fight.gd |& tee "$RUNNER_TEMP/fight.log"
           grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/fight.log"
           if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/fight.log"; then exit 1; fi
           ffmpeg -loglevel warning -y -i "$RUNNER_TEMP/fight.avi" -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 160k -movflags +faststart fight-v2.mp4

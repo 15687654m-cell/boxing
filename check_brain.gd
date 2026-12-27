@@ -86,7 +86,15 @@ func fight_v2(b):
 	b.advance_frame(0.55)
 	var d = b.dynamics[1]
 	verify(d.rig.get_bone_pose_position(71).y > 0.5 and d.rig.get_bone_pose_position(83).y > 0.5, "both hind feet lift")
-	verify(b.roo.landed and b.hits[1] <= 1, "one kick attempt")
+	verify(b.roo.resolved and b.hits[1] <= 1, "one kick attempt")
+	var score = b.hits.duplicate()
+	for zone in b.contacts.core[1]:
+		zone.a += Vector3.RIGHT * 3.0
+		zone.b += Vector3.RIGHT * 3.0
+	for attempt in 15:
+		b.roo.resolved = false
+		b.roo.resolve_kick()
+	verify(b.hits == score, "out-of-reach kick cannot score")
 	b.reset_match()
 	verify(b.roo.kick < 0 and b.roo.next_kick == 6.0, "rematch resets kick")
 	b.start_round()
