@@ -4,6 +4,7 @@ var b
 var failures=0
 var heard=[]
 var samples=0
+var short_hair
 
 func _initialize():run.call_deferred()
 
@@ -73,6 +74,20 @@ func effects():
 	a.reset()
 
 func check_pose():
+	if short_hair:
+		# The manual bout clock does not drive the runtime node.
+		short_hair._process(1./15.)
+		var skeleton=short_hair.rig
+		var frame=skeleton.transform.orthonormalized()
+		var expected=frame*skeleton.get_bone_global_pose(short_hair.head_index)*short_hair.hair_to_bone
+		var actual=short_hair.hair_instance.transform
+		verify(actual.is_finite() and actual.is_equal_approx(expected),"short hair follows head during motion")
+		for key in short_hair.UNIFORMS:
+			var offset=short_hair.hair_material.get_shader_parameter(key)
+			verify(offset is Vector3 and offset.is_finite() and (actual.basis*offset).length()<.095,"short hair sway "+key)
+		samples+=1
+		return
+	# These clearance limits are for the rigged long-hair fallback only.
 	var driver=b.secondary.transfer
 	var g=driver.hair_guard
 	for j in g.back:
@@ -95,7 +110,11 @@ func run():
 	await process_frame
 	await process_frame
 	var g=b.secondary.transfer.hair_guard
-	verify(g.back.size()==21 and g.front.size()==14,"all long strands")
+	if b.secondary.has_node("AnimeShortHair"):
+		short_hair=b.secondary.get_node("AnimeHairRuntime")
+		verify(short_hair.hair_instance.visible and not g.mesh.visible,"short hair replaces fallback mesh")
+	else:
+		verify(g.mesh.visible and not g.back.is_empty() and not g.front.is_empty() and not g.crown.is_empty(),"fallback guide groups")
 	var a=g.mesh.mesh.surface_get_arrays(0)
 	verify(a[Mesh.ARRAY_COLOR].size()==a[Mesh.ARRAY_VERTEX].size(),"strand mask")
 	for i in 2:

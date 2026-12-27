@@ -1,6 +1,6 @@
 extends RefCounted
-## One decision per exchange. Classic keeps the original pool thresholds and
-## the original rng order. Other styles only change weights.
+## One decision per exchange. Rope pressure can override the style choice.
+## Record the final move once, after any override.
 const WEIGHTS = {
 	"Классика": {
 		"tired": 28.0,
@@ -70,6 +70,9 @@ func choose(game, i) -> String:
 	var style = style_of(game, i)
 	var choice = _classic(game, i) if style == "Классика" else _styled(game, i, style)
 	choice = _on_the_ropes(game, i, choice)
+	if style != "Классика":
+		answered[i] = last_pool in ["EVASIONS", "BLOCKS"]
+	_note(choice)
 	game.previous[i] = choice
 	_remember(i, choice, style)
 	return choice
@@ -83,8 +86,10 @@ func _on_the_ropes(game, i, choice) -> String:
 	if maxf(absf(other.x), absf(other.z)) < 2.3 or game.rng.randf() > 0.5:
 		return choice
 	if i == walk.boss and game.stamina[i] > 30.0:
+		last_pool = "COMBOS"
 		return game.COMBOS[game.rng.randi_range(0, game.COMBOS.size() - 1)]
 	if i != walk.boss:
+		last_pool = "BLOCKS"
 		return game.BLOCKS[game.rng.randi_range(0, game.BLOCKS.size() - 1)]
 	return choice
 
@@ -108,7 +113,7 @@ func _classic(game, i) -> String:
 	var options = pool.duplicate()
 	options.erase(game.previous[i])
 	var choice = options[game.rng.randi_range(0, options.size() - 1)]
-	_note(pool_name, choice)
+	last_pool = pool_name
 	return choice
 
 func _styled(game, i, style) -> String:
@@ -125,8 +130,7 @@ func _styled(game, i, style) -> String:
 	for move in options:
 		masses_move.append(_move_bias(game, i, style, move))
 	var choice = _weighted(game, options, masses_move)
-	answered[i] = pool_name == "EVASIONS" or pool_name == "BLOCKS"
-	_note(pool_name, choice)
+	last_pool = pool_name
 	return choice
 
 func _pool_bias(game, i, style, pool_name, tired) -> float:
@@ -189,9 +193,8 @@ func _weighted(game, names, masses) -> String:
 			return names[k]
 	return names[0]
 
-func _note(pool_name, choice):
-	last_pool = pool_name
-	pool_counts[pool_name] = int(pool_counts.get(pool_name, 0)) + 1
+func _note(choice):
+	pool_counts[last_pool] = int(pool_counts.get(last_pool, 0)) + 1
 	move_counts[choice] = int(move_counts.get(choice, 0)) + 1
 	exchanges += 1
 
