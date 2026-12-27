@@ -491,6 +491,9 @@ func _draw():
 	var rest=game.phase=="break"
 	var label="РАУНД  %d / %d"%[game.round_id,game.max_rounds]
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
+	if game.demo and game.program==game.ROO_DRILLS and game.phase=="live" and game.demo_index>0:
+		var names={"R_Jab":"ДЖЕБ","R_OneTwo":"ДВОЙКА","H_Cross":"ОТВЕТ ШИХО","RooKick":"УДАР ЛАПАМИ","H_Jab":"ДЖЕБ ШИХО"}
+		label=names.get(game.program[game.demo_index-1],label)
 	if game.series.striking:label="У КАНАТОВ"
 	if game.phase=="study":label="МОКАП"
 	if game.phase=="clinch" and game.motion_layer.clinch.roo.style:

@@ -195,6 +195,12 @@ func body(d):
 		dip+=.087*bell(t,b.series.strikes[1][0]-.19,.28)
 	# Return exactly to the paired contact pose before the leather is tested.
 	weight*=1.-locked
+	if i:
+		var roo=b.roo.motion
+		roo.prepare(b,travel.air,custom,space)
+		pitch+=roo.body.x
+		yaw+=roo.body.y
+		dip-=roo.body.z
 	if b.series.striking and i==b.series.defender:weight*=1.-.86*b.series.grip
 	var hip=d.rig.get_bone_pose_position(d.hip)
 	var shift=Vector3(f*forward,-dip,f*across)*weight
@@ -217,6 +223,8 @@ func body(d):
 	var skull=d.rig.get_bone_pose_position(d.skull)
 	var chin=d.pivot(skull-UP*.125,Basis.from_euler(Vector3(-f*roll*.37,-yaw*.7,-f*.092)*weight))
 	d.move_bones(d.head_bones,transform*chin)
+	if i and not custom:
+		b.roo.motion.expression(d,b.roo.motion.face*weight)
 	for k in 2:
 		d.move_bones(d.left_arm if k else d.right_arm,transform)
 		d.hands[k].transform=transform*d.hands[k].transform
@@ -236,7 +244,7 @@ func balance_tail(d,base,hop,weight,r):
 		prev=bone.origin
 		var u=(j-93)/20.
 		var target=prev+delta*(1.-smoothstep(0.,.84,u))
-		target.y+=hop*.52*smoothstep(.22,.96,u)
+		target.y+=(hop*.52-b.roo.motion.guard.z*.39*weight)*smoothstep(.22,.96,u)
 		target.z+=.072*weight*u*u*sin(.71*r-2.9*u)
 		var length=segment.length()
 		if length<.00001:
