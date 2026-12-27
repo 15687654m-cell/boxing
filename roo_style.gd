@@ -11,6 +11,7 @@ var kick := -1.0
 var resolved := false
 var next_kick := 6.0
 var tall := 0.0
+var motion = preload("res://rocky_motion.gd").new()
 var tail_support = preload("res://roo_exchange.gd").new()
 
 func _init(game) -> void:
@@ -18,6 +19,7 @@ func _init(game) -> void:
 	tail_support.style = b.Roo.PUSH
 
 func reset() -> void:
+	motion.clear()
 	rng.seed = (b.rng.seed ^ 71337) + b.round_id
 	next_kick = b.age + 6.0
 	kick = -1.0
@@ -31,11 +33,17 @@ func apply(d, dt: float) -> void:
 			for k in 2:
 				var t: float = b.phase_time * 11.0 + k * PI
 				d.hands[k].position += Vector3(-0.03 * cos(t), 0.04 * sin(t), 0.0) * b.motion_layer.lock
-	if b.demo or b.phase != "live" or b.series.active or d.falling:
+	var drill: bool = b.demo and b.demo_index > 0 and b.current == "Guard" and b.program[b.demo_index - 1] == "RooKick"
+	if (b.demo and not drill) or b.phase != "live" or b.series.active or d.falling:
 		kick = -1.0
 		tall = 0.0
 		return
-	_timers(dt)
+	if drill:
+		kick = b.clip_time / b.clip_rate - 0.34
+		if kick < 0.0 or kick >= KICK_TIME:
+			kick = -1.0
+	else:
+		_timers(dt)
 	# Work on this tick's fresh pose, before glove IK and rope confinement.
 	# Do not rotate a recorded punch or its target out of alignment.
 	var guarding: bool = b.current == "Guard"
@@ -45,7 +53,21 @@ func apply(d, dt: float) -> void:
 	var rig: Skeleton3D = d.rig
 	var hips := rig.get_bone_pose_position(d.hip)
 	var rear := smoothstep(0.0, 0.34, kick) * (1.0 - smoothstep(0.75, KICK_TIME, kick))
-	var strike := smoothstep(0.25, 0.5, kick) * (1.0 - smoothstep(0.6, 0.95, kick))
+	# Keep the approach and the contact test on their gameplay clocks.
+	# The CC0 take supplies the early knee tuck, snap and retraction.
+	var strike := 0.0
+	var tuck := 0.0
+	var lean := 0.0
+	var ankle_turn := 0.0
+	if kick >= 0.0:
+		var frame := kick * 56.0 if kick <= 0.5 else 28.0 + 32.0 * (kick - 0.5) / (KICK_TIME - 0.5)
+		var key: Array = motion.sample("Tail_Kick", frame)
+		var foot_key: Vector3 = key[3]
+		strike = smoothstep(0.012, 0.548, foot_key.x)
+		tuck = maxf(smoothstep(-0.53, -0.22, foot_key.y), smoothstep(0.01, 0.17, foot_key.x)) * (1.0 - strike)
+		ankle_turn = smoothstep(-0.06, 0.22, foot_key.z) * strike
+		lean = -key[0].x * 0.70
+		motion.expression(d, key[1] * Vector3(0.68, 0.72, 0.72))
 	var foe = b.dynamics[0]
 	var target: Vector3 = foe.actor.transform * foe.rig.get_bone_pose_position(foe.hip)
 	if rear > 0.0:
@@ -53,13 +75,13 @@ func apply(d, dt: float) -> void:
 		# outrun the bounded approach, in which case there is no hit.
 		var gap: float = (d.actor.transform * hips).x - target.x
 		d.actor.position.x -= rear * clampf(gap - 1.06, 0.0, 0.87)
-	var chest: Transform3D = d.pivot(hips, Basis(Vector3.FORWARD, 0.16 * tall + 0.39 * rear))
+	var chest: Transform3D = d.pivot(hips, Basis(Vector3.FORWARD, 0.16 * tall + 0.25 * rear + lean))
 	d.move_bones(d.torso_bones, chest)
 	d.move_bones(d.head_bones, chest)
 	for k in 2:
 		d.move_bones(d.right_arm if k == 0 else d.left_arm, chest)
 		d.hands[k].transform = chest * d.hands[k].transform
-		if strike > 0.0:
+		if strike + tuck > 0.0:
 			# The flat Rocky rig has two twelve-bone legs. Use the same
 			# length-preserving knee solver as the paired push.
 			var j := 69 + k * 12
@@ -68,9 +90,11 @@ func apply(d, dt: float) -> void:
 			goal.z += clampf(target.z - hips.z, -0.14, 0.14)
 			goal.y = clampf(target.y + 0.12, hips.y, hips.y + 0.24)
 			var pole := Vector3(-0.63, 0.81, -0.15 if k == 0 else 0.15)
-			d.steps.align(j, rig.get_bone_pose_position(j), foot.lerp(goal, strike), pole, strike)
+			var folded := hips + Vector3(-0.17, -0.30, -0.13 if k == 0 else 0.13)
+			var aim := foot + (folded - foot) * tuck + (goal - foot) * strike
+			d.steps.align(j, rig.get_bone_pose_position(j), aim, pole, minf(1.0, tuck + strike))
 			var ankle := rig.get_bone_pose_position(j + 2)
-			d.move_bones(range(j + 2, j + 12), d.pivot(ankle, Basis(Vector3.FORWARD, strike)))
+			d.move_bones(range(j + 2, j + 12), d.pivot(ankle, Basis(Vector3.FORWARD, ankle_turn + 0.32 * tuck)))
 	if rear > 0.0:
 		# Plant the tail using the curved chain from the existing push.
 		tail_support.tail(d, Vector3.ZERO, 1.73 + kick * 1.085 / KICK_TIME)
@@ -97,7 +121,7 @@ func _timers(dt: float) -> void:
 
 # Wait for the final skinned-foot and torso capsules, after body separation.
 func resolve_kick() -> void:
-	if resolved or kick < 0.5 or b.phase != "live" or b.current != "Guard":
+	if b.demo or resolved or kick < 0.5 or b.phase != "live" or b.current != "Guard":
 		return
 	resolved = true
 	for foot in b.contacts.core[1]:
