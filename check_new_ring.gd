@@ -83,6 +83,40 @@ func check_reactions(game, slots: Node) -> void:
 			npc._process(2.6)
 			verify(npc.player.current_animation != "cheer", "routine resumes after " + phase)
 
+func check_fighter(game) -> void:
+	var model = game.get_node_or_null("Rapi")
+	verify(model != null and model.body != null and model.face != null, "Rapi loaded")
+	if model == null or model.body == null or model.face == null:
+		return
+	var actor = game.secondary
+	var rig = actor.get_node("Rigify")
+	for key in ["Body", "Outfit", "Hair", "AnimeShortHair", "Tongue"]:
+		verify(not actor.get_node(key).is_visible_in_tree(), "no duplicate mesh " + key)
+	for key in ["LeftGlove", "RightGlove"]:
+		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "visible glove " + key)
+	for mesh in [model.body, model.face]:
+		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rigify")
+		for i in mesh.skin.get_bind_count():
+			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
+	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
+	verify(model.hair.get_bone_count() == 8 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
+	verify(not model.fabric.get_shader_parameter("bare_torso") and not model.fabric.get_shader_parameter("bare_lower"), "complete Rapi outfit")
+	var previous = game.kit.outfit
+	game.kit.set_outfit(2, false)
+	verify(model.fabric.get_shader_parameter("team_color") == Color(game.kit.COLORS[2]), "outfit swatch")
+	game.kit.set_outfit(previous, false)
+	for mode in [7, 0]:
+		game.camera.choose(mode)
+		game.camera.update_view(game, 0.1)
+		verify(game.camera.get_cull_mask_value(2) == (mode != 7), "first-person head mask")
+	var paused_before = game.paused
+	game.paused = true
+	var clock_before = model.clock
+	model._process(0.1)
+	verify(model.clock == clock_before, "facial animation pauses")
+	game.paused = paused_before
+	print("RAPI — ",model.body.skin.get_bind_count()," binds, ",model.face.get_blend_shape_count()," expressions")
+
 func run() -> void:
 	var packed := load("res://Match.tscn") as PackedScene
 	verify(packed != null, "Match scene loads")
@@ -189,6 +223,7 @@ func run() -> void:
 			verify(material.get_shader_parameter("bare_lower") == true, "lower outfit clipping enabled")
 			verify(is_equal_approx(float(material.get_shader_parameter("bare_lower_cut")), 1.02), "lower clip threshold")
 
+	check_fighter(game)
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
 	game.queue_free()

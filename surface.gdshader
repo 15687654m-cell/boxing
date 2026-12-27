@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode world_vertex_coords, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
 uniform vec4 albedo : source_color = vec4(1.);
+uniform bool solid_color=false;
 uniform bool hair=false;
 uniform bool skin_surface=false;
 uniform bool custom_color=false;
@@ -172,7 +173,7 @@ void fragment() {
 	if (fabric && ((bare_torso && world_pos.y>bare_torso_cut) || (bare_lower && world_pos.y<bare_lower_cut))) {discard;}
 	if (omit.w>0.0 && distance(world_pos,omit.xyz)<omit.w) {discard;}
 	if (athlete && omit.w>0. && UV2.y>.5) { discard; }
-	vec4 tex = texture(atlas, UV);
+	vec4 tex = solid_color ? vec4(1.) : texture(atlas, UV);
 	if (athlete && tex.a<.38){discard;}
 	vec3 c=tex.rgb*albedo.rgb;
 	float kit_mask=fabric ? UV2.x : 0.;

@@ -18,6 +18,7 @@ func run():
 		quit(1)
 		return
 	print("RAPI ",r.body.mesh.get_surface_count()," ",r.face.mesh.get_surface_count()," ",r.hair.get_bone_count())
+	b.hud.visible = false
 	b.toggle_play()
 	var out = OS.get_environment("RUNNER_TEMP") + "/stills/"
 	DirAccess.make_dir_recursive_absolute(out)
@@ -28,6 +29,13 @@ func run():
 			for view in ([0,5] if frame in [0,51,194,642] else [5]):
 				b.camera.choose(view)
 				b.camera.update_view(b, 2.0)
+				if view == 5:
+					var d = b.dynamics[0]
+					var skull = d.rig.global_transform * d.rig.get_bone_pose(2)
+					var point = skull.origin - Vector3.UP*0.16
+					b.camera.global_position = point + (b.pair.basis * Vector3(1.0, 0.21, 0.78)).normalized()*1.52
+					b.camera.look_at(point)
+					b.camera.reset_physics_interpolation()
 				await process_frame
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_jpg(out+str(frame)+"_"+str(view)+".jpg",0.97)

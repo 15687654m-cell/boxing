@@ -34,7 +34,6 @@ var face
 var body
 var fabric
 var skin_mat
-var white
 var shapes=[]
 var weights=[]
 var chains=[]
@@ -53,7 +52,7 @@ func _ready():
 	game=get_parent()
 	actor = game.get_node("Formation/Boxer")
 	var skeleton = actor.get_node("Rigify")
-	var asset = load(FILE)
+	var asset = load(FILE) if ResourceLoader.exists(FILE) else null
 	if not asset or not asset.has_meta("packed"):
 		push_warning("Missing Rapi asset. Using the original fighter.")
 		return
@@ -95,9 +94,6 @@ func _ready():
 			hair_skin.add_named_bind(title,Transform3D(Basis(),-points[j]))
 		chains.append(chain)
 	hair.reset_bone_poses()
-	var image = Image.create(2, 2, false, Image.FORMAT_RGBA8)
-	image.fill(Color.WHITE)
-	white = ImageTexture.create_from_image(image)
 	var meshes=[ArrayMesh.new(),ArrayMesh.new(),ArrayMesh.new()] # body, face, hair
 	# The targets are whole positions, so the mode must be "normalized".
 	# (The default adds them on top, which blew the face up to a giant size.)
@@ -171,12 +167,12 @@ func material_for(role: String, color: Color) -> Material:
 		# kit.face_marks writes to this same material for both face and torso.
 		if skin_mat == null:
 			skin_mat = actor.get_node("Body").material_override
-			skin_mat.set_shader_parameter("atlas", white)
+			skin_mat.set_shader_parameter("solid_color", true)
 			skin_mat.set_shader_parameter("albedo", color)
 		return skin_mat
 	if role == "Kit":
 		fabric = actor.get_node("Outfit").material_override.duplicate()
-		fabric.set_shader_parameter("atlas", white)
+		fabric.set_shader_parameter("solid_color", true)
 		fabric.set_shader_parameter("albedo", color)
 		fabric.set_shader_parameter("bare_torso", false)
 		fabric.set_shader_parameter("bare_lower", false)
@@ -260,28 +256,40 @@ func swing(step):
 			for point in rest:
 				chain.p.append(head*point)
 				chain.old.append(head*point)
-		chain.p[0]=head*rest[0]
-		if step<=0.:continue
-		var steps=maxi(1,ceili(step*90.))
-		var h=step/steps
+		# Transport most of the root displacement directly. The tips lag,
+		# but a camera jump or fast step must not throw hair over the face.
+		var shift = head*rest[0] - chain.p[0]
+		for i in range(1, rest.size()):
+			var carry = shift * lerpf(0.94, 0.62, float(i) / (rest.size() - 1))
+			chain.p[i] += carry
+			chain.old[i] += carry
+		chain.p[0] = head * rest[0]
+		if step <= 0.0:
+			continue
+		var steps = maxi(1, ceili(step * 90.0))
+		var h = step / steps
 		for s in steps:
-			for i in range(1,rest.size()):
-				var now=chain.p[i]
-				var speed=(now-chain.old[i])*pow(.00005,h)
-				chain.old[i]=now
-				chain.p[i]=now+speed+Vector3(0,-9.8*h*h,0)
-			for i in range(1,rest.size()):
-				var back=chain.p[i-1]
-				var length=rest[i].distance_to(rest[i-1])
-				var shape=back+head.basis*(rest[i]-rest[i-1])
-				var point=chain.p[i].lerp(shape,lerpf(.12,.02,float(i)/(rest.size()-1)))
-				point=back+(point-back).normalized()*length
-				point=outside(point,chain.radius[i])
-				var middle=(back+point)*.5
-				point+=(outside(middle,chain.radius[i])-middle)*1.5
-				point=outside(point,chain.radius[i])
-				point.y=maxf(point.y,.015)
-				chain.p[i]=point
+			for i in range(1, rest.size()):
+				var now = chain.p[i]
+				var speed = (now - chain.old[i]).limit_length(h * 2.7) * exp(-12.0 * h)
+				chain.old[i] = now
+				var predicted = now + speed + Vector3(0, -9.8*h*h, 0)
+				var back = chain.p[i-1]
+				var offset = head.basis * (rest[i] - rest[i-1])
+				var influence = float(i) / (rest.size() - 1)
+				var target = head * rest[i]
+				var point = predicted.lerp(target, 1.0-exp(-h*lerpf(14.0, 3.2, influence)))
+				point = outside(point, chain.radius[i])
+				# Limit the swing of each segment relative to its rest direction.
+				var direction = (point-back).normalized()
+				var deviation = offset.angle_to(direction)
+				var limit = lerpf(0.22, 0.88, influence)
+				if deviation > limit:
+					direction = offset.normalized().slerp(direction, limit / deviation)
+				point = back + direction * offset.length()
+				point = outside(point, chain.radius[i])
+				point.y = maxf(point.y, 0.015)
+				chain.p[i] = point
 	pose_hair(world,head_local)
 
 func outside(point,radius):
