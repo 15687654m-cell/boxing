@@ -393,7 +393,7 @@ func _input(event):
 				KEY_ENTER,KEY_KP_ENTER: game.motion_layer.skip_break()
 				KEY_SPACE: game.toggle_play()
 				KEY_D: game.toggle_demo()
-				KEY_T: game.toggle_demo(true)
+				KEY_T: game.toggle_demo(true,event.shift_pressed)
 				KEY_C: select_view((game.camera.mode+1)%9)
 				KEY_P: game.preview_victory()
 				KEY_B: game.toggle_study()
@@ -493,6 +493,8 @@ func _draw():
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
 	if game.series.striking:label="У КАНАТОВ"
 	if game.phase=="study":label="МОКАП"
+	if game.phase=="clinch" and game.motion_layer.clinch.roo.style:
+		label="ОТТАЛКИВАНИЕ" if game.motion_layer.clinch.roo.style==game.Roo.PUSH else "ЗАХВАТ"
 	if rest:label="ПЕРЕРЫВ"
 	var clock=ceili(maxf(0.,game.motion_layer.length-game.phase_time if rest else game.remaining))
 	var digits="%d:%02d" % [floori(clock/60.),clock%60]
@@ -520,7 +522,7 @@ func _draw():
 	if game.paused:
 		banner="ПАУЗА"
 	elif game.phase=="ready" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
-		words("B   Мокап     ·     D   Демо     ·     K   Форма     ·     4   Полёт     ·     8 / 9   Вид из глаз     ·     P   Победа",0,size.y-109,size.x,15)
+		words("Shift + T   Рокки   ·   B   Мокап   ·   D   Демо   ·   K   Форма   ·   4   Полёт   ·   8 / 9   Вид из глаз   ·   P   Победа",0,size.y-109,size.x,15)
 	elif game.phase=="study" and game.camera.mode!=3:
 		words("Захват движений   /   CMU   143_23   +   80_10        ·        B   Выход",0,size.y-105,size.x,15)
 	elif game.phase=="intro":
