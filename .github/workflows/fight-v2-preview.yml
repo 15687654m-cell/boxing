@@ -151,7 +151,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
             Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
-            --resolution 1280x720 --audio-driver Dummy --fixed-fps 30 --quit-after 200 \
+            --resolution 1280x720 --audio-driver Dummy --verbose --fixed-fps 30 --quit-after 200 \
             -s res://scripts/inspect_rapi.gd |& tee "$RUNNER_TEMP/preview.log"
           bash scripts/run-godot-check.sh res://check_new_ring.gd
           grep -q '^SNAP 642' "$RUNNER_TEMP/preview.log"
@@ -163,3 +163,38 @@ jobs:
           path: ${{ runner.temp }}/stills/*.jpg
           if-no-files-found: warn
           retention-days: 1
+  rapi:
+    if: contains(github.event.head_commit.message, '[rapi]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.8 and video tools
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
+      - name: Render the exhibition in Match.tscn
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+            Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
+            --resolution 1280x720 --fixed-fps 30 --write-movie "$RUNNER_TEMP/fight.avi" \
+            --quit-after 775 -s res://scripts/record_rapi.gd |& tee "$RUNNER_TEMP/fight.log"
+          grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/fight.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/fight.log"; then exit 1; fi
+          ffmpeg -loglevel warning -y -i "$RUNNER_TEMP/fight.avi" -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 160k -movflags +faststart rapi-bout.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames rapi-bout.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rapi-bout
+          path: rapi-bout.mp4
+          if-no-files-found: error
+          retention-days: 7

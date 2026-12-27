@@ -42,5 +42,8 @@ func run():
 				print("SNAP ", frame," ",view, " ",b.current)
 		elif frame % 12 == 0:
 			await process_frame
+	b.audio.enabled = false
 	b.queue_free()
+	await process_frame
+	await process_frame
 	quit()
