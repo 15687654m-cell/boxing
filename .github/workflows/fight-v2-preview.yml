@@ -40,6 +40,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   regressions:
+    if: "!contains(github.event.head_commit.message, '[full-round]')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,3 +68,59 @@ jobs:
             echo "Testing current $test"
             timeout 300 bash scripts/run-godot-check.sh "res://$test"
           done
+  full-round:
+    if: contains(github.event.head_commit.message, '[full-round]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.8 and video tools
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
+      - name: Find a full-length AI bout without an early stoppage
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+          for game_seed in 265 217 517 171 620; do
+            status=0
+            Godot_v4.8-stable_linux.x86_64 --headless --path . --fixed-fps 30 --quit-after 5800 \
+              -s res://scripts/record_round.gd -- "$game_seed" |& tee "$RUNNER_TEMP/check.log" || status=$?
+            if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
+            if [ "$status" = 0 ] && grep -q '^RESULT full=true' "$RUNNER_TEMP/check.log"; then
+              echo "GAME_SEED=$game_seed" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            grep -q '^RESULT full=false' "$RUNNER_TEMP/check.log" || exit 1
+          done
+          exit 1
+      - name: Record 180 seconds of ring time, opening bell and result
+        run: |
+          set -euo pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+            Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
+            --resolution 1280x720 --fixed-fps 30 --write-movie "$RUNNER_TEMP/round.avi" \
+            --quit-after 5800 -s res://scripts/record_round.gd -- "$GAME_SEED" |& tee "$RUNNER_TEMP/round.log"
+          grep -q '^RESULT full=true' "$RUNNER_TEMP/round.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/round.log"; then exit 1; fi
+      - name: Encode video with the original match audio
+        run: |
+          set -euo pipefail
+          ffmpeg -loglevel error -y -i "$RUNNER_TEMP/round.avi" -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p \
+            -maxrate 3800k -bufsize 7600k -c:a aac -b:a 160k -movflags +faststart rocky-round.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames rocky-round.mp4
+          sha256sum rocky-round.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rocky-round
+          path: rocky-round.mp4
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
