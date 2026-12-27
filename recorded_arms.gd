@@ -275,12 +275,12 @@ func apply(d,b,layer):
 		var pair=guard(d,k,clock)
 		var rest=Reference.guard(d,k,layer.rhythm[i])
 		var twist=rest[2]*style
-		overlay(pair,rest,style*(.88 if i else .76))
+		overlay(pair,rest,style*(.95 if i else .84))
 		if layer.intensity[i]>.01:
-			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32))
+			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32)*(.25 if i else 1.))
 		var foot=layer.feet[i]
 		if b.current=="Guard" and foot.take_weight>.001:
-			overlay(pair,sample_arm(d,k,foot.take,foot.take_at),foot.take_weight*.56)
+			overlay(pair,sample_arm(d,k,foot.take,foot.take_at),foot.take_weight*(.15 if i else .56))
 		var lock=0.
 		# Overlap the return and the next windup in combinations.
 		for e in layer.cue:
@@ -293,10 +293,13 @@ func apply(d,b,layer):
 			var take=around(d,k,key,dt)
 			if i==e[2]:
 				var keyed=Reference.strike(d,k,e,dt)
-				# Preserve the recorded arc of hooks, body shots and uppercuts.
+				# Preserve the recorded arc of hooks and uppercuts.
 				var straight=e[4] in ["jab","cross"]
 				var working=(e[5]>0.)==(k==1)
-				var amount=.82 if straight or not working else .22
+				var amount=.88 if straight or not working else .22
+				if not i and e[4]=="body":amount=.92
+				# Keep the second paw in front while the striking paw folds.
+				if i and not working:amount=.96
 				# Leave the paired elbow pole unchanged on the contact frame.
 				amount*=style
 				overlay(take,keyed,amount)

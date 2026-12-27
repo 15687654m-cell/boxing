@@ -2,6 +2,8 @@ extends RefCounted
 ## Close boxing in the coordinate system of the line between the fighters.
 ## The controlling forearm rides the upper arm. The other glove comes back
 ## inside the elbow before either boxer is allowed to throw a short shot.
+const Roo=preload("res://roo_exchange.gd")
+var roo=Roo.new()
 var game
 var parent_ref
 var layer:
@@ -22,11 +24,19 @@ func _init(b,m):
 	game=b
 	parent_ref=weakref(m)
 
-func begin():
+func begin(style=0):
 	lead=layer.lead
 	start=game.pair.position
 	angle0=game.pair.rotation.y
 	exit_dir=layer.grip_side
+	roo.style=style
+	if style:
+		layer.plan=[]
+		duration=Roo.LENGTH
+		release=2.19
+		finish=start
+		phase(0.)
+		return
 	# Keep the demonstration repeatable. During live play a tired boxer can
 	# tie up both arms, or find room for just one short shot before the break.
 	var kind=0 if game.demo or layer.ties==0 else (layer.ties+lead)%3
@@ -56,6 +66,7 @@ func begin():
 	phase(0.)
 
 func sounds():
+	if roo.style:return roo.sounds()
 	var notes=[[.20,"hop" if lead else "step"],[.50,"step" if lead else "hop"],[.81,"step"],[.88,"tie"],[.96,"mitt0"]]
 	for shot in layer.plan:notes.append([shot[0]-.155,"swing"])
 	notes.append([release,"separate"])
@@ -96,6 +107,13 @@ func entry(i,t):
 
 func travel():
 	var t=game.phase_time
+	if roo.style:
+		# Keep the tail planted at a fixed point during the hind-leg thrust.
+		game.pair.position=start
+		game.pair.rotation.y=angle0
+		var gap=roo.hips(1,t).x-roo.hips(0,t).x
+		game.distance_between=lerpf(game.previous_gap,gap,smoothstep(0.,.31,t))
+		return
 	var pivot=smoothstep(.91,release+.63,t)
 	var into=smoothstep(.22,.96,t)*(1.-smoothstep(release,duration-.12,t))
 	var dir=game.pair.basis.x
@@ -124,6 +142,9 @@ func foot(d,side,ankle,t,progress,foot_travel):
 
 func hands(d,t):
 	var foe=game.dynamics[1-d.id]
+	if roo.style:
+		roo.hands(d,foe,layer,t)
+		return
 	var f=d.facing
 	var lean=layer.shoulder_turn
 	var rel=foe.actor.position-d.actor.position

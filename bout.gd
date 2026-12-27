@@ -4,6 +4,8 @@ extends Node3D
 signal heavy_hit
 
 const Dynamics = preload("res://impact_motion.gd")
+const Roo=preload("res://roo_exchange.gd")
+const ROO_DRILLS=["RooPost","H_Jab","RooPush"]
 const DEMO_CLIPS = ["R_Body","Clinch","H_Cross","Rest","R_Probe","R_OneTwo","R_Hook","H_Uppercut"]
 const DRILLS = [
 	"H_DuckLeft","R_DuckRight","H_BodyHookLeft","R_BodyHookRight",
@@ -300,7 +302,7 @@ func toggle_study():
 	hud.close_panels()
 	hud.show_interface()
 
-func toggle_demo(technique=false):
+func toggle_demo(technique=false,roo_drills=false):
 	if demo:
 		reset_match()
 		hud.refresh(self)
@@ -309,7 +311,7 @@ func toggle_demo(technique=false):
 	reset_match()
 	demo = true
 	practice=technique
-	program=DRILLS if practice else DEMO_CLIPS
+	program=ROO_DRILLS if roo_drills else (DRILLS if practice else DEMO_CLIPS)
 	if camera.mode<7:camera.choose(0)
 	hud.zoom_slider.value = 100
 	hud.close_panels()
@@ -330,6 +332,9 @@ func select_exchange():
 			return
 		var demo_clip = program[demo_index]
 		demo_index += 1
+		if demo_clip in ["RooPost","RooPush"]:
+			motion_layer.begin_clinch(1,Roo.POST if demo_clip=="RooPost" else Roo.PUSH)
+			return
 		if demo_clip=="Clinch":
 			motion_layer.begin_clinch(0)
 			return
@@ -341,7 +346,16 @@ func select_exchange():
 	if series.exchange():return
 	if distance_between<=2.13 and motion_layer.wants_clinch():
 		var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
-		motion_layer.begin_clinch(initiator)
+		# Use the paired action only when the retreat and the full tail fit.
+		# Keep conventional clinches at the ropes and in the regular demo.
+		var style=0
+		var forward=pair.basis.x
+		var end=walk.limit(pair.position+forward*2.15)
+		var rear=walk.limit(pair.position-forward*1.48)
+		if end.distance_to(pair.position+forward*2.15)<.01 and rear.distance_to(pair.position-forward*1.48)<.01:
+			if motion_layer.ties%3==0:style=Roo.PUSH
+			elif initiator==1 or motion_layer.ties%3==1:style=Roo.POST
+		motion_layer.begin_clinch(1 if style else initiator,style)
 		return
 	if walk.wants_steps():
 		# Watch, circle and choose a new line before the next exchange.
