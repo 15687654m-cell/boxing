@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   record:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,3 +39,33 @@ jobs:
           path: fight-v2.mp4
           if-no-files-found: error
           retention-days: 7
+  regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Install Godot 4.8
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Check motion, demo playback, sound, scorecards and full matches
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/baseline" 2c99246ca329c2a40281a4196475346703dafaff
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+          failed=0
+          for test in check_motion.gd check_stability.gd check_soundscape.gd check_guard.gd check_falls.gd check.gd; do
+            echo "Testing current $test"
+            if ! timeout 180 bash scripts/run-godot-check.sh "res://$test"; then
+              echo "Comparing with main before Fight v2 for $test"
+              (cd "$RUNNER_TEMP/baseline" && timeout 180 bash scripts/run-godot-check.sh "res://$test") || echo "Baseline failure for $test"
+              failed=1
+            fi
+          done
+          exit "$failed"
