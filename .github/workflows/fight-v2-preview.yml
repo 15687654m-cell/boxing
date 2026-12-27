@@ -1,0 +1,40 @@
+name: Record Fight v2
+on:
+  push:
+    branches: [demo/fight-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Godot 4.8 and video tools
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
+      - name: Render the exhibition in Match.tscn
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+            Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
+            --resolution 960x540 --fixed-fps 24 --write-movie "$RUNNER_TEMP/fight.avi" \
+            --quit-after 620 -s res://scripts/record_fight.gd |& tee "$RUNNER_TEMP/fight.log"
+          grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/fight.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/fight.log"; then exit 1; fi
+          ffmpeg -loglevel warning -y -i "$RUNNER_TEMP/fight.avi" -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 160k -movflags +faststart fight-v2.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames fight-v2.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fight-v2
+          path: fight-v2.mp4
+          if-no-files-found: error
+          retention-days: 7
