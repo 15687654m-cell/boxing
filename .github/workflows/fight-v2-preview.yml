@@ -40,7 +40,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   regressions:
-    if: "!contains(github.event.head_commit.message, '[full-round]')"
+    if: "!contains(github.event.head_commit.message, '[full-round]') && !contains(github.event.head_commit.message, '[fit]')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -124,3 +124,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+  fit:
+    if: contains(github.event.head_commit.message, '[fit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.8
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Inspect the live skeleton for skin binding
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --fixed-fps 30 -s res://scripts/rig_points.gd
