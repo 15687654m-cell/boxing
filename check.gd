@@ -33,7 +33,11 @@ func run():
 		for mesh in actor.get_children():
 			if mesh is MeshInstance3D:
 				var mat = mesh.get_active_material(0)
-				if mat is ShaderMaterial:
+				if mesh.name=="AnimeShortHair":
+					# The OBJ uses a solid-colour shader, without an atlas.
+					var head_size=mat.get_shader_parameter("head_size") if mat is ShaderMaterial and mat.shader!=null else null
+					check(head_size is Vector3 and head_size.is_finite() and minf(head_size.x,minf(head_size.y,head_size.z))>0.,"short hair head volume")
+				elif mat is ShaderMaterial:
 					check(mat.get_shader_parameter("atlas") is Texture2D,"texture "+mesh.name)
 				else:
 					check(mat is StandardMaterial3D and mat.albedo_texture is Texture2D and mat.albedo_texture.get_width()>128,"texture "+mesh.name)
@@ -108,7 +112,11 @@ func run():
 			count+=1
 			if count%60==0:
 				if b.phase=="clinch":
-					var expected=lerpf(b.previous_gap,1.82,smoothstep(0.,.35,b.phase_time))-1.21*b.motion_layer.lock
+					var t=b.phase_time
+					var roo=b.motion_layer.clinch.roo
+					var expected=lerpf(b.previous_gap,1.82,smoothstep(0.,.39,t))-1.05*b.motion_layer.lock
+					if roo.style:
+						expected=lerpf(b.previous_gap,roo.hips(1,t).x-roo.hips(0,t).x,smoothstep(0.,.31,t))
 					check(absf(b.distance_between-expected)<.01 and b.distance_between>.60,"clinch spacing")
 				else:check(b.distance_between>1.0,"exchange spacing")
 				for d in b.dynamics:
@@ -120,7 +128,7 @@ func run():
 		check(b.hits[0]+b.hits[1]>0,"scoring")
 		if not b.knockout:
 			check(b.round_id==b.max_rounds and b.wins[0]+b.wins[1]<=b.max_rounds,"full distance")
-			check(b.winner==(-1 if b.wins[0]==b.wins[1] else b.wins.find(b.wins.max())),"scorecards")
+			check(b.winner==(-1 if b.cards[0]==b.cards[1] else b.cards.find(b.cards.max())),"scorecards")
 		if mode==1:check(b.round_id==12,"twelve rounds without an early points decision")
 		b.toggle_play()
 		check(b.phase=="intro" and b.wins==[0,0],"rematch")

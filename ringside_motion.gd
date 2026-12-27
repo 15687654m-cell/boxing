@@ -72,9 +72,11 @@ func rest_drives():
 func wants_clinch():
 	if game.demo or game.remaining<5.0 or game.age<next_tie-.001:return false
 	attempts+=1
-	next_tie=game.age+game.rng.randf_range(7.,11.)
 	var winded=1.-minf(game.stamina[0],game.stamina[1])*.01
-	return game.rng.randf()<.38+.14*winded
+	# A hurt or gassed boxer holds on much more often, as in a real fight.
+	var hurt=minf(game.health[0],game.health[1])<35. or winded>.65
+	next_tie=game.age+game.rng.randf_range(4.,6.) if hurt else game.age+game.rng.randf_range(5.,8.)
+	return game.rng.randf()<(.85 if hurt else .55+.2*winded)
 
 func begin_clinch(who,style=0):
 	lead=who

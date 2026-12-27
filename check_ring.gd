@@ -237,8 +237,25 @@ func run():
 	game.reset_match()
 	game.toggle_play()
 	var result=0.
+	var deadline=game.round_seconds+.83
+	var expired=-1.
+	var fallen=-1
+	var rise_due=false
 	for n in 1870:
 		game.advance_frame(.1)
+		# A knockdown already in progress at zero must finish before the
+		# interval. Test the clock separately from the end of the rise.
+		if rise_due:verify(game.phase=="break","break on final recovery pose")
+		if expired<0. and game.remaining==0.:
+			expired=game.age
+			if game.phase=="down":fallen=game.loser
+			print("Regulation zero ",expired," in ",game.phase," fallen ",fallen," phase time ",game.phase_time)
+		if expired>=0. and game.phase!="break":
+			verify(game.phase=="down" and not game.knockout and game.loser==fallen,"only a pending knockdown can defer the break")
+			verify(game.remaining==0. and game.age-game.phase_time<deadline+.01,"timeout cannot start a new action")
+			if fallen>=0:
+				var next_pose=game.dynamics[fallen].fall_pose_time(game.phase_time+.1)
+				rise_due=next_pose>=game.Motion.BOOK[game.current].duration-.000001
 		if game.phase=="live":observe()
 		if game.phase in ["break","end"]:
 			result=game.age
@@ -246,7 +263,8 @@ func run():
 		if n%50==0:await process_frame
 	print("Clock ",result," HP ",game.health," stamina ",game.stamina," hits ",game.hits," tie-ups ",game.motion_layer.ties)
 	print("Max range ",widest," independent frames ",moving_alone," edges ",edge," hip step ",worst_hip," tail ",peak_tail," gaze ",gaze[0]/maxi(looked,1)," / ",gaze[1]/maxi(looked,1)," rebounds ",game.walk.rope_rebounds)
-	verify(game.phase=="break" and game.remaining==0. and absf(result-180.83)<.102,"regulation round")
+	verify(game.phase=="break" and game.remaining==0. and absf(expired-deadline)<.102,"regulation round")
+	verify(result==expired or rise_due,"no early break during knockdown")
 	verify(widest>3. and moving_alone.min()>4 and edge.min()>2.25 and edge.max()<3.16,"independent motion within ropes")
 	verify(looked>1400 and gaze.max()/looked<12.,"both faces track opponent")
 	verify(game.walk.steps>80 and game.ropes.peak>.012 and game.walk.rope_rebounds.max()>0,"steps and rope pressure")

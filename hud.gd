@@ -491,6 +491,9 @@ func _draw():
 	var rest=game.phase=="break"
 	var label="РАУНД  %d / %d"%[game.round_id,game.max_rounds]
 	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
+	if game.demo and game.program==game.ROO_DRILLS and game.phase=="live" and game.demo_index>0:
+		var names={"RooRise":"ВЫХОД В СТОЙКУ","R_Jab":"ДЖЕБ","R_OneTwo":"ДВОЙКА","H_Cross":"ОТВЕТ ШИХО","RooKick":"УДАР ЛАПАМИ","H_Jab":"ДЖЕБ ШИХО"}
+		label=names.get(game.program[game.demo_index-1],label)
 	if game.series.striking:label="У КАНАТОВ"
 	if game.phase=="study":label="МОКАП"
 	if game.phase=="clinch" and game.motion_layer.clinch.roo.style:
@@ -538,6 +541,7 @@ func _draw():
 		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
 		var result="Раунд вничью" if game.winner<0 else "%s берёт раунд"%game.fighters[game.winner]
 		subtitle=(result if not back else "К центру") + "   ·   %d — %d" % game.wins
+		if not game.demo:subtitle+="   ·   судьи %d:%d"%game.cards
 		if not game.demo and not back:
 			var shiho_bonus=roundi(game.motion_layer.REGAIN*game.recovery_efficiency[0])
 			var rocky_bonus=roundi(game.motion_layer.REGAIN*game.recovery_efficiency[1])
@@ -547,6 +551,7 @@ func _draw():
 	elif game.phase=="end":
 		banner="НИЧЬЯ" if game.winner<0 else game.fighters[game.winner].to_upper()
 		subtitle=("Равный счёт" if game.winner<0 else "Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
+		if not game.knockout and not game.preview and not game.demo:subtitle+="   ·   судьи %d:%d"%game.cards
 	if view_panel.visible or locker.visible or preferences.visible:return
 	if game.camera.mode==3 and not rest:
 		words("WASD    Полёт      ·      Q / E    Вниз / вверх      ·      Shift    Быстрее      ·      ПКМ    Обзор      ·      1    Автокамера",0,size.y-105,size.x,15)
@@ -560,6 +565,11 @@ func _draw():
 			var width=minf(maxf(454. if rest else 306.,BODY.get_string_size(subtitle,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+28.),size.x-24.)
 			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
 			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
+	if (rest or game.phase=="end") and not game.preview and not game.paused:
+		var landed=[game.hits[0]-game.opening_hits[0],game.hits[1]-game.opening_hits[1]]
+		var summary="Точные удары за раунд   ·   %s %d — %d %s" % [game.fighters[0],landed[0],landed[1],game.fighters[1]]
+		draw_rect(Rect2(mid-224.,size.y-151.,448.,32.),Color("181417da"))
+		words(summary,mid-224.,size.y-128.,448.,16,HORIZONTAL_ALIGNMENT_CENTER,PAPER)
 	if shiho_line_time>0.0 and game.phase not in ["ready","study"] and size.x>0.0:
 		var bubble_width=minf(680.0,size.x-40.0)
 		var bubble_x=(size.x-bubble_width)*.5

@@ -31,11 +31,22 @@ var next_reset=0.
 var runner=0
 var route=[Vector3.ZERO,Vector3.ZERO]
 var travel_time=0.
+# Pressure: who dominates, and how long the other one is held on the ropes.
+var boss=-1
+var pin_left=0.
+var pin_rest=0.
+var dash_ready=[0.,0.]
+var leapt=[-9.,-9.]
 
 func _init(game):
 	b=game
 
 func reset():
+	boss=-1
+	pin_left=0.
+	pin_rest=0.
+	dash_ready=[0.,0.]
+	leapt=[-9.,-9.]
 	moving=false
 	rng.seed=(b.rng.seed ^ 694103) + b.round_id*971
 	vel.fill(Vector3.ZERO)
@@ -139,13 +150,56 @@ func goal(i,dir,gap,attack,walking):
 		return step.limit_length(1.19 if i==runner else .53)*pace
 	elif walking and gap>2.09:
 		cmd=forward*clampf((gap-1.89)*1.62,.35,1.18)+across*side[i]*.32+inward
+	if boss>=0 and not (walking and b.age<open_until):
+		var other=pos[1-boss]
+		if i==boss:
+			# Stand between the opponent and the middle of the ring, and walk them back.
+			var outward=other.normalized() if other.length()>.3 else forward
+			cmd+=((other-outward*shape)-pos[i]).limit_length(1.)*1.1+forward*.3
+		elif pin_rest<=0.:
+			cmd=cmd*.5-forward*.45
 	return cmd.limit_length(1.15)*pace*(1.12 if walking else .89)
+
+func pressure(dt,walking,attack):
+	var edge=(b.health[0]-b.health[1])+(b.stamina[0]-b.stamina[1])*.4
+	boss=-1
+	if absf(edge)>10.:
+		boss=0 if edge>0. else 1
+		initiative=boss
+		press_until=maxf(press_until,b.age+1.)
+	var pinned=boss>=0 and maxf(absf(pos[1-boss].x),absf(pos[1-boss].z))>2.45
+	pin_rest=maxf(0.,pin_rest-dt)
+	if pinned and pin_rest<=0.:pin_left+=dt
+	else:pin_left=maxf(0.,pin_left-dt)
+	if pin_left>4.5: # after this long the pinned boxer gets a chance to slip out
+		pin_left=0.
+		pin_rest=5.
+	for i in 2:
+		if b.age<dash_ready[i] or (pinned and i!=boss and pin_rest<=0.):continue
+		var rate=1.1 if not walking and attack==1-i else .16
+		# Hit and move: step off right after finishing a punch or a combination.
+		if not walking and attack==i and b.clip_time>b.Motion.BOOK[b.current].duration*.7:rate=1.8
+		if boss>=0 and pin_rest>0. and i!=boss:rate=2.5
+		if rng.randf()<rate*dt:dash(i)
+
+# A sharp step off the line, around the opponent and away from the ropes.
+func dash(i):
+	var toward=(pos[1-i]-pos[i]).normalized()
+	var across=toward.cross(UP)
+	if across.dot(pos[i])>0.:across=-across
+	push[i]+=across*3.1+toward*(.9 if pos[i].distance_to(pos[1-i])>1.6 else .15)
+	dash_ready[i]=b.age+rng.randf_range(2.4,4.8)
+	leapt[i]=b.age
 
 func wall_normal(p):
 	return Vector3(signf(p.x),0,0) if absf(p.x)>absf(p.z) else Vector3(0,0,signf(p.z))
 
 func rebound(i,normal,amount):
 	if not moving or b.age<escape[i]:return
+	if boss==1-i and pin_rest<=0.: # held on the ropes: no easy way out
+		push[i]-=normal*.15
+		vel[i]=vel[i].slide(normal)
+		return
 	# Release tangentially towards open canvas instead of walking into the post.
 	var across=(pos[1-i]-pos[i]).normalized().cross(UP)
 	turn[i]=1. if across.dot(-pos[i])>=0. else -1.
@@ -202,6 +256,7 @@ func move(dt,gap,blend):
 	for e in info.events:
 		if e[1] in ["hit","guard","miss"]:
 			contact=maxf(contact,1.-smoothstep(.056,.474,absf(e[0]-b.clip_time)))
+	pressure(dt,walking,attack)
 	var next_shape=lerpf(start_shape,gap,blend)
 	var stretch=next_shape-shape
 	for i in 2:
@@ -241,6 +296,17 @@ func foot_motion(old,dt):
 func place(d):
 	if not moving or b.phase!="live":return
 	d.actor.position.x-=d.facing*(b.distance_between-shape)*.5
+
+# Rocky boxes, but moves like a kangaroo: small bounces while moving,
+# a real leap on a sharp step, feet down while punching.
+func hop() -> Vector2:
+	var speed=Vector2(delta[1].x,delta[1].z).length()
+	var bounce=.038*smoothstep(.10,.55,speed)*absf(sin(b.age*7.4))
+	if int(b.Motion.BOOK[b.current].id)==1:bounce*=.2
+	# Use the recorded approach and landing during punches.
+	var t=clampf(b.age-leapt[1],0.,.32)
+	var lift=.5*9.81*t*(.32-t) if b.current=="Guard" and b.roo.kick<0. else 0.
+	return Vector2(lift,bounce)
 
 func prepare_fall():
 	var axis=b.pair.basis.x

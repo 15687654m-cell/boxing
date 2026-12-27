@@ -310,6 +310,7 @@ func apply(d,b,layer):
 			lock=maxf(lock,1.-smoothstep(.042,.153 if dt<0. else .22,absf(dt)))
 		if i!=b.moves.actor and not b.moves.ribs:
 			d.arms.extra_roll[k]=twist*weight*(1.-lock)
+		if i:b.roo.motion.arm(pair,k,1.-lock)
 		b.moves.pose(d,k,pair,layer,t)
 		var hit=layer.recoil(i)
 		if hit>.001:
