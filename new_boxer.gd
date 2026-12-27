@@ -150,6 +150,8 @@ func _ready():
 	for part in actor.get_children():
 		if part is MeshInstance3D:
 			part.visible=false
+	for glove in ["LeftGlove", "RightGlove"]:
+		extend_wrap(actor.get_node(glove))
 	body=attach(rig,meshes[0],skin,"RapiBody")
 	# Preserve the existing head-space damage parameters and locker controls.
 	game.kit.surface[0].append([body, fabric])
@@ -161,6 +163,20 @@ func _ready():
 	attach(hair,meshes[2],hair_skin,"RapiHair").layers=2
 	face.layers=2
 	swing(0.0)
+
+# The new forearm stops inside the cuff. Cover the joint through wrist turns.
+func extend_wrap(glove: Node3D) -> void:
+	var cotton := MeshInstance3D.new()
+	cotton.name = "CuffLining"
+	var sleeve := CylinderMesh.new()
+	sleeve.top_radius = 0.045
+	sleeve.bottom_radius = 0.032
+	sleeve.height = 0.064
+	sleeve.radial_segments = 24
+	cotton.mesh = sleeve
+	cotton.position = Vector3(0, -0.084, 0)
+	cotton.material_override = glove.get_node("HandWrap_0").material_override
+	glove.add_child(cotton)
 
 func material_for(role: String, color: Color) -> Material:
 	if role == "Skin":
