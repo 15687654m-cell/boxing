@@ -3,7 +3,6 @@ extends RefCounted
 ## The two actors have independent cadence, guard height and lead-hand reach.
 const Stepper=preload("res://boxing_steps.gd")
 const UP=Vector3.UP
-const Ref=preload("res://reference_motion.gd")
 var b
 var feet=[Stepper.new(),Stepper.new()]
 var rhythm=[0.,1.61]
@@ -93,29 +92,15 @@ func clock(dt):
 func blend(d):
 	return smoothstep(0.,maxf(d.fade,.08),b.clip_time) if d.fade>0. else 1.
 
-# Blend back to the braced stance as the back approaches a rope.
-# Free bobbing here can unload the cable before its recoil reaches the hips.
-func room(i):
-	if b.phase!="live" or not b.walk.moving:return 1.
-	var pos=b.walk.pos[i]
-	return 1.-smoothstep(2.28,2.67,maxf(absf(pos.x),absf(pos.z)))
-
 func body(d):
 	if d.falling or not fights():return
 	var i=d.id
 	var f=d.facing
 	var r=rhythm[i]
 	var drive=clampf(intensity[i],0.,1.)
-	var space=room(i)
 	var tired=1.-b.stamina[i]*.01
 	var wobble=sin(r*.53+.53*i)
 	var travel=feet[i]
-	travel.lead_push=0.
-	var custom=b.moves.ribs or b.moves.actor==i or b.series.active
-	if i and b.phase=="live":
-		var leap=Ref.jump(cue,b.clip_time,b.Motion.BOOK[b.current].duration)
-		if custom or (space<.18 and travel.air.y==0.):leap=Vector2.ZERO
-		travel.prepare(leap)
 	var step_load=sin(r)*.029
 	if travel.swing>=0:step_load=sin(travel.u*PI)*(.049 if travel.swing else -.049)
 	var weight=blend(d)
@@ -125,25 +110,6 @@ func body(d):
 	var dip=.019+.015*cos(r*2.)+.017*drive
 	var across=step_load+.018*wobble
 	var pitch=.029+tired*.050
-	if i==0:
-		# Two light knee compressions per weight transfer; shoulders follow.
-		var spring=cos(2.*r)
-		dip+=.011*space*spring*(1.-.5*tired)
-		yaw+=.056*space*sin(r-.34)
-		forward+=.022*space*sin(r+.47)
-	else:
-		# Upright balance over the hocks, with a deeper load before take-off.
-		pitch-=.084*space
-		yaw*=1.-.47*space
-		roll*=1.-.38*space
-		if travel.air.y>0.:
-			var air=travel.air
-			var loading=bell(air.x,-.039,.044)
-			var landing=bell(air.x,air.y+.025,.044)
-			dip+=space*(.036*loading+.041*landing)
-			across*=.43
-		elif travel.bound and travel.swing>=0:
-			dip+=space*(.032*bell(travel.u,.15,.15)+.025*bell(travel.u,.87,.13))
 	var locked=0.
 	var t=b.clip_time
 	for e in cue:
@@ -156,20 +122,12 @@ func body(d):
 		locked=maxf(locked,1.-smoothstep(.043,.171,absf(age)))
 		if i==e[2]:
 			var power=1. if e[4] in ["hook","cross","up"] else .64
-			var trace=Ref.torso(i,e[4],age)
-			var shift_key=trace[0]
-			var turn_key=trace[1]
-			var match_style=space*(.87 if i or e[4] in ["body","jab","cross"] else .40) if not custom else 0.
-			# Retain a smaller part of the source wind-up for curved punches.
-			var arc=1.-match_style
-			yaw+=direction*(match_style*turn_key.y+arc*power*(.415*draw-.305*strike+.24*out))
-			forward+=match_style*shift_key.x+arc*power*(.058*strike-.099*draw-.064*out)
-			dip+=match_style*shift_key.y+arc*draw*(.105 if e[4] in ["up","body"] else .052)
-			pitch+=match_style*turn_key.z+arc*(.154*draw+.075*strike)
-			across+=direction*(match_style*shift_key.z+arc*(draw*.081-out*.105))
-			roll+=direction*(match_style*turn_key.x+arc*(draw*.124-out*.158))
-			if not i and e[5]>0:
-				travel.lead_push=maxf(travel.lead_push,match_style*bell(age,-.23,.26))
+			yaw+=direction*power*(.415*draw-.305*strike+.24*out)
+			forward+=power*(.058*strike-.099*draw-.064*out)
+			dip+=draw*(.105 if e[4] in ["up","body"] else .052)
+			pitch+=.154*draw+.075*strike
+			across+=direction*(draw*.081-out*.105)
+			roll+=direction*(draw*.124-out*.158)
 		else:
 			var avoid=bell(age,-.042,.257)
 			var evade=.95 if e[1]=="miss" else .28
@@ -198,15 +156,11 @@ func body(d):
 	if b.series.striking and i==b.series.defender:weight*=1.-.86*b.series.grip
 	var hip=d.rig.get_bone_pose_position(d.hip)
 	var shift=Vector3(f*forward,-dip,f*across)*weight
-	travel.hop=travel.flight()*weight*space
-	shift.y+=travel.hop
 	var base=d.pivot(hip,Basis(UP,yaw*.48*weight))
 	base.origin+=shift
 	var transform=d.pivot(hip,Basis.from_euler(Vector3(f*roll,yaw,-f*pitch)*weight))
 	transform.origin+=shift
 	d.move_bones([d.hip],base)
-	if i and b.phase=="live" and not custom:
-		balance_tail(d,base,travel.hop,space*weight,r)
 	d.move_bones(d.torso_bones,transform)
 	var skull=d.rig.get_bone_pose_position(d.skull)
 	var chin=d.pivot(skull-UP*.125,Basis.from_euler(Vector3(-f*roll*.37,-yaw*.7,-f*.092)*weight))
@@ -216,38 +170,6 @@ func body(d):
 		d.hands[k].transform=transform*d.hands[k].transform
 		var j=69+12*k if i else 3+6*k
 		d.steps.align(j,base*d.rig.get_bone_pose_position(j),d.rig.get_bone_pose_position(j+2))
-
-# The base follows the hips. The distal links lag and skim the canvas on
-# landing. Rebuild each segment at its sampled length before rope confinement.
-func balance_tail(d,base,hop,weight,r):
-	var prev=d.rig.get_bone_pose_position(93)
-	var pos=base*prev
-	var delta=pos-prev
-	d.rig.set_bone_pose_position(93,pos)
-	for j in range(94,114):
-		var bone=d.rig.get_bone_pose(j)
-		var segment=bone.origin-prev
-		prev=bone.origin
-		var u=(j-93)/20.
-		var target=prev+delta*(1.-smoothstep(0.,.84,u))
-		target.y+=hop*.52*smoothstep(.22,.96,u)
-		target.z+=.072*weight*u*u*sin(.71*r-2.9*u)
-		var length=segment.length()
-		if length<.00001:
-			d.rig.set_bone_pose_position(j,pos)
-			continue
-		var aim=target-pos
-		if aim.length_squared()<.000001:aim=segment
-		var link=aim.normalized()*length
-		var floor_y=.057+.052*(1.-u)
-		if pos.y+link.y<floor_y:
-			var rise=clampf(floor_y-pos.y,-length,length)
-			var tangent=link.slide(UP).normalized()
-			if tangent.is_zero_approx():tangent=Vector3.RIGHT
-			link=tangent*sqrt(maxf(0.,length*length-rise*rise))+UP*rise
-		var turn=Basis(Quaternion(segment.normalized(),link.normalized()))
-		pos+=link
-		d.rig.set_bone_pose(j,Transform3D(turn*bone.basis,pos))
 
 var library=preload("res://recorded_arms.gd").new()
 

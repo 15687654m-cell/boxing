@@ -76,10 +76,10 @@ func wants_clinch():
 	var winded=1.-minf(game.stamina[0],game.stamina[1])*.01
 	return game.rng.randf()<.38+.14*winded
 
-func begin_clinch(who,style=0):
+func begin_clinch(who):
 	lead=who
 	grip_side=1. if who==0 else -1.
-	clinch.begin(style)
+	clinch.begin()
 	contacts=plan.duplicate(true)
 	ties+=1
 	length=clinch.duration
@@ -236,9 +236,6 @@ func posture(d,dt):
 	var t=game.phase_time
 	var rest=game.phase=="break"
 	var close=game.phase=="clinch"
-	if close and clinch.roo.style:
-		clinch.roo.body(d,t)
-		return
 	var tie=lock if close else 0.
 	var away=outside if rest else 0.
 	var extension=0.

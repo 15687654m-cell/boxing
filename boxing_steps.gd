@@ -12,18 +12,6 @@ var last_foot=-1
 var u=0.
 var seconds=0.
 var clearance=0.
-var hop=0.
-var bound=false
-# For a paired jump, X measures seconds since toe-off and Y the air time.
-# Begin with a short preload. Ground coordinates live in ring space.
-var air=Vector2.ZERO
-var takeoff=[Vector3.ZERO,Vector3.ZERO]
-var arrival=[Vector3.ZERO,Vector3.ZERO]
-var in_flight=false
-var landed=false
-var preload_lift=[0.,0.]
-var last_lift=[0.,0.]
-var lead_push=0.
 var valid=false
 var settled=0.
 const BANK=preload("res://assets/BoxingArms.res")
@@ -48,59 +36,7 @@ func recorded_lift():
 	return clampf(rise/maxf(.01,top),0.,1.)
 
 
-# The quick travelling skip and the two-foot leap both use the same gravity.
-# The planned leap has priority, so they cannot sum on the same step.
-func flight():
-	if air.y>0.:
-		var elapsed=clampf(air.x,0.,air.y)
-		return .5*9.81*elapsed*(air.y-elapsed)
-	if not bound or swing<0:return 0.
-	var at=clampf(u-.16,0.,.70)
-	return .5*9.81*seconds*seconds*at*(.70-at)
-
-func prepare(window:Vector2):
-	if window.y>0. and air.y==0.:
-		preload_lift=last_lift.duplicate()
-		swing=-1
-		take_weight=0.
-		bound=false
-		settled=0.
-	air=window
-	if air.y==0.:
-		in_flight=false
-		landed=false
-
-func jump_feet(b,aim,fore,across,dt):
-	if air.x<0.:return
-	var phase=clampf(air.x/air.y,0.,1.)
-	if not in_flight:
-		in_flight=true
-		takeoff=planted.duplicate()
-		arrival=planted.duplicate()
-	for k in 2:
-		var target=aim[k]+velocity*maxf(0.,air.y-air.x)*.71
-		var side=1. if k==0 else -1.
-		# Tuck the hocks closer under the pelvis without crossing the legs.
-		target+=fore*(.068 if not k else -.035)
-		target+=across*side*maxf(0.,.128-(target-last_hip).dot(across)*side)
-		if phase<.84:
-			var goal=b.walk.limit(takeoff[k]+(target-takeoff[k]).limit_length(.48))
-			arrival[k]=arrival[k].move_toward(goal,dt*3.1)
-		planted[k]=takeoff[k].lerp(arrival[k],smoothstep(0.,1.,phase))
-	if phase>=1. and not landed:
-		landed=true
-		b.walk.steps+=1
-		b.audio.footstep(1,maxf(.53,velocity.length()),b.active_speed)
-
 func reset():
-	air=Vector2.ZERO
-	in_flight=false
-	landed=false
-	last_lift.fill(0.)
-	preload_lift.fill(0.)
-	lead_push=0.
-	hop=0.
-	bound=false
 	take=""
 	take_weight=0.
 	valid=false
@@ -132,7 +68,7 @@ func plant(d,b,dt):
 			for vertex in d.steps.SOLE[k]:
 				y=maxf(y,.001-(pose.basis*vertex).y)
 		height.append(y)
-		var forward=(.244+.072*lead_push if k else -.232) if not d.id else (-.047 if k else -.233)
+		var forward=(.244 if k else -.232) if not d.id else (-.032 if k else -.31)
 		var neutral=hip+fore*forward+across*((-.182 if k else .182) if not d.id else (-.173 if k else .18))
 		# A wider base for a human boxer and a short, trailing hock for Rocky.
 		var desired=neutral.lerp(point,.38 if d.id else .23).slide(UP)
@@ -142,12 +78,10 @@ func plant(d,b,dt):
 	var speed=velocity.length()
 	var fatigue=1.-b.stamina[d.id]*.01
 	var error=[aim[0]-planted[0],aim[1]-planted[1]]
-	if air.y>0.:
-		jump_feet(b,aim,fore,across,dt)
-	elif swing<0:
+	if swing<0:
 		settled+=dt
 		var forward=velocity.dot(fore)
-		var leg=1 if forward>=0. or lead_push>.32 else 0
+		var leg=1 if forward>=0. else 0
 		if absf(velocity.dot(across))>absf(forward):leg=0 if velocity.dot(across)>0. else 1
 		if last_foot==leg and error[1-leg].length()>.068:leg=1-leg
 		if error[1-leg].length()>error[leg].length()+.115:leg=1-leg
@@ -164,7 +98,6 @@ func plant(d,b,dt):
 			if d.id:seconds*=.96
 			var target=aim[leg]+velocity*(seconds*.78)
 			landing=origin+(target-origin).limit_length(.45)
-			bound=d.id==1 and swing==1 and take=="Advance" and (landing-origin).dot(fore)>.135
 			clearance=clampf(landing.distance_to(origin)*.205,.030,.082)*(.78 if d.id else 1.)
 	if swing>=0:
 		u=minf(1.,u+dt/seconds)
@@ -191,17 +124,12 @@ func plant(d,b,dt):
 		var foot=planted[k]
 		var side=1. if k==0 else -1.
 		var lift=lerpf(sin(PI*u),recorded_lift(),.63 if not d.id else .46)*clearance if k==swing else 0.
-		if air.y>0.:
-			var phase=clampf(air.x/air.y,0.,1.)
-			lift=preload_lift[k]*(1.-smoothstep(-.067,0.,air.x))
-			lift+=hop*.41*pow(sin(phase*PI),2.)
-		last_lift[k]=lift
 		# Emergency recovery under an impact, bounded by the actual leg reach.
 		var ray=foot-hip.slide(UP)
 		var max_span=.536 if d.id else .431
 		if ray.length()>max_span:
 			foot=hip.slide(UP)+ray.limit_length(max_span)
 			planted[k]=foot
-		foot.y=height[k]+lift+hop
+		foot.y=height[k]+lift
 		var pole=Vector3(d.facing*.59,-.14,d.facing*side*.17)
 		d.steps.align(j,thigh,inv*foot,pole,.44 if d.id else .87)

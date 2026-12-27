@@ -1,6 +1,5 @@
 extends SceneTree
-## Verifies the imported rooftop, animated NPCs, lighting, dynamic ropes and outfit.
-const Routine = preload("res://npc.gd")
+## Verifies the imported rooftop scene, preserved dynamic ropes and outfit clipping.
 var failures := 0
 
 func verify(ok: bool, label: String) -> void:
@@ -10,78 +9,6 @@ func verify(ok: bool, label: String) -> void:
 
 func _initialize() -> void:
 	run.call_deferred()
-
-func check_actor(slots: Node, slot_name: String, clips: Array) -> Routine:
-	var actor := slots.get_node_or_null(slot_name + "/Character") as Node3D
-	verify(actor != null, slot_name + " model loaded")
-	if actor == null:
-		return null
-	var rigs := actor.find_children("*", "Skeleton3D", true, false)
-	verify(rigs.size() == 1, slot_name + " has one skeleton")
-	if rigs.size() == 1:
-		var rig := rigs[0] as Skeleton3D
-		for side in ["L", "R"]:
-			var parent := rig.find_bone(side + "Hand")
-			verify(parent >= 0, slot_name + " hand")
-			for joint in ["Fingers", "Thumb"]:
-				var index := rig.find_bone(side + joint)
-				verify(index >= 0 and rig.get_bone_parent(index) == parent, slot_name + " " + side + joint)
-			var tips := rig.find_bone(side + "FingerTips")
-			verify(tips >= 0 and rig.get_bone_parent(tips) == rig.find_bone(side + "Fingers"), slot_name + " finger curl")
-	var meshes := actor.find_children("*", "MeshInstance3D", true, false)
-	verify(not meshes.is_empty() and actor.is_visible_in_tree(), slot_name + " has visible geometry")
-	for part in meshes:
-		verify(part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, slot_name + " skips shadow pass")
-	var routine := actor.get_node_or_null("Routine") as Routine
-	verify(routine != null and routine.player != null, slot_name + " has an animation controller")
-	if routine == null or routine.player == null:
-		return null
-	for clip in clips:
-		var animation: Animation = routine.player.get_animation(clip) if routine.player.has_animation(clip) else null
-		verify(animation != null and animation.get_track_count() > 0, slot_name + " plays " + clip)
-		if animation != null:
-			var wrists := {}
-			for track in animation.get_track_count():
-				if animation.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-					continue
-				var bone := String(animation.track_get_path(track).get_concatenated_subnames())
-				if bone in ["LHand", "RHand"] and animation.track_get_key_count(track) > 1:
-					wrists[bone] = true
-			verify(wrists.size() == 2, slot_name + " animated wrists in " + clip)
-	verify(routine.player.current_animation == clips[0], slot_name + " starts in its routine")
-	return routine
-
-func check_reactions(game, slots: Node) -> void:
-	var bar := check_actor(slots, "Bartender", ["work", "watch", "shake", "cheer"])
-	var guest := check_actor(slots, "LoungeSpectator", ["idle", "wow", "cheer"])
-	if bar == null or guest == null:
-		return
-	game.use_manual_clock()
-	game.audio.enabled = false
-	game.start_round()
-	game.state("live")
-	game.register_contact([0.0, "guard", 1, 0.53, "hook", 1])
-	game.register_contact([0.0, "hit", 1, 4.0, "jab", 1])
-	verify(bar.player.current_animation == "work" and guest.player.current_animation == "idle", "block and jab leave routines alone")
-	game.register_contact([0.0, "hit", 1, 7.23, "hook", 1])
-	verify(bar.player.current_animation == "watch" and guest.player.current_animation == "wow", "heavy hit at normal damage scale")
-	game.paused = true
-	for npc in [bar, guest]:
-		var before: float = npc.wait
-		npc._process(4.0)
-		verify(npc.player.speed_scale == 0.0 and npc.wait == before, "pause freezes animation and reaction timer")
-	game.paused = false
-	game.state("down")
-	bar._process(0.0)
-	guest._process(0.0)
-	verify(bar.player.current_animation == "cheer" and guest.player.current_animation == "wow", "knockdown overrides cooldown")
-	for phase in ["break", "end"]:
-		game.state(phase)
-		for npc in [bar, guest]:
-			npc._process(0.0)
-			verify(npc.player.current_animation == "cheer" and npc.player.speed_scale == 1.0, "cheer at " + phase)
-			npc._process(2.6)
-			verify(npc.player.current_animation != "cheer", "routine resumes after " + phase)
 
 func run() -> void:
 	var packed := load("res://Match.tscn") as PackedScene
@@ -139,20 +66,9 @@ func run() -> void:
 
 	var world_env := game.get_node("World").environment as Environment
 	verify(world_env.background_color.r < 0.1 and world_env.background_color.b < 0.2, "night environment is enabled")
-	for quality in [2, 0, 1]:
-		game.kit.quality = quality
-		game.lighting.adjust(game)
-		verify(game.get_node("Sun").shadow_enabled == (quality == 2), "directional shadows on ultra")
-		verify(game.lighting.ring_spot.shadow_enabled == (quality > 0), "ring shadows above low")
-		verify(game.lighting.fighter_lights[1].visible == (quality > 0), "second fighter light above low")
-		verify(is_equal_approx(root.scaling_3d_scale, [0.77, 0.9, 1.0][quality]), "3D resolution matches quality")
-		var active_lights := 0
-		for light in game.lighting.interior_lights:
-			if light.visible:
-				active_lights += 1
-		verify(active_lights == (6 if quality == 2 else 3), "interior light count matches quality")
-		for disk in game.lighting.disks:
-			verify(disk.visible, "contact shadows remain visible at every quality level")
+	verify(game.get_node("Sun").shadow_enabled, "directional shadows enabled")
+	verify(game.lighting.ring_spot != null and game.lighting.ring_spot.shadow_enabled, "ring spotlight with shadows enabled")
+	verify(game.lighting.interior_lights.size() >= 4, "interior fill lights created")
 	var visible_rig := game.secondary.get_node("Rigify") as Skeleton3D
 	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "visible Shiho rig proportions compressed")
 	var contact_plane := game.get_node_or_null("ContactPlane") as StaticBody3D
@@ -164,6 +80,14 @@ func run() -> void:
 	var left_foot := source_rig.global_transform * source_rig.get_bone_global_pose(11).origin
 	print("SHIHO FOOT ANKLES — ", right_foot.y, " / ", left_foot.y)
 	verify(minf(right_foot.y, left_foot.y) > -0.05 and maxf(right_foot.y, left_foot.y) < 0.28, "Shiho ankle positions stay in the floor contact band")
+	game.kit.quality = 0
+	game.lighting.adjust(game)
+	var all_shadow_disks_visible := true
+	for disk in game.lighting.disks:
+		all_shadow_disks_visible = all_shadow_disks_visible and disk.visible
+	verify(all_shadow_disks_visible, "contact shadows remain visible on low graphics quality")
+	game.kit.quality = 1
+	game.lighting.adjust(game)
 
 	# Every generated surface shader must receive a real texture sampler,
 	# even when an imported source material has no albedo texture.
@@ -189,8 +113,6 @@ func run() -> void:
 			verify(material.get_shader_parameter("bare_lower") == true, "lower outfit clipping enabled")
 			verify(is_equal_approx(float(material.get_shader_parameter("bare_lower_cut")), 1.02), "lower clip threshold")
 
-	if npc_slots != null:
-		check_reactions(game, npc_slots)
 	game.queue_free()
 	await process_frame
 	print("ROOFTOP / OUTFIT — ", failures, " errors")

@@ -43,58 +43,6 @@ func observe():
 	peak_tail=maxf(peak_tail,maxf(absf(end.x),absf(end.z)))
 	looked+=1
 
-func reference_poses():
-	const Ref=preload("res://reference_motion.gd")
-	for d in game.dynamics:
-		var low=1.
-		var high=-1.
-		var turns=Vector2(1.,-1.)
-		for frame in 121:
-			for k in 2:
-				var rest=Ref.guard(d,k,TAU*frame/120.)
-				var y=rest[0].y*d.arms.length_a+rest[1].y*d.arms.length_b
-				low=minf(low,y)
-				high=maxf(high,y)
-				var dt=-.36+frame/150.
-				var shot=Ref.strike(d,k,[0.,"hit",d.id,4.,"jab",1],dt)
-				for pair in [rest,shot]:
-					verify(pair[0].is_normalized() and pair[1].is_normalized(),"unit arm directions")
-					verify(pair[0].angle_to(pair[1])<deg_to_rad(152.),"arm flexion")
-				turns.x=minf(turns.x,shot[2])
-				turns.y=maxf(turns.y,shot[2])
-		verify(high-low>.04 and turns.y-turns.x>.20,"guard and wrist articulation")
-		if d.id==0:
-			verify(low>-.14 and high<.14,"chest guard")
-			var body=Ref.strike(d,0,[0.,"hit",0,5.,"body",-1],-.15)
-			var cross=Ref.strike(d,0,[0.,"hit",0,5.,"cross",-1],-.15)
-			verify(body[1].y<cross[1].y-.15,"lower line to the ribs")
-			verify(Ref.torso(0,"body",-.24)[0].y>.06,"lower hips for body shot")
-		else:
-			verify(high<-.19,"paws below chest")
-			for k in 2:
-				var reach=Ref.strike(d,k,[0.,"hit",1,4.,"jab",1],-.07)
-				verify(reach[1].y>.44,"both forearms rise together")
-	var step=preload("res://boxing_steps.gd").new()
-	step.swing=1
-	step.seconds=.18
-	step.bound=true
-	step.u=.51
-	verify(step.flight()>.015 and step.flight()<.023,"short hop")
-	step.u=1.
-	verify(is_zero_approx(step.flight()),"landing")
-	var combo=[[1.,"guard",1,1.,"jab",1],[1.42,"hit",1,5.,"cross",-1]]
-	step.prepare(Ref.jump(combo,.706,2.1))
-	verify(step.swing==-1 and not step.bound,"jump replaces the travelling skip")
-	verify(absf(step.flight()-.0742)<.0002,"two-foot approach at apex")
-	step.prepare(Ref.jump(combo,1.,2.1))
-	verify(is_zero_approx(step.flight()),"grounded contact")
-	verify(Ref.jump(combo,1.30,2.1)==Vector2.ZERO,"no bound inside a combination")
-	step.prepare(Ref.jump(combo,1.741,2.1))
-	verify(absf(step.flight()-.051)<.0002,"separate jump away")
-	verify(Ref.jump(combo,1.741,1.88)==Vector2.ZERO,"skip a truncated landing")
-	step.reset()
-	verify(step.air==Vector2.ZERO and not step.in_flight and not step.landed,"jump reset")
-
 func corner_steering():
 	game.reset_match()
 	game.start_round()
@@ -226,7 +174,6 @@ func run():
 	game.audio.enabled=false
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
-	reference_poses()
 	corner_steering()
 	walls()
 	mood()

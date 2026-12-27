@@ -170,40 +170,6 @@ func scatter():
 	print("Clinch scatter penetration ", worst, " / ", gloves, " at ", where)
 	verify(worst < .005 and gloves < .005, "no interpenetration in scattered clinches")
 
-func rocky_exit():
-	const Roo=preload("res://roo_exchange.gd")
-	for style in [Roo.POST,Roo.PUSH]:
-		b.reset_match()
-		b.start_round()
-		b.state("live")
-		b.switch_motion("Guard",0.)
-		b.motion_layer.begin_clinch(1,style)
-		var serial=b.contacts.serial
-		var checked=0
-		var d=b.dynamics[1]
-		for frame in 260:
-			b.advance_frame(1./60.)
-			if b.phase!="clinch":break
-			var t=b.phase_time
-			if t<2.19 or t>2.33:continue
-			checked+=1
-			var a=d.actor.transform*d.rig.get_bone_pose_position(71)
-			var z=d.actor.transform*d.rig.get_bone_pose_position(83)
-			var tip=d.actor.transform*d.rig.get_bone_pose_position(113)
-			if style==Roo.PUSH:
-				verify(minf(a.y,z.y)>.74 and absf(a.y-z.y)<.045,"both hocks extend")
-				verify(tip.distance_to(Vector3(1.492,.062,0.))<.055,"tail planted under load")
-			else:
-				verify(maxf(a.y,z.y)<.24,"forepaw push keeps feet on canvas")
-		verify(checked>2 and b.phase=="live","complete kangaroo break")
-		verify(b.contacts.serial==serial and b.hits==[0,0],"no extra scored strike")
-		verify(b.health==[100.,100.],"no damage from separation")
-	b.reset_match()
-	b.toggle_demo(true,true)
-	verify(b.program==b.ROO_DRILLS and b.practice,"dedicated Rocky demonstration")
-	b.toggle_demo(true,true)
-	verify(b.phase=="ready" and not b.demo,"end Rocky demonstration")
-
 func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=654
@@ -220,7 +186,6 @@ func run():
 	verify(deepest<.005 and glove_gap<.005,"no interpenetration in pressure and exit")
 	details()
 	scatter()
-	rocky_exit()
 	b.queue_free()
 	await process_frame
 	print("CLINCH — ",errors," errors")

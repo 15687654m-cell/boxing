@@ -44,7 +44,6 @@ var contact_points = PackedVector3Array()
 var palms = [Vector3.ZERO,Vector3.ZERO]
 var axes = [Vector3.ZERO,Vector3.ZERO]
 var support = false
-var extra_roll = [0.,0.]
 var wrists = [Vector3.ZERO,Vector3.ZERO]
 
 func _init(node,index):
@@ -64,7 +63,6 @@ func _init(node,index):
 	contact_points = hands[0].get_node("Leather").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 
 func reset():
-	extra_roll.fill(0.)
 	palms = [Vector3.ZERO,Vector3.ZERO]
 	support = false
 
@@ -302,9 +300,7 @@ func solve(falling,t,dt):
 		var g = hands[side].position
 		var forward = (g.x-s.x)*facing
 		var extension = smoothstep(.375,.57,forward)
-		var roll = lerpf(.23,-1.36,extension) + extra_roll[side]
-		# Consumed once. Falls, clinches and corner poses supply their own rolls.
-		extra_roll[side] = 0.
+		var roll = lerpf(.23,-1.36,extension)
 		var weight = 0.0
 		if falling and t>.095 and t<4.85:
 			var pose = arm_pose(t,side,s,e,g,dt)

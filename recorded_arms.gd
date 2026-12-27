@@ -1,7 +1,6 @@
 extends RefCounted
 ## Local-space FK from the four recorded arm tracks of each source clip.
 ## Timing markers are frame numbers in the uncut BVH and GLB files.
-const Reference=preload("res://reference_motion.gd")
 const BANK=preload("res://assets/BoxingArms.res")
 const MARK={
 	"DuckLeft":35,"DuckRight":22,
@@ -268,19 +267,13 @@ func apply(d,b,layer):
 	var t=layer.sample_time(b.clip_time)
 	var clock=b.age+i*.63
 	var weight=layer.blend(d)
-	var style=layer.room(i)
-	for event in layer.cue:
-		style=minf(style,smoothstep(.042,.12,absf(t-event[0])))
 	for k in 2:
 		var pair=guard(d,k,clock)
-		var rest=Reference.guard(d,k,layer.rhythm[i])
-		var twist=rest[2]*style
-		overlay(pair,rest,style*(.95 if i else .84))
 		if layer.intensity[i]>.01:
-			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32)*(.25 if i else 1.))
+			overlay(pair,sample_arm(d,k,"Bounce",(80.+pingpong(clock*30.,94.))/30.),minf(.45,layer.intensity[i]*.32))
 		var foot=layer.feet[i]
 		if b.current=="Guard" and foot.take_weight>.001:
-			overlay(pair,sample_arm(d,k,foot.take,foot.take_at),foot.take_weight*(.15 if i else .56))
+			overlay(pair,sample_arm(d,k,foot.take,foot.take_at),foot.take_weight*.56)
 		var lock=0.
 		# Overlap the return and the next windup in combinations.
 		for e in layer.cue:
@@ -290,26 +283,8 @@ func apply(d,b,layer):
 			var key=select_clip(e,i,layer.pattern[i]==1 or "Pivot" in b.current)
 			var mix=smoothstep(-.36,-.105,dt)*(1.-smoothstep(.085,.44,dt))
 			if i!=e[2] and e[1]=="hit":mix*=.40
-			var take=around(d,k,key,dt)
-			if i==e[2]:
-				var keyed=Reference.strike(d,k,e,dt)
-				# Preserve the recorded arc of hooks and uppercuts.
-				var straight=e[4] in ["jab","cross"]
-				var working=(e[5]>0.)==(k==1)
-				var amount=.88 if straight or not working else .22
-				if not i and e[4]=="body":amount=.92
-				# Keep the second paw in front while the striking paw folds.
-				if i and not working:amount=.96
-				# Leave the paired elbow pole unchanged on the contact frame.
-				amount*=style
-				overlay(take,keyed,amount)
-				twist=lerpf(twist,keyed[2],amount*mix)
-			else:
-				twist*=1.-mix
-			overlay(pair,take,mix)
+			overlay(pair,around(d,k,key,dt),mix)
 			lock=maxf(lock,1.-smoothstep(.042,.153 if dt<0. else .22,absf(dt)))
-		if i!=b.moves.actor and not b.moves.ribs:
-			d.arms.extra_roll[k]=twist*weight*(1.-lock)
 		b.moves.pose(d,k,pair,layer,t)
 		var hit=layer.recoil(i)
 		if hit>.001:
