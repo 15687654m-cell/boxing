@@ -120,7 +120,7 @@ func run():
 		check(b.hits[0]+b.hits[1]>0,"scoring")
 		if not b.knockout:
 			check(b.round_id==b.max_rounds and b.wins[0]+b.wins[1]<=b.max_rounds,"full distance")
-			check(b.winner==(-1 if b.wins[0]==b.wins[1] else b.wins.find(b.wins.max())),"scorecards")
+			check(b.winner==(-1 if b.cards[0]==b.cards[1] else b.cards.find(b.cards.max())),"scorecards")
 		if mode==1:check(b.round_id==12,"twelve rounds without an early points decision")
 		b.toggle_play()
 		check(b.phase=="intro" and b.wins==[0,0],"rematch")

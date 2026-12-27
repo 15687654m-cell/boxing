@@ -21,6 +21,7 @@ func cards():
 		b.start_round()
 		b.state("live")
 		b.wins=prior.duplicate()
+		b.cards=[110-prior[1],110-prior[0]]
 		b.round_id=12
 		if prior[0]==8:b.health[0]-=5.
 		if prior[1]==6:b.health[1]-=5.

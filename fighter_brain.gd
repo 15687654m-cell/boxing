@@ -69,8 +69,23 @@ func style_of(game, i) -> String:
 func choose(game, i) -> String:
 	var style = style_of(game, i)
 	var choice = _classic(game, i) if style == "Классика" else _styled(game, i, style)
+	choice = _on_the_ropes(game, i, choice)
 	game.previous[i] = choice
 	_remember(i, choice, style)
+	return choice
+
+# One fighter is pinned: the other unloads combinations, the pinned one covers up.
+func _on_the_ropes(game, i, choice) -> String:
+	var walk = game.walk
+	if walk == null or walk.boss < 0 or walk.pin_rest > 0.0:
+		return choice
+	var other: Vector3 = walk.pos[1 - walk.boss]
+	if maxf(absf(other.x), absf(other.z)) < 2.3 or game.rng.randf() > 0.5:
+		return choice
+	if i == walk.boss and game.stamina[i] > 30.0:
+		return game.COMBOS[game.rng.randi_range(0, game.COMBOS.size() - 1)]
+	if i != walk.boss:
+		return game.BLOCKS[game.rng.randi_range(0, game.BLOCKS.size() - 1)]
 	return choice
 
 func _classic(game, i) -> String:

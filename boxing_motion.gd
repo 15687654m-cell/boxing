@@ -199,6 +199,9 @@ func body(d):
 	var hip=d.rig.get_bone_pose_position(d.hip)
 	var shift=Vector3(f*forward,-dip,f*across)*weight
 	travel.hop=travel.flight()*weight*space
+	# Let the same foot solver lift both hocks. Never stack two jumps.
+	if i and b.walk.moving and b.phase=="live" and not custom and travel.air.y==0.:
+		travel.hop=maxf(travel.hop,b.walk.hop()*weight*space)
 	shift.y+=travel.hop
 	var base=d.pivot(hip,Basis(UP,yaw*.48*weight))
 	base.origin+=shift

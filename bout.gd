@@ -78,7 +78,10 @@ var hits = [0, 0]
 var recovery_efficiency: Array[float] = [1.0, 1.0]
 var career_bouts: int = 0
 var career_penalty_applied := false
-var fell = [false, false]
+var cards = [0, 0] # Cumulative judges’ scores.
+var downs = [0, 0] # Knockdowns suffered this round.
+var roo
+var ringside
 var phase = "ready"
 var paused = false
 var speed_index = 0
@@ -108,6 +111,10 @@ var active_speed: float:
 	get: return SPEEDS[speed_index]
 
 func _ready():
+	add_child(preload("res://perf_overlay.gd").new())
+	add_child(preload("res://voice.gd").new())
+	ringside=preload("res://extras.gd").new()
+	add_child(ringside)
 	# The camera is driven from _process, so engine interpolation would lag it.
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 2:
@@ -127,6 +134,7 @@ func _ready():
 	shiho_ai.setup(self)
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
+	roo=preload("res://roo_style.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
 	series=preload("res://rope_series.gd").new(self)
 	boxing=preload("res://boxing_motion.gd").new(self)
@@ -212,6 +220,7 @@ func reset_match():
 	practice=false
 	program=DEMO_CLIPS
 	demo_index = 0
+	cards = [0, 0]
 	wins = [0, 0]
 	hits = [0, 0]
 	previous = ["",""]
@@ -238,7 +247,9 @@ func reset_round(returned=false):
 		stamina = [100.0, 100.0]
 	opening_health=health.duplicate()
 	opening_hits=hits.duplicate()
-	fell = [false, false]
+	downs = [0, 0]
+	roo.reset()
+	ringside.reset()
 	knockout = false
 	winner = -1
 	loser = -1
@@ -511,7 +522,7 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 			audio.struck(event[4],event[3])
 	if practice:health[b]=maxf(health[b],1.)
 	var scripted_fall = demo and not practice and current in ["R_Hook","H_Uppercut"]
-	var ordinary_fall=not block and not demo and not in_series and (health[b]<=0 or (not fell[b] and health[b]<30 and impulse>4.75 and rng.randf()<.61))
+	var ordinary_fall=not block and not demo and not in_series and (health[b]<=0 or (health[b]<30 and impulse>4.75 and rng.randf()<.61))
 	if ordinary_fall or (scripted_fall and not block):
 		begin_fall(b,event)
 
@@ -553,8 +564,8 @@ func begin_fall(b,event):
 	if not demo and not practice and not preview and shiho_ai != null:
 		if b==1:shiho_ai.on_rocky_falls()
 		else:shiho_ai.on_shiho_falls()
-	knockout = not demo and health[b] <= 0
-	fell[b] = true
+	if not demo:downs[b]+=1
+	knockout = not demo and (health[b] <= 0 or downs[b] >= 3)
 	state("down")
 	dynamics[b].start_fall(event[4],event[5],event[3],floor_restitution)
 	switch_motion("Down_"+str(b),.167)
@@ -613,12 +624,16 @@ func decide():
 	else:
 		winner=-1
 	if winner>=0:wins[winner]+=1
+	# Winner of the round gets 10, the other 9; each knockdown takes a point.
+	if not demo and not knockout:
+		for i in 2:
+			cards[i]+=10-(1 if winner==1-i else 0)-mini(downs[i],2)
 	# A KO always takes priority. At the final bell use all scored rounds.
 	if knockout:
 		state("end")
 		if winner==1:begin_animal_victory()
 	elif not demo and round_id>=max_rounds:
-		winner=-1 if wins[0]==wins[1] else (0 if wins[0]>wins[1] else 1)
+		winner=-1 if cards[0]==cards[1] else (0 if cards[0]>cards[1] else 1)
 		state("end")
 		switch_motion("Guard" if winner<0 else "Win_"+str(winner),.29)
 	else:
@@ -744,6 +759,7 @@ func pose_frame(elapsed):
 			boxing.hands(dyn)
 			if series.striking:series.brace(dyn)
 			boxing.support(dyn,elapsed)
+			if dyn.id==1:roo.apply(dyn,elapsed)
 			ropes.edge_fit(dyn,elapsed)
 			dyn.finish_pose(clip_time,elapsed,false)
 		pose_updated = false

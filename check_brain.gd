@@ -39,6 +39,68 @@ func run():
 			break
 	verify(mismatch < 0, "choice %s got %s expected %s" % [mismatch, got[mismatch] if mismatch >= 0 else "", expected[mismatch] if mismatch >= 0 else ""])
 	print("Brain classic ", got.size(), " choices, first mismatch ", mismatch)
+	fight_v2(b)
 	print("BRAIN — ", errors, " errors")
 	b.queue_free()
 	quit(1 if errors else 0)
+
+func fight_v2(b):
+	b.reset_match()
+	b.start_round()
+	b.state("live")
+	b.health[1] -= 8.0
+	b.downs[1] = 1
+	b.decide()
+	verify(b.cards == [10, 8] and b.wins == [1, 0], "knockdown deduction")
+	b.round_id = 2
+	b.max_rounds = 2
+	b.start_round()
+	verify(b.downs == [0, 0] and b.cards == [10, 8], "new round keeps score only")
+	b.state("live")
+	b.health[0] -= 5.0
+	b.decide()
+	verify(b.cards == [19, 18] and b.wins == [1, 1] and b.winner == 0, "decision uses points")
+	b.reset_match()
+	verify(b.cards == [0, 0], "rematch resets score")
+	b.start_round()
+	b.state("live")
+	b.switch_motion("Guard", 0.0)
+	var w = b.walk
+	b.health[0] = 70.0
+	w.pos = [Vector3(-2.6, 0, 0), Vector3(-0.75, 0, 0)]
+	w.pressure(0.1, true, -1)
+	verify(w.boss == 1 and w.pin_left > 0.0, "pressure at ropes")
+	w.pin_left = 4.49
+	w.pressure(0.1, true, -1)
+	verify(w.pin_left == 0.0 and w.pin_rest > 0.0, "escape window")
+	b.reset_match()
+	b.start_round()
+	b.state("live")
+	b.switch_motion("Guard", 0.0, 0.5)
+	b.roo.next_kick = 0.0
+	b.advance_frame(1.0 / 60.0)
+	verify(b.roo.kick >= 0.0 and b.stamina[1] < 94.0, "kick starts in guard")
+	b.advance_frame(0.55)
+	var d = b.dynamics[1]
+	verify(d.rig.get_bone_pose_position(71).y > 0.5 and d.rig.get_bone_pose_position(83).y > 0.5, "both hind feet lift")
+	verify(b.roo.landed and b.hits[1] <= 1, "one kick attempt")
+	b.reset_match()
+	verify(b.roo.kick < 0 and b.roo.next_kick == 6.0, "rematch resets kick")
+	b.start_round()
+	b.health[0] = 20.0
+	b.damage_scale = 0.1
+	for n in 3:
+		b.state("live")
+		b.switch_motion("Guard", 0.0)
+		for attempt in 20:
+			b.register_contact([0.0,"hit",1,5.8,"hook",1])
+			if b.phase == "down":break
+		verify(b.downs[0] == n+1 and b.knockout == (n == 2), "three knockdowns in one round")
+	verify(b.health[0] > 0, "stoppage before health depletion")
+	b.decide()
+	verify(b.winner == 1 and b.phase == "end" and b.cards == [0,0], "stoppage overrides points")
+	b.reset_match()
+	b.toggle_demo()
+	verify(b.demo and b.cards == [0, 0], "demo keeps scorecards clear")
+	b.toggle_demo()
+	print("Fight v2 checks complete")
