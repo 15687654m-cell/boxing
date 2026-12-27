@@ -222,6 +222,10 @@ func avoid_fighter_intersection(_bout, focus: Vector3, desired: Vector3) -> Vect
 		var hit=get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
 			break
+		# A glove crossing the midpoint is part of the action. Pulling
+		# a ringside lens to that hit would put it between the boxers.
+		if mode in [0,1] and focus.distance_to(hit.position)<1.70:
+			return desired
 		var normal:Vector3=hit.get("normal",Vector3(0.,0.,1.))
 		destination=hit.position+normal.normalized()*.24
 		origin=hit.position+normal.normalized()*.06
