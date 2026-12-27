@@ -1,7 +1,7 @@
 extends Node
 ## Rapi instead of Shiho's old body: same "Rigify" skeleton, plus facial
 ## expressions and moving hair that stays outside the body. The gloves stay.
-const FILE="res://rapi_body.bin"
+const FILE = "res://assets/RapiFighter.tres"
 # [bone, rest point, bone, rest point, radius]: the hair cannot enter these.
 const BODY=[
 	["DEF-Head",Vector3(0,1.53,-.015),"DEF-Head",Vector3(0,1.53,-.015),.085],
@@ -31,6 +31,9 @@ var actor
 var rig
 var hair
 var face
+var body
+var fabric
+var skin_mat
 var shapes=[]
 var weights=[]
 var chains=[]
@@ -47,14 +50,17 @@ var clock=0.
 func _ready():
 	process_priority=100 # after the fight has posed the skeleton
 	game=get_parent()
-	if not FileAccess.file_exists(FILE):
-		push_warning("Нет файла "+FILE+": остаётся старая модель.")
+	actor = game.get_node("Formation/Boxer")
+	var skeleton = actor.get_node("Rigify")
+	var asset = load(FILE) if ResourceLoader.exists(FILE) else null
+	if not asset or not asset.has_meta("packed"):
+		push_warning("Missing Rapi asset. Using the original fighter.")
 		return
-	actor=game.get_node("Formation/Boxer")
-	var skeleton=actor.get_node("Rigify")
-	var file=FileAccess.open(FILE,FileAccess.READ)
-	if file.get_buffer(4).get_string_from_ascii()!="RAP2":
-		push_warning("Нужен новый файл "+FILE+".")
+	var file = StreamPeerBuffer.new()
+	var packed: PackedByteArray = asset.get_meta("packed")
+	file.data_array = packed.decompress(asset.get_meta("size"), FileAccess.COMPRESSION_ZSTD)
+	if file.get_available_bytes() < 4 or bytes(file, 4).get_string_from_ascii() != "RAP3":
+		push_warning("Invalid Rapi asset. Using the original fighter.")
 		return
 	var skin=Skin.new()
 	for i in file.get_32():
@@ -80,7 +86,7 @@ func _ready():
 	for i in file.get_32():
 		var count=file.get_32()
 		var points=vectors(file,count)
-		var chain={"rest":points,"radius":file.get_buffer(count*4).to_float32_array(),"p":[],"old":[],"first":hair.get_bone_count()}
+		var chain={"rest":points,"radius":bytes(file,count*4).to_float32_array(),"p":[],"old":[],"first":hair.get_bone_count()}
 		for j in count-1:
 			var title="h%d"%hair.get_bone_count()
 			var bone=hair.add_bone(title)
@@ -95,16 +101,26 @@ func _ready():
 	for title in MOODS:meshes[1].add_blend_shape(title)
 	for surface in file.get_32():
 		var kind=file.get_32()
-		var color=Color(file.get_float(),file.get_float(),file.get_float())
+		var role = text(file)
+		var color = Color.from_string(text(file), Color.WHITE)
 		var count=file.get_32()
 		var indices=file.get_32()
 		var arrays=[]
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX]=vectors(file,count)
 		arrays[Mesh.ARRAY_NORMAL]=vectors(file,count)
-		arrays[Mesh.ARRAY_BONES]=file.get_buffer(count*16).to_int32_array()
-		arrays[Mesh.ARRAY_WEIGHTS]=file.get_buffer(count*16).to_float32_array()
-		arrays[Mesh.ARRAY_INDEX]=file.get_buffer(indices*4).to_int32_array()
+		arrays[Mesh.ARRAY_BONES]=bytes(file,count*16).to_int32_array()
+		arrays[Mesh.ARRAY_WEIGHTS]=bytes(file,count*16).to_float32_array()
+		arrays[Mesh.ARRAY_INDEX]=bytes(file,indices*4).to_int32_array()
+		# Planar fabric coordinates for the weave and the team's colour mask.
+		if role == "Skin" or role == "Kit":
+			var uv := PackedVector2Array()
+			var mask := PackedVector2Array()
+			for point in arrays[Mesh.ARRAY_VERTEX]:
+				uv.append(Vector2(point.x + point.z * 0.6, point.y))
+				mask.append(Vector2(1.0 if role == "Kit" else 0.0, 1.0 if point.y > 1.445 else 0.0))
+			arrays[Mesh.ARRAY_TEX_UV] = uv
+			arrays[Mesh.ARRAY_TEX_UV2] = mask
 		var targets=[]
 		if kind==1:
 			var base=arrays[Mesh.ARRAY_VERTEX]
@@ -124,23 +140,48 @@ func _ready():
 				targets.append(target)
 		var mesh=meshes[kind]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,targets)
-		var paint=StandardMaterial3D.new()
-		paint.albedo_color=color
-		paint.roughness=.75
-		paint.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mesh.surface_set_material(mesh.get_surface_count()-1,paint)
+		mesh.surface_set_material(mesh.get_surface_count()-1, material_for(role, color))
+	if file.get_available_bytes() != 0 or not fabric or not skin_mat:
+		push_warning("Incomplete fighter skin")
+		rig=null
+		hair.free()
+		return
 	# Old body, outfit and hair are not drawn any more.
 	for part in actor.get_children():
 		if part is MeshInstance3D:
 			part.visible=false
-			part.layers=0
-	attach(rig,meshes[0],skin,"RapiBody")
+	body=attach(rig,meshes[0],skin,"RapiBody")
+	# Preserve the existing head-space damage parameters and locker controls.
+	game.kit.surface[0].append([body, fabric])
+	game.kit.set_outfit(game.kit.outfit, false)
 	face=attach(rig,meshes[1],skin,"RapiFace")
 	hair.name="RapiHairRig"
 	hair.transform=rig.transform
 	actor.add_child(hair)
 	attach(hair,meshes[2],hair_skin,"RapiHair").layers=2
 	face.layers=2
+	swing(0.0)
+
+func material_for(role: String, color: Color) -> Material:
+	if role == "Skin":
+		# kit.face_marks writes to this same material for both face and torso.
+		if skin_mat == null:
+			skin_mat = actor.get_node("Body").material_override
+			skin_mat.set_shader_parameter("solid_color", true)
+			skin_mat.set_shader_parameter("albedo", color)
+		return skin_mat
+	if role == "Kit":
+		fabric = actor.get_node("Outfit").material_override.duplicate()
+		fabric.set_shader_parameter("solid_color", true)
+		fabric.set_shader_parameter("albedo", color)
+		fabric.set_shader_parameter("bare_torso", false)
+		fabric.set_shader_parameter("bare_lower", false)
+		return fabric
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color=color
+	paint.roughness=0.56 if role == "Hair" else 0.78
+	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+	return paint
 
 func attach(parent,mesh,skin,title):
 	var node=MeshInstance3D.new()
@@ -153,8 +194,8 @@ func attach(parent,mesh,skin,title):
 	return node
 
 func _process(delta):
-	if face==null:return
-	var step=0. if game.paused else minf(delta,.05)*game.active_speed
+	if face==null or game.paused:return
+	var step=minf(delta,.05)*game.active_speed
 	express(step)
 	swing(step)
 
@@ -172,7 +213,7 @@ func express(step):
 		blink_wait=rng.randf_range(2.,5.)
 	var mood=""
 	var strength=1.
-	var down=game.loser==0 and game.phase in ["down","end"]
+	var down=game.loser==0 and (game.phase=="down" or (game.phase=="end" and game.knockout))
 	if down:mood="down"
 	elif game.phase=="end" and game.winner==0:mood="happy"
 	elif game.phase=="end" and game.winner==1:mood="sad"
@@ -200,7 +241,7 @@ func moved(title):
 	return rig.get_bone_global_pose(rest_inverse[title][0])*rest_inverse[title][1]
 
 func swing(step):
-	var world=actor.get_global_transform_interpolated()*rig.transform
+	var world=actor.global_transform*rig.transform
 	var head_local=moved("DEF-Head")
 	var head=world*head_local
 	zones.clear()
@@ -215,28 +256,40 @@ func swing(step):
 			for point in rest:
 				chain.p.append(head*point)
 				chain.old.append(head*point)
-		chain.p[0]=head*rest[0]
-		if step<=0.:continue
-		var steps=maxi(1,ceili(step*90.))
-		var h=step/steps
+		# Transport most of the root displacement directly. The tips lag,
+		# but a camera jump or fast step must not throw hair over the face.
+		var shift = head*rest[0] - chain.p[0]
+		for i in range(1, rest.size()):
+			var carry = shift * lerpf(0.94, 0.62, float(i) / (rest.size() - 1))
+			chain.p[i] += carry
+			chain.old[i] += carry
+		chain.p[0] = head * rest[0]
+		if step <= 0.0:
+			continue
+		var steps = maxi(1, ceili(step * 90.0))
+		var h = step / steps
 		for s in steps:
-			for i in range(1,rest.size()):
-				var now=chain.p[i]
-				var speed=(now-chain.old[i])*pow(.02,h)
-				chain.old[i]=now
-				chain.p[i]=now+speed+Vector3(0,-9.8*h*h,0)
-			for i in range(1,rest.size()):
-				var back=chain.p[i-1]
-				var length=rest[i].distance_to(rest[i-1])
-				var shape=back+head.basis*(rest[i]-rest[i-1])
-				var point=chain.p[i].lerp(shape,lerpf(.12,.02,float(i)/(rest.size()-1)))
-				point=back+(point-back).normalized()*length
-				point=outside(point,chain.radius[i])
-				var middle=(back+point)*.5
-				point+=(outside(middle,chain.radius[i])-middle)*1.5
-				point=outside(point,chain.radius[i])
-				point.y=maxf(point.y,.015)
-				chain.p[i]=point
+			for i in range(1, rest.size()):
+				var now = chain.p[i]
+				var speed = (now - chain.old[i]).limit_length(h * 2.7) * exp(-12.0 * h)
+				chain.old[i] = now
+				var predicted = now + speed + Vector3(0, -9.8*h*h, 0)
+				var back = chain.p[i-1]
+				var offset = head.basis * (rest[i] - rest[i-1])
+				var influence = float(i) / (rest.size() - 1)
+				var target = head * rest[i]
+				var point = predicted.lerp(target, 1.0-exp(-h*lerpf(14.0, 3.2, influence)))
+				point = outside(point, chain.radius[i])
+				# Limit the swing of each segment relative to its rest direction.
+				var direction = (point-back).normalized()
+				var deviation = offset.angle_to(direction)
+				var limit = lerpf(0.22, 0.88, influence)
+				if deviation > limit:
+					direction = offset.normalized().slerp(direction, limit / deviation)
+				point = back + direction * offset.length()
+				point = outside(point, chain.radius[i])
+				point.y = maxf(point.y, 0.015)
+				chain.p[i] = point
 	pose_hair(world,head_local)
 
 func outside(point,radius):
@@ -249,7 +302,7 @@ func outside(point,radius):
 	return point
 
 func pose_hair(world,head_local):
-	var turn=head_local.basis.get_rotation_quaternion()
+	var turn=head_local.basis.orthonormalized().get_rotation_quaternion()
 	hair.set_bone_pose_position(0,head_local.origin)
 	hair.set_bone_pose_rotation(0,turn)
 	var inverse=world.affine_inverse()
@@ -261,11 +314,14 @@ func pose_hair(world,head_local):
 			hair.set_bone_pose_position(chain.first+j,a)
 			hair.set_bone_pose_rotation(chain.first+j,Quaternion(was,(b-a).normalized())*turn)
 
+func bytes(file: StreamPeerBuffer, count: int) -> PackedByteArray:
+	return file.get_data(count)[1]
+
 func text(file):
-	return file.get_buffer(file.get_32()).get_string_from_utf8()
+	return bytes(file,file.get_32()).get_string_from_utf8()
 
 func vectors(file,count):
-	var raw=file.get_buffer(count*12).to_float32_array()
+	var raw=bytes(file,count*12).to_float32_array()
 	var out=PackedVector3Array()
 	out.resize(count)
 	for i in count:out[i]=Vector3(raw[i*3],raw[i*3+1],raw[i*3+2])

@@ -155,6 +155,9 @@ func _ready():
 		dynamics[i].motors=rig
 		rig.setup(self,dynamics[i])
 	secondary.sync_pose()
+	var appearance = preload("res://new_boxer.gd").new()
+	appearance.name = "Rapi"
+	add_child(appearance)
 	camera.update_view(self, 2.0)
 	hud.refresh(self)
 
