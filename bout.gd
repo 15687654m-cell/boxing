@@ -5,7 +5,7 @@ signal heavy_hit
 
 const Dynamics = preload("res://impact_motion.gd")
 const Roo=preload("res://roo_exchange.gd")
-const ROO_DRILLS=["R_Jab","R_OneTwo","H_Cross","RooKick","RooPost","H_Jab","RooPush"]
+const ROO_DRILLS=["RooRise","R_Jab","R_OneTwo","H_Cross","RooKick","RooPost","H_Jab","RooPush"]
 const DEMO_CLIPS = ["R_Body","Clinch","H_Cross","Rest","R_Probe","R_OneTwo","R_Hook","H_Uppercut"]
 const DRILLS = [
 	"H_DuckLeft","R_DuckRight","H_BodyHookLeft","R_BodyHookRight",
@@ -343,8 +343,9 @@ func select_exchange():
 			return
 		var demo_clip = program[demo_index]
 		demo_index += 1
-		if demo_clip=="RooKick":
-			switch_motion("Guard",.22,Motion.BOOK.Guard.duration/1.94)
+		if demo_clip in ["RooRise","RooKick"]:
+			var duration=roo.Video.RISE_TIME if demo_clip=="RooRise" else 1.94
+			switch_motion("Guard",.22,Motion.BOOK.Guard.duration/duration)
 			return
 		if demo_clip in ["RooPost","RooPush"]:
 			motion_layer.begin_clinch(1,Roo.POST if demo_clip=="RooPost" else Roo.PUSH)

@@ -1,7 +1,8 @@
 extends RefCounted
-## Two close exchanges timed from Clash of the Titan (01:07 and 02:29).
+## Paired choreography, with measured entry and push from roo_video.gd.
 ## All targets are in the formation frame. The gloves remain on the paws.
 ## This is a separation, never a scoring blow or a queued strike.
+const Video = preload("res://roo_video.gd")
 const POST=1
 const PUSH=2
 const LENGTH=3.92
@@ -32,13 +33,6 @@ const SHIHO = [
 const POSTURE = [
 	[1.84,.510,.904,-.09], [2.02,.542,.859,.02], [2.19,.485,.974,.14],
 	[2.33,.544,.949,.08], [2.51,.615,.868,-.21], [2.71,.692,.760,.05]
-]
-# Ankle X relative to pelvis, height, rotation of the long foot. Both
-# knees fold first. Only the terminal extension follows the moving target.
-const HOCK = [
-	[1.90,.115,.169,.00], [1.974,.102,.214,-.075], [2.064,-.074,.34,-.32],
-	[2.13,-.337,.525,-.62], [2.19,-.597,.848,-1.02], [2.33,-.809,.885,-1.12],
-	[2.398,-.670,.703,-.92], [2.51,-.153,.422,-.45], [2.66,.111,.169,.00]
 ]
 
 static func track(keys,t):
@@ -77,7 +71,7 @@ func ankle(i,k,t):
 		var at=1.083-.422*enter+.425*leave+side*.065
 		var base=Vector3(at,.169+lift,-side*.177)
 		if style==PUSH and t>=1.90 and t<=2.66:
-			var leg=track(HOCK,t)
+			var leg=Video.push(t)
 			var curl=pulse(t,1.90,2.038,2.51,2.66)
 			var aim=pulse(t,2.13,CONTACT,2.33,2.42)
 			var x=lerpf(hips(1,t).x+leg.x,hips(0,t).x+.395,aim)
@@ -161,10 +155,21 @@ func body(d,t):
 	d.actor.position=Vector3(h.x-hip.x,0.,-hip.z)*w
 	var shift=UP*(h.y-hip.y)*w
 	var swivel=.104*sin(7.*t+.9*i)*pulse(t,.45,.82,1.8,2.18)
+	var glance=0.
+	if i and t<1.26:
+		# Mirror the left animal. It looks away just as its paws reach
+		# the high guard. Keep the nose clear of the paired opponent.
+		var row=Video.entry(t)
+		var trunk: Vector2=row[1]-row[0]
+		var neck: Vector2=row[4]-row[1]
+		var follow=pulse(t,.17,.34,1.04,1.26)
+		h.z=lerpf(h.z,atan2(trunk.x,-trunk.y)-.31,.75*follow)
+		glance=smoothstep(7.,25.,-neck.x)*follow
+		swivel-=.15*glance
 	var top=d.pivot(hip,Basis(UP,swivel)*Basis(Vector3.BACK,h.z*w))
 	top.origin+=shift
 	var head=rig.get_bone_pose_position(d.skull)
-	var nod=d.pivot(head-UP*.112,Basis(Vector3.BACK,-h.z*w*.73))
+	var nod=d.pivot(head-UP*.112,Basis(UP,-.4*glance)*Basis(Vector3.BACK,-h.z*w*.73-.17*glance))
 	d.move_bones(d.torso_bones,top)
 	d.move_bones(d.head_bones,top*nod)
 	for k in 2:
@@ -177,7 +182,7 @@ func body(d,t):
 		var pole=Vector3(d.facing*.63,up*.86-.05,d.facing*(.15 if not k else -.15))
 		d.steps.align(j,rig.get_bone_pose_position(j)+shift,goal,pole,w*(.73+.26*up))
 		if up>0.:
-			var turn=Basis(Vector3.BACK,track(HOCK,t).z)
+			var turn=Basis(Vector3.BACK,Video.push(t).z)
 			d.move_bones(range(j+2,j+12),d.pivot(rig.get_bone_pose_position(j+2),turn))
 	rig.set_bone_pose_position(d.hip,hip+shift)
 	if i:tail(d,shift,t)
@@ -203,6 +208,16 @@ func hands(d,foe,layer,t):
 			var shield_clear=pulse(t,1.81,1.975,2.095,2.2) if style==PUSH else 0.
 			var hold=other+Vector3(.095+.115*regrip,.037+.161*swipe-.121*regrip,side*(.181+.058*swipe+.059*shield_clear))
 			goal=rest.lerp(hold,reach)
+			if t<1.18:
+				var row=Video.entry(t)
+				var paw: Vector2=row[2+k]-row[1]
+				var traced=own+Vector3(-.16-.011*paw.x,-.010*paw.y,side*.13)
+				var catch_up=smoothstep(.71,.95,t)
+				# Use the measured arc until the gloves have to follow
+				# the moving shoulder. Keep the two paw timings distinct.
+				var guide=hold+UP*clampf(-paw.y*.006,-.08,.14)
+				goal=goal.lerp(traced.lerp(guide,catch_up),pulse(t,.08,.32,.94,1.18))
+				reach=lerpf(reach,1.-smoothstep(-8.,40.,paw.y),pulse(t,.16,.37,.79,.96))
 			pole.y+=.75*reach
 			d.arms.extra_roll[k]=(.37+.39*reach-.32*swipe)*w
 		else:
