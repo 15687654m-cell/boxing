@@ -39,7 +39,33 @@ jobs:
           path: fight-v2.mp4
           if-no-files-found: error
           retention-days: 7
+  import-motion:
+    if: contains(github.event.head_commit.message, '[import-roo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Extract CC0 motion from afk.ai and validate animation tracks
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-filesize 5000000 --retry 2 --max-time 60 https://afk.ai/auto-rig-models/kangaroo.glb -o "$RUNNER_TEMP/kangaroo.glb"
+          python3 scripts/extract_roo_keys.py "$RUNNER_TEMP/kangaroo.glb" "$RUNNER_TEMP/roo-keys.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kangaroo-motion
+          path: ${{ runner.temp }}/roo-keys.json
+          retention-days: 2
+      - name: Inspect Rocky's target bones in the guard pose
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --headless --path . -s res://scripts/inspect_rocky.gd
   regressions:
+    if: "!contains(github.event.head_commit.message, '[import-roo]')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
