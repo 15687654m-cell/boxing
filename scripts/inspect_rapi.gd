@@ -9,6 +9,9 @@ func run():
 	root.add_child(b)
 	b.use_manual_clock()
 	b.audio.music_level = 0.0
+	# The still pass advances many game ticks per display frame without an audio mixer.
+	b.audio.has_output = false
+	b.audio.enabled = false
 	b.kit.quality = 0
 	b.light_scale = 1.24
 	b.adjust_light()
