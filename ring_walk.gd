@@ -297,16 +297,16 @@ func place(d):
 	if not moving or b.phase!="live":return
 	d.actor.position.x-=d.facing*(b.distance_between-shape)*.5
 
-
 # Rocky boxes, but moves like a kangaroo: small bounces while moving,
 # a real leap on a sharp step, feet down while punching.
-func hop():
+func hop() -> Vector2:
 	var speed=Vector2(delta[1].x,delta[1].z).length()
-	var bounce=.085*smoothstep(.10,.55,speed)*absf(sin(b.age*7.4))
+	var bounce=.038*smoothstep(.10,.55,speed)*absf(sin(b.age*7.4))
 	if int(b.Motion.BOOK[b.current].id)==1:bounce*=.2
-	var t=(b.age-leapt[1])/.45
-	if t>0. and t<1.:bounce+=.17*sin(PI*t)
-	return bounce
+	# Use the recorded approach and landing during punches.
+	var t=clampf(b.age-leapt[1],0.,.32)
+	var lift=.5*9.81*t*(.32-t) if b.current=="Guard" and b.roo.kick<0. else 0.
+	return Vector2(lift,bounce)
 
 func prepare_fall():
 	var axis=b.pair.basis.x

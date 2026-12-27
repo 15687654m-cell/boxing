@@ -1,7 +1,7 @@
 extends SceneTree
 ## Record a short, seeded exhibition round with Godot Movie Maker.
-## godot --path . --write-movie fight.avi --fixed-fps 24 --resolution 960x540 -s res://scripts/record_fight.gd
-const FPS := 24
+## godot --path . --write-movie fight.avi --fixed-fps 20 --resolution 832x468 -s res://scripts/record_fight.gd
+const FPS := 20
 var game
 
 func _initialize():
@@ -16,7 +16,8 @@ func run():
 	root.add_child(game)
 	game.use_manual_clock()
 	game.audio.music_level = 0.0
-	game.kit.quality = 1
+	game.kit.quality = 0
+	game.light_scale = 1.15
 	game.adjust_light()
 	game.start_round()
 	# This exhibition should never update the player's career.

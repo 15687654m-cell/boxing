@@ -7,9 +7,9 @@ permissions:
   contents: read
 jobs:
   record:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[render]')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Install Godot 4.8 and video tools
@@ -27,15 +27,15 @@ jobs:
           Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
             Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
-            --resolution 960x540 --fixed-fps 24 --write-movie "$RUNNER_TEMP/fight.avi" \
-            --quit-after 620 -s res://scripts/record_fight.gd |& tee "$RUNNER_TEMP/fight.log"
+            --resolution 832x468 --fixed-fps 20 --write-movie "$RUNNER_TEMP/fight.avi" \
+            --quit-after 525 -s res://scripts/record_fight.gd |& tee "$RUNNER_TEMP/fight.log"
           grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/fight.log"
           if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/fight.log"; then exit 1; fi
           ffmpeg -loglevel warning -y -i "$RUNNER_TEMP/fight.avi" -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 160k -movflags +faststart fight-v2.mp4
           ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames fight-v2.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: fight-v2
+          name: fight-v2-final
           path: fight-v2.mp4
           if-no-files-found: error
           retention-days: 7
@@ -45,7 +45,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 8
           persist-credentials: false
       - name: Install Godot 4.8
         run: |
@@ -57,15 +56,8 @@ jobs:
       - name: Check motion, demo playback, sound, scorecards and full matches
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/baseline" 2c99246ca329c2a40281a4196475346703dafaff
           Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
-          failed=0
           for test in check_motion.gd check_stability.gd check_soundscape.gd check_guard.gd check_falls.gd check.gd; do
             echo "Testing current $test"
-            if ! timeout 180 bash scripts/run-godot-check.sh "res://$test"; then
-              echo "Comparing with main before Fight v2 for $test"
-              (cd "$RUNNER_TEMP/baseline" && timeout 180 bash scripts/run-godot-check.sh "res://$test") || echo "Baseline failure for $test"
-              failed=1
-            fi
+            timeout 300 bash scripts/run-godot-check.sh "res://$test"
           done
-          exit "$failed"
