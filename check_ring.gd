@@ -65,6 +65,10 @@ func reference_poses():
 		verify(high-low>.04 and turns.y-turns.x>.20,"guard and wrist articulation")
 		if d.id==0:
 			verify(low>-.14 and high<.14,"chest guard")
+			var body=Ref.strike(d,0,[0.,"hit",0,5.,"body",-1],-.15)
+			var cross=Ref.strike(d,0,[0.,"hit",0,5.,"cross",-1],-.15)
+			verify(body[1].y<cross[1].y-.15,"lower line to the ribs")
+			verify(Ref.torso(0,"body",-.24)[0].y>.06,"lower hips for body shot")
 		else:
 			verify(high<-.19,"paws below chest")
 			for k in 2:
@@ -78,6 +82,18 @@ func reference_poses():
 	verify(step.flight()>.015 and step.flight()<.023,"short hop")
 	step.u=1.
 	verify(is_zero_approx(step.flight()),"landing")
+	var combo=[[1.,"guard",1,1.,"jab",1],[1.42,"hit",1,5.,"cross",-1]]
+	step.prepare(Ref.jump(combo,.706,2.1))
+	verify(step.swing==-1 and not step.bound,"jump replaces the travelling skip")
+	verify(absf(step.flight()-.0742)<.0002,"two-foot approach at apex")
+	step.prepare(Ref.jump(combo,1.,2.1))
+	verify(is_zero_approx(step.flight()),"grounded contact")
+	verify(Ref.jump(combo,1.30,2.1)==Vector2.ZERO,"no bound inside a combination")
+	step.prepare(Ref.jump(combo,1.741,2.1))
+	verify(absf(step.flight()-.051)<.0002,"separate jump away")
+	verify(Ref.jump(combo,1.741,1.88)==Vector2.ZERO,"skip a truncated landing")
+	step.reset()
+	verify(step.air==Vector2.ZERO and not step.in_flight and not step.landed,"jump reset")
 
 func corner_steering():
 	game.reset_match()
