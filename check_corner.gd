@@ -118,9 +118,9 @@ func run():
 				verify(minf(k.chest_visible.x,k.chest_visible.y)>.18 and k.chest_visible.x+k.chest_visible.y>.64,"marks from normal and clinch strikes")
 				var body=b.secondary.get_node("Body").material_override
 				verify(minf(body.get_shader_parameter("chest_l").w,body.get_shader_parameter("chest_r").w)>.18 and maxf(body.get_shader_parameter("chest_l").w,body.get_shader_parameter("chest_r").w)>.35,"skin material receives bruise")
-				h.paint(2,1)
+				h.toggle_outfit()
 				await advance()
-				h.paint(2,0)
+				h.toggle_outfit()
 				h.buttons.SkipRest.pressed.emit()
 				jumped=m.skip and m.length<7.1
 		if b.round_id==2 and b.phase=="live":break

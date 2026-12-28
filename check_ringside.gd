@@ -20,18 +20,17 @@ func run():
 	verify(is_equal_approx(b.dynamics[0].gain,.45) and is_equal_approx(b.dynamics[1].gain,.45),"impact setting")
 	hud.impact_slider.value=100.
 	var actor=b.secondary
-	verify(actor.get_node("Outfit").visible and actor.get_node("Rigify").get_bone_count()==289,"downloaded outfit")
+	verify(b.get_node("Rapi").outfit.visible and actor.get_node("Rigify").get_bone_count()==289,"downloaded outfit")
 	hud.buttons.Kit.pressed.emit()
 	verify(hud.locker.visible,"wardrobe")
-	for i in 8:
-		hud.swatches[2][i].pressed.emit()
-		verify(k.outfit==i and actor.get_node("Outfit").material_override.get_shader_parameter("team_color")==Color(k.COLORS[i]),"clothing palette")
+	hud.buttons.Outfit.pressed.emit()
+	verify(not b.get_node("Rapi").outfit.visible,"hide outfit")
 	for who in 2:
 		for i in 8:
 			var untouched=k.picks[1-who]
 			hud.swatches[who][i].pressed.emit()
-			verify(untouched==k.picks[1-who] and k.gloves[who].get_shader_parameter("tint")==Color(k.COLORS[i]),"independent palette")
-	hud.swatches[2][0].pressed.emit()
+			verify(untouched==k.picks[1-who] and k.gloves[who][0].get_shader_parameter("tint")==Color(k.COLORS[i]),"independent palette")
+	hud.buttons.Outfit.pressed.emit()
 	hud.close_panels()
 	verify(actor.chains.sim.get_joint_count(0)==3,"two hair links")
 	for d in b.dynamics:
@@ -64,8 +63,8 @@ func run():
 	for i in 2360:
 		if not b.demo:break
 		if i in [172,492,780,905]:hud.select_view(8 if i==172 or i==780 else 7)
-		if i==310:hud.paint(2,1)
-		if i==440:hud.paint(2,0)
+		if i==310:hud.toggle_outfit()
+		if i==440:hud.toggle_outfit()
 		b.advance_frame(1./60)
 		await process_frame
 		if not b.demo:break
