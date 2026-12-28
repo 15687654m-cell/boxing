@@ -8,7 +8,7 @@ const PAPER = Color("fff8eb")
 const TEAM = [Color("ff9c32"), Color("fb4d51")]
 
 var locker:Panel
-var swatches=[[],[],[]]
+var swatches=[[],[]]
 var breath_label
 var kit_names=[]
 var game
@@ -211,15 +211,16 @@ func music_changed(value):
 	game.kit.save()
 
 func build_kit():
-	locker=panel(Vector2(448,465))
+	locker=panel(Vector2(448,383))
 	caption(locker,"ЭКИПИРОВКА    /    K",17)
 	var close=button(locker,"CloseKit","×",40,close_panels)
 	close.size.y=35
 	close.position=Vector2(390,10)
-	var original=button(locker,"Original","Вернуть исходный цвет бикини",412,restore_suit)
-	original.position=Vector2(18,54)
-	original.size.y=42
-	for i in 3:
+	var clothes=button(locker,"Outfit","Снять одежду",412,toggle_outfit)
+	clothes.position=Vector2(18,54)
+	clothes.size.y=42
+	clothes.tooltip_text="Обе перчатки остаются на месте"
+	for i in 2:
 		var y=110+82*i
 		kit_names.append(caption(locker,"",y))
 		for k in game.kit.COLORS.size():
@@ -229,22 +230,24 @@ func build_kit():
 			pick.tooltip_text=game.kit.NAMES[k]
 			swatches[i].append(pick)
 	var training=button(locker,"Training","Приёмы    T",207,game.toggle_demo.bind(true))
-	training.position=Vector2(18,363)
+	training.position=Vector2(18,281)
 	training.size.y=43
 	var study=button(locker,"Study","Бой с тенью    B",195,game.toggle_study)
-	study.position=Vector2(235,363)
+	study.position=Vector2(235,281)
 	study.size.y=43
 	study.tooltip_text="Показ записей захвата движений CMU"
-	var note=caption(locker,"8  ·  Глазами Шихо       9  ·  Глазами Рокки",423)
+	var note=caption(locker,"8  ·  Глазами Шихо       9  ·  Глазами Рокки",341)
 	note.add_theme_color_override("font_color",PAPER)
 	refresh_kit()
 
 func refresh_kit():
-	buttons.Original.text="●    Исходный цвет бикини" if game.kit.outfit<0 else "Вернуть исходный цвет бикини"
-	for i in 3:
-		var selection=game.kit.picks[i] if i<2 else game.kit.outfit
+	var model = game.get_node_or_null("Rapi")
+	buttons.Outfit.disabled = model == null or model.outfit == null
+	buttons.Outfit.text = "Снять одежду" if buttons.Outfit.disabled or model.outfit.visible else "Надеть одежду"
+	for i in 2:
+		var selection=game.kit.picks[i]
 		var shade=game.kit.NAMES[selection] if selection>=0 else "Оригинал"
-		kit_names[i].text=["Перчатки Шихо","Перчатки Рокки","Бикини Шихо"][i]+"    /    "+shade
+		kit_names[i].text=["Перчатки Шихо","Перчатки Рокки"][i]+"    /    "+shade
 		for state in ["normal","hover","pressed"]:
 			for k in swatches[i].size():
 				var col=Color(game.kit.COLORS[k])
@@ -259,8 +262,8 @@ func refresh_kit():
 					pick.add_theme_color_override(key,INK if col.get_luminance()>.43 else PAPER)
 
 func paint(index,color):
-	if index==2:game.kit.set_outfit(color)
-	else:game.kit.tint(index,color)
+	if index not in [0,1]:return
+	game.kit.tint(index,color)
 	refresh_kit()
 
 func toggle_kit():
@@ -285,7 +288,7 @@ func layout():
 	buttons.Sound.position = Vector2(x-263,y)
 	buttons.Sound.size.x=108
 	buttons.Options.size.x=128
-	locker.position=Vector2(x-468,y-479)
+	locker.position=Vector2(x-468,y-397)
 	buttons.Options.position = Vector2(x-148,y)
 	buttons.Return.position = Vector2(x-207,y)
 	view_panel.position = Vector2(20,y-520)
@@ -313,8 +316,10 @@ func select_view(index):
 	game.camera.choose(index)
 	close_panels()
 
-func restore_suit():
-	game.kit.set_outfit(-1)
+func toggle_outfit():
+	var model = game.get_node_or_null("Rapi")
+	if model:
+		model.toggle_outfit()
 	refresh_kit()
 
 func speed():

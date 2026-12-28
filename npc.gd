@@ -63,3 +63,7 @@ func _play(title: String, seconds: float) -> void:
 	if player.has_animation(title):
 		player.play(title, 0.4)
 	wait = seconds
+
+func call_waitress() -> void:
+	if not bartender:
+		_react("wow", 2.4)

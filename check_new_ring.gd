@@ -83,6 +83,117 @@ func check_reactions(game, slots: Node) -> void:
 			npc._process(2.6)
 			verify(npc.player.current_animation != "cheer", "routine resumes after " + phase)
 
+func check_fighter(game) -> void:
+	var model = game.get_node_or_null("Rapi")
+	verify(model != null and model.body != null and model.face != null, "Rapi loaded")
+	if model == null or model.body == null or model.face == null:
+		return
+	var actor = game.secondary
+	var rig = actor.get_node("RapiRig")
+	for key in ["Body", "Outfit", "Hair", "AnimeShortHair", "Tongue"]:
+		verify(not actor.get_node(key).is_visible_in_tree(), "no duplicate mesh " + key)
+	for key in ["LeftGlove", "RightGlove"]:
+		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "visible glove " + key)
+	for mesh in [model.body, model.face, model.outfit]:
+		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rapi rig")
+		for i in mesh.skin.get_bind_count():
+			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
+	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
+	verify(model.hair.get_bone_count() == 8 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
+	verify(model.outfit.visible and model.outfit.skin == model.body.skin, "outfit starts on, same skeleton")
+	verify(model.skin_mat is StandardMaterial3D and model.fabric is StandardMaterial3D, "unpainted materials")
+	verify(model.skin_mat.albedo_color.is_equal_approx(Color(0.95,0.78,0.70).linear_to_srgb()), "FBX skin")
+	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15).linear_to_srgb()), "FBX outfit")
+	game.hud.buttons.Kit.pressed.emit()
+	verify(not game.hud.buttons.Outfit.disabled and game.hud.swatches.size() == 2, "only glove palettes")
+	var unchanged = model.body.mesh
+	game.hud.buttons.Outfit.pressed.emit()
+	verify(not model.outfit.visible and model.body.is_visible_in_tree() and model.body.mesh == unchanged, "only clothing hidden")
+	for key in ["LeftGlove", "RightGlove"]:
+		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "kept glove " + key)
+	game.hud.buttons.Outfit.pressed.emit()
+	verify(model.outfit.is_visible_in_tree(), "redress")
+	game.hud.close_panels()
+	for mode in [7, 0]:
+		game.camera.choose(mode)
+		game.camera.update_view(game, 0.1)
+		verify(game.camera.get_cull_mask_value(2) == (mode != 7), "first-person head mask")
+	var paused_before = game.paused
+	game.paused = true
+	var clock_before = model.clock
+	model._process(0.1)
+	verify(model.clock == clock_before, "facial animation pauses")
+	game.paused = paused_before
+	print("RAPI — ",model.body.skin.get_bind_count()," binds, ",model.face.get_blend_shape_count()," expressions")
+
+func check_bar(game):
+	var bar = game.bar_service
+	for actor in [bar.sleeper, bar.server]:
+		verify(actor.get_bone_count() == 15 and actor.get_node("Character").mesh.get_surface_count() >= 6, "bar guest rig and materials")
+	var home = bar.bottle.position
+	bar.tick(14.4, "ready")
+	verify(bar.bottle.position.distance_to(home) > 0.1 and bar.bottle.rotation.x < -1.5, "drink reaches mouth")
+	bar.tick(5.5, "ready")
+	verify(bar.bottle.position.is_equal_approx(home), "bottle returned")
+	var chosen = 0
+	for roll in 100:
+		bar.begin_round(roll)
+		chosen += int(bar.waiting)
+	verify(chosen == 20, "exactly 20 of the 100 rolls request a cocktail")
+	bar.begin_round(20)
+	bar.tick(5.0, "live")
+	verify(bar.since_call < 0 and not bar.delivered, "no service on miss")
+	bar.begin_round(19)
+	bar.tick(4.1, "live")
+	verify(bar.guest.player.current_animation == "wow" and not bar.waiting, "spectator calls once")
+	bar.tick(5.0, "live")
+	verify(bar.server.position.distance_to(bar.HOME) > 2.0 and bar.cocktail.position.distance_to(bar.server.position) < 1.5, "carrying glass")
+	bar.tick(5.0, "live")
+	verify(bar.delivered and bar.cocktail.position.is_equal_approx(bar.TABLE), "cocktail served on table")
+	bar.tick(12.0, "live")
+	verify(bar.server.position.is_equal_approx(bar.HOME) and bar.cocktail.position.is_equal_approx(bar.TABLE), "server back at stool")
+	bar.reset()
+	verify(not bar.delivered and not bar.waiting and bar.since_call < 0, "reset service")
+	print("BAR — two characters, sip, 20/100 calls, delivery and return")
+
+func check_rig_lengths(game):
+	var rig = game.get_node("Rapi").rig
+	if not rig:
+		verify(false, "Rapi rig required for length checks")
+		return
+	verify(rig.scale.is_equal_approx(Vector3.ONE) and rig.get_bone_count() == 27, "unscaled visual skeleton")
+	game.use_manual_clock()
+	game.reset_match()
+	game.toggle_demo()
+	var max_drift := 0.0
+	var max_scale := 0.0
+	var max_cuff := 0.0
+	var phases := {}
+	var poses := 0
+	for frame in range(960):
+		game.advance_frame(1.0 / 30.0)
+		if not game.demo:
+			break
+		phases[game.phase] = true
+		poses += 1
+		for i in rig.get_bone_count():
+			var p: int = rig.get_bone_parent(i)
+			var pose: Transform3D = rig.get_bone_global_pose(i)
+			verify(pose.is_finite(), "finite transform in " + game.phase)
+			max_scale = maxf(max_scale, pose.basis.get_scale().distance_to(Vector3.ONE))
+			if p >= 0:
+				var actual := pose.origin.distance_to(rig.get_bone_global_pose(p).origin)
+				max_drift = maxf(max_drift, absf(actual - rig.get_bone_rest(i).origin.length()))
+		for side in ["Left", "Right"]:
+			var glove: Transform3D = game.secondary.get_node(side + "Glove").transform
+			var wrist: Vector3 = rig.get_bone_global_pose(rig.find_bone("DEF-" + side + " wrist")).origin
+			max_cuff = maxf(max_cuff, wrist.distance_to(glove.origin - glove.basis.y.normalized()*0.098))
+	for phase in ["live", "clinch", "break", "down"]:
+		verify(phases.has(phase), "sampled Rapi in " + phase)
+	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
+	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
+	print("LENGTHS poses=", poses, " max drift=", max_drift, " scale error=", max_scale, " cuff offset=", max_cuff)
+
 func run() -> void:
 	var packed := load("res://Match.tscn") as PackedScene
 	verify(packed != null, "Match scene loads")
@@ -154,7 +265,7 @@ func run() -> void:
 		for disk in game.lighting.disks:
 			verify(disk.visible, "contact shadows remain visible at every quality level")
 	var visible_rig := game.secondary.get_node("Rigify") as Skeleton3D
-	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "visible Shiho rig proportions compressed")
+	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "legacy Shiho rig proportions unchanged")
 	var contact_plane := game.get_node_or_null("ContactPlane") as StaticBody3D
 	verify(contact_plane != null, "combat contact plane exists")
 	if contact_plane != null:
@@ -189,8 +300,11 @@ func run() -> void:
 			verify(material.get_shader_parameter("bare_lower") == true, "lower outfit clipping enabled")
 			verify(is_equal_approx(float(material.get_shader_parameter("bare_lower_cut")), 1.02), "lower clip threshold")
 
+	check_fighter(game)
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
+	check_bar(game)
+	check_rig_lengths(game)
 	game.queue_free()
 	await process_frame
 	print("ROOFTOP / OUTFIT — ", failures, " errors")

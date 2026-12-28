@@ -104,6 +104,7 @@ var distance_between = 1.85
 var previous_gap = 1.85
 var transition_duration = 0.0
 var manual_bank=0.
+var bar_service
 var active_speed: float:
 	get: return SPEEDS[speed_index]
 
@@ -155,6 +156,12 @@ func _ready():
 		dynamics[i].motors=rig
 		rig.setup(self,dynamics[i])
 	secondary.sync_pose()
+	var appearance = preload("res://new_boxer.gd").new()
+	appearance.name = "Rapi"
+	add_child(appearance)
+	bar_service = preload("res://npcs/bar_service.gd").new()
+	bar_service.name = "BarService"
+	$NewRing.add_child(bar_service)
 	camera.update_view(self, 2.0)
 	hud.refresh(self)
 
@@ -201,6 +208,8 @@ func apply_career_penalty():
 	save_career()
 
 func reset_match():
+	if bar_service:
+		bar_service.reset()
 	career_penalty_applied=false
 	get_tree().call_group("sweat","queue_free")
 	if shiho_ai != null:shiho_ai.reset()
@@ -261,6 +270,8 @@ func state(value):
 	phase_time = 0.0
 
 func start_round():
+	if bar_service:
+		bar_service.begin_round(bar_service.rng.randi_range(0, 99) if not demo and not practice else 100)
 	var returned=phase=="break"
 	var heading=pair.rotation.y
 	var last=[]
@@ -763,6 +774,7 @@ func _physics_process(dt):
 		pose_blended = false
 	if paused:return
 	var elapsed=dt*(1. if phase in ["ready","end"] else active_speed)
+	bar_service.tick(elapsed, phase)
 	var left=elapsed
 	var span=0.
 	while left>.00000001:

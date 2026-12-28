@@ -333,7 +333,8 @@ func update(dt):
 			punch=rib.lerp(left if side[i]==0 else right,.68)
 		if contact_local[i].is_finite():punch=(body if torso[i] else head)*contact_local[i]
 		for entry in surface[i]:
-			if not entry[0].visible:continue
+			# Hidden Boxer meshes still supply the skin and outfit parameters.
+			if not entry[0].visible and entry[0].name not in [NODE_BODY, NODE_OUTFIT]:continue
 			var mat=entry[1]
 			mat.set_shader_parameter("spot",v4(punch,fresh[i]))
 			mat.set_shader_parameter("omit",v4(head.origin+head.basis.z*(.106 if i else .0),(.239 if i else .137) if game.camera.mode==7+i else 0.))

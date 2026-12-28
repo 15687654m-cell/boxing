@@ -1,6 +1,7 @@
 extends RefCounted
 ## Animation retargeter. The small combat rig owns the contact points and physics.
-## Only the Rigify skeleton from the downloaded Blender file deforms the character.
+## Other visual rigs can sample the finished pose without changing the combat rig.
+signal pose_ready
 var rig: Skeleton3D
 var motion: Skeleton3D
 var gloves=[]
@@ -146,3 +147,4 @@ func update(soft,middle,swing,trail,breath,sight,gaze,dt):
 	lean=Vector2(swing,trail)
 	for side in 2:limbs(side)
 	hair_guard.solve(self,head,torso,base,swing,trail,soft,dt)
+	pose_ready.emit()
