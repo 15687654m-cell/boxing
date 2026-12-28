@@ -117,6 +117,36 @@ func check_fighter(game) -> void:
 	game.paused = paused_before
 	print("RAPI — ",model.body.skin.get_bind_count()," binds, ",model.face.get_blend_shape_count()," expressions")
 
+func check_bar(game):
+	var bar = game.bar_service
+	for actor in [bar.sleeper, bar.server]:
+		verify(actor.get_bone_count() == 15 and actor.get_node("Character").mesh.get_surface_count() >= 6, "bar guest rig and materials")
+	var home = bar.bottle.position
+	bar.tick(14.4, "ready")
+	verify(bar.bottle.position.distance_to(home) > 0.1 and bar.bottle.rotation.x < -1.5, "drink reaches mouth")
+	bar.tick(5.5, "ready")
+	verify(bar.bottle.position.is_equal_approx(home), "bottle returned")
+	var chosen = 0
+	for roll in 100:
+		bar.begin_round(roll)
+		chosen += int(bar.waiting)
+	verify(chosen == 20, "exactly 20 of the 100 rolls request a cocktail")
+	bar.begin_round(20)
+	bar.tick(5.0, "live")
+	verify(bar.since_call < 0 and not bar.delivered, "no service on miss")
+	bar.begin_round(19)
+	bar.tick(4.1, "live")
+	verify(bar.guest.player.current_animation == "wow" and not bar.waiting, "spectator calls once")
+	bar.tick(5.0, "live")
+	verify(bar.server.position.distance_to(bar.HOME) > 2.0 and bar.cocktail.position.distance_to(bar.server.position) < 1.5, "carrying glass")
+	bar.tick(5.0, "live")
+	verify(bar.delivered and bar.cocktail.position.is_equal_approx(bar.TABLE), "cocktail served on table")
+	bar.tick(12.0, "live")
+	verify(bar.server.position.is_equal_approx(bar.HOME) and bar.cocktail.position.is_equal_approx(bar.TABLE), "server back at stool")
+	bar.reset()
+	verify(not bar.delivered and not bar.waiting and bar.since_call < 0, "reset service")
+	print("BAR — two characters, sip, 20/100 calls, delivery and return")
+
 func run() -> void:
 	var packed := load("res://Match.tscn") as PackedScene
 	verify(packed != null, "Match scene loads")
@@ -224,6 +254,7 @@ func run() -> void:
 			verify(is_equal_approx(float(material.get_shader_parameter("bare_lower_cut")), 1.02), "lower clip threshold")
 
 	check_fighter(game)
+	check_bar(game)
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
 	game.queue_free()
