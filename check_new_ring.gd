@@ -89,13 +89,13 @@ func check_fighter(game) -> void:
 	if model == null or model.body == null or model.face == null:
 		return
 	var actor = game.secondary
-	var rig = actor.get_node("Rigify")
+	var rig = actor.get_node("RapiRig")
 	for key in ["Body", "Outfit", "Hair", "AnimeShortHair", "Tongue"]:
 		verify(not actor.get_node(key).is_visible_in_tree(), "no duplicate mesh " + key)
 	for key in ["LeftGlove", "RightGlove"]:
 		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "visible glove " + key)
 	for mesh in [model.body, model.face]:
-		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rigify")
+		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rapi rig")
 		for i in mesh.skin.get_bind_count():
 			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
 	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
