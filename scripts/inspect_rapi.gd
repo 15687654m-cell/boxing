@@ -3,15 +3,21 @@ extends SceneTree
 func _initialize():
 	run.call_deferred()
 
+var anchor := Vector3.ZERO
+
 func snap(b, title, yaw, dist, drop):
 	var cam = b.camera
 	var model = b.get_node("Rapi")
 	var hip = model.rig.global_transform * model.rig.get_bone_global_pose(model.rig.find_bone("DEF-Hips")).origin
 	var head = model.rig.global_transform * model.rig.get_bone_global_pose(model.rig.find_bone("DEF-Head")).origin
 	var focus = hip.lerp(head,0.68) - Vector3.UP*drop
-	cam.global_position = focus + b.pair.basis * Vector3(cos(yaw),0.17,sin(yaw))*dist
+	if title == "642" or title in ["pose000", "pose034", "pose061", "pose121"]:
+		anchor = focus
+	else:
+		anchor = anchor.lerp(focus, 0.19)
+	cam.global_position = anchor + b.pair.basis * Vector3(cos(yaw),0.17,sin(yaw))*dist
 	cam.fov = 40
-	cam.look_at(focus)
+	cam.look_at(anchor)
 	cam.reset_physics_interpolation()
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -32,20 +38,24 @@ func run():
 	root.scaling_3d_scale = 1.0
 	DirAccess.make_dir_recursive_absolute(OS.get_environment("RUNNER_TEMP") + "/stills/")
 	b.toggle_demo()
-	var last = ""
-	var step = 0
-	for frame in range(1080):
+	var number = 0
+	for frame in range(360):
 		b.advance_frame(1.0/30.0)
 		b.hud.hide()
-		if not b.demo:break
-		if b.phase + b.current != last:
-			last = b.phase + b.current
-			step = 0
-		if frame == 5:
-			await snap(b,"642",0.75,1.76,0.06)
-		if (b.phase == "live" and step in [9,20] and b.current != "Guard") or (b.phase == "break" and step in [70,125]) or (b.phase in ["down","clinch"] and step in [26,54]):
-			await snap(b,"f"+str(frame),1.25,2.38,0.28)
-		step += 1
+		if frame == 0:
+			await snap(b,"642",0.86,1.81,0.12)
+		if frame >= 2 and frame < 36:
+			await snap(b,"pose%03d"%number,0.84+0.009*frame,1.89+0.013*frame,0.16)
+		elif frame >= 91 and frame < 118:
+			await snap(b,"pose%03d"%number,1.39,2.52,0.29)
+		elif frame >= 195 and frame < 255:
+			await snap(b,"pose%03d"%number,1.27,2.68,0.30)
+		elif frame >= 303 and frame < 359:
+			await snap(b,"pose%03d"%number,1.18,2.66,0.30)
+		else:
+			continue
+		number += 1
+	print("CAPTURED ", number)
 	b.queue_free()
 	await process_frame
 	quit()
