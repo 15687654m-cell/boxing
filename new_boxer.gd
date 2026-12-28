@@ -1,5 +1,5 @@
 extends Node
-## Rapi instead of Shiho's old body: same "Rigify" skeleton, plus facial
+## Rapi instead of Shiho's old body: independent fixed-length skeleton, plus facial
 ## expressions and moving hair that stays outside the body. The gloves stay.
 const FILE = "res://assets/RapiFighter.tres"
 # [bone, rest point, bone, rest point, radius]: the hair cannot enter these.
@@ -12,8 +12,8 @@ const BODY=[
 	["DEF-Chest",Vector3(-.11,1.355,-.02),"DEF-Chest",Vector3(.11,1.355,-.02),.055],
 	["DEF-Chest",Vector3(.07,1.29,.08),"DEF-Chest",Vector3(.07,1.29,.08),.07],
 	["DEF-Chest",Vector3(-.07,1.29,.08),"DEF-Chest",Vector3(-.07,1.29,.08),.07],
-	["DEF-Left arm",Vector3(.111,1.361,-.025),"DEF-Left elbow",Vector3(.369,1.361,-.044),.042],
-	["DEF-Right arm",Vector3(-.111,1.361,-.025),"DEF-Right elbow",Vector3(-.369,1.361,-.043),.042]]
+	["DEF-Left arm",Vector3(.139,1.361,-.025),"DEF-Left elbow",Vector3(.410,1.361,-.044),.042],
+	["DEF-Right arm",Vector3(-.139,1.361,-.025),"DEF-Right elbow",Vector3(-.410,1.361,-.044),.042]]
 
 # Each mood is one ready face, mixed from the model's own shapes.
 const MOODS={
@@ -52,7 +52,6 @@ func _ready():
 	process_priority=100 # after the fight has posed the skeleton
 	game=get_parent()
 	actor = game.get_node("Formation/Boxer")
-	var skeleton = actor.get_node("Rigify")
 	var asset = load(FILE) if ResourceLoader.exists(FILE) else null
 	if not asset or not asset.has_meta("packed"):
 		push_warning("Missing Rapi asset. Using the original fighter.")
@@ -60,22 +59,27 @@ func _ready():
 	var file = StreamPeerBuffer.new()
 	var packed: PackedByteArray = asset.get_meta("packed")
 	file.data_array = packed.decompress(asset.get_meta("size"), FileAccess.COMPRESSION_ZSTD)
-	if file.get_available_bytes() < 4 or bytes(file, 4).get_string_from_ascii() != "RAP3":
+	if file.get_available_bytes() < 4 or bytes(file, 4).get_string_from_ascii() != "RAP4":
 		push_warning("Invalid Rapi asset. Using the original fighter.")
 		return
 	var skin=Skin.new()
+	var names = []
+	var anchors := PackedVector3Array()
 	for i in file.get_32():
-		var title=text(file)
-		var bone=skeleton.find_bone(title)
-		if bone<0:
-			push_warning("Нет кости "+title+": остаётся старая модель.")
-			return
-		skin.add_named_bind(title,skeleton.get_bone_global_rest(bone).affine_inverse())
+		names.append(text(file))
+		anchors.append(Vector3(file.get_float(), file.get_float(), file.get_float()))
+	var skeleton = preload("res://rapi_rig.gd").new()
+	if not skeleton.build(actor, names, anchors, skin):
+		push_warning("Incompatible Rapi skeleton")
+		skeleton.free()
+		return
 	for zone in BODY:
 		for title in [zone[0],zone[2]]:
 			var bone=skeleton.find_bone(title)
-			if bone<0:return
-			rest_inverse[title]=[bone,skeleton.get_bone_global_rest(bone).affine_inverse()]
+			if bone < 0:
+				skeleton.free()
+				return
+			rest_inverse[title]=[bone,Transform3D(Basis.IDENTITY,-anchors[bone])]
 	rig=skeleton
 	for i in file.get_32():shapes.append(text(file))
 	weights.resize(MOODS.size())
@@ -135,6 +139,7 @@ func _ready():
 		mesh.surface_set_material(mesh.get_surface_count()-1, material_for(role, color))
 	if file.get_available_bytes() != 0 or not fabric or not skin_mat:
 		push_warning("Incomplete fighter skin")
+		rig.free()
 		rig=null
 		hair.free()
 		return
@@ -144,6 +149,9 @@ func _ready():
 			part.visible=false
 	for glove in ["LeftGlove", "RightGlove"]:
 		extend_wrap(actor.get_node(glove))
+	actor.add_child(rig)
+	actor.transfer.pose_ready.connect(rig.sync)
+	rig.sync()
 	body=attach(rig,meshes[0],skin,"RapiBody")
 	outfit=attach(rig,meshes[3],skin,"RapiOutfit")
 	face=attach(rig,meshes[1],skin,"RapiFace")

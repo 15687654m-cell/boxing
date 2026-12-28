@@ -89,13 +89,13 @@ func check_fighter(game) -> void:
 	if model == null or model.body == null or model.face == null:
 		return
 	var actor = game.secondary
-	var rig = actor.get_node("Rigify")
+	var rig = actor.get_node("RapiRig")
 	for key in ["Body", "Outfit", "Hair", "AnimeShortHair", "Tongue"]:
 		verify(not actor.get_node(key).is_visible_in_tree(), "no duplicate mesh " + key)
 	for key in ["LeftGlove", "RightGlove"]:
 		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "visible glove " + key)
-	for mesh in [model.body, model.face]:
-		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rigify")
+	for mesh in [model.body, model.face, model.outfit]:
+		verify(mesh.is_visible_in_tree() and mesh.get_parent() == rig, "skin follows Rapi rig")
 		for i in mesh.skin.get_bind_count():
 			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
 	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
@@ -155,6 +155,44 @@ func check_bar(game):
 	bar.reset()
 	verify(not bar.delivered and not bar.waiting and bar.since_call < 0, "reset service")
 	print("BAR — two characters, sip, 20/100 calls, delivery and return")
+
+func check_rig_lengths(game):
+	var rig = game.get_node("Rapi").rig
+	if not rig:
+		verify(false, "Rapi rig required for length checks")
+		return
+	verify(rig.scale.is_equal_approx(Vector3.ONE) and rig.get_bone_count() == 27, "unscaled visual skeleton")
+	game.use_manual_clock()
+	game.reset_match()
+	game.toggle_demo()
+	var max_drift := 0.0
+	var max_scale := 0.0
+	var max_cuff := 0.0
+	var phases := {}
+	var poses := 0
+	for frame in range(960):
+		game.advance_frame(1.0 / 30.0)
+		if not game.demo:
+			break
+		phases[game.phase] = true
+		poses += 1
+		for i in rig.get_bone_count():
+			var p: int = rig.get_bone_parent(i)
+			var pose: Transform3D = rig.get_bone_global_pose(i)
+			verify(pose.is_finite(), "finite transform in " + game.phase)
+			max_scale = maxf(max_scale, pose.basis.get_scale().distance_to(Vector3.ONE))
+			if p >= 0:
+				var actual := pose.origin.distance_to(rig.get_bone_global_pose(p).origin)
+				max_drift = maxf(max_drift, absf(actual - rig.get_bone_rest(i).origin.length()))
+		for side in ["Left", "Right"]:
+			var glove: Transform3D = game.secondary.get_node(side + "Glove").transform
+			var wrist: Vector3 = rig.get_bone_global_pose(rig.find_bone("DEF-" + side + " wrist")).origin
+			max_cuff = maxf(max_cuff, wrist.distance_to(glove.origin - glove.basis.y.normalized()*0.098))
+	for phase in ["live", "clinch", "break", "down"]:
+		verify(phases.has(phase), "sampled Rapi in " + phase)
+	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
+	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
+	print("LENGTHS poses=", poses, " max drift=", max_drift, " scale error=", max_scale, " cuff offset=", max_cuff)
 
 func run() -> void:
 	var packed := load("res://Match.tscn") as PackedScene
@@ -227,7 +265,7 @@ func run() -> void:
 		for disk in game.lighting.disks:
 			verify(disk.visible, "contact shadows remain visible at every quality level")
 	var visible_rig := game.secondary.get_node("Rigify") as Skeleton3D
-	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "visible Shiho rig proportions compressed")
+	verify(visible_rig.scale.is_equal_approx(Vector3(0.96, 0.93, 0.96)), "legacy Shiho rig proportions unchanged")
 	var contact_plane := game.get_node_or_null("ContactPlane") as StaticBody3D
 	verify(contact_plane != null, "combat contact plane exists")
 	if contact_plane != null:
@@ -266,6 +304,7 @@ func run() -> void:
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
 	check_bar(game)
+	check_rig_lengths(game)
 	game.queue_free()
 	await process_frame
 	print("ROOFTOP / OUTFIT — ", failures, " errors")
