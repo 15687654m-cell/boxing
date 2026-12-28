@@ -156,7 +156,7 @@ func _ready():
 		dynamics[i].motors=rig
 		rig.setup(self,dynamics[i])
 	secondary.sync_pose()
-	var appearance = preload("res://new_boxer.gd").new()
+	var appearance = preload("res://rapi_match.gd").new()
 	appearance.name = "Rapi"
 	add_child(appearance)
 	bar_service = preload("res://npcs/bar_service.gd").new()

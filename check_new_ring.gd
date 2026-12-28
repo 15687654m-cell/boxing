@@ -89,7 +89,7 @@ func check_fighter(game) -> void:
 	if model == null or model.body == null or model.face == null:
 		return
 	var actor = game.secondary
-	var rig = actor.get_node("RapiRig")
+	var rig = actor.get_node("RapiBodyRig")
 	for key in ["Body", "Outfit", "Hair", "AnimeShortHair", "Tongue"]:
 		verify(not actor.get_node(key).is_visible_in_tree(), "no duplicate mesh " + key)
 	for key in ["LeftGlove", "RightGlove"]:
@@ -99,11 +99,11 @@ func check_fighter(game) -> void:
 		for i in mesh.skin.get_bind_count():
 			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
 	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
-	verify(model.hair.get_bone_count() == 8 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
+	verify(model.chains.size() == 3 and model.hair.get_bone_count() == 16 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
 	verify(model.outfit.visible and model.outfit.skin == model.body.skin, "outfit starts on, same skeleton")
 	verify(model.skin_mat is StandardMaterial3D and model.fabric is StandardMaterial3D, "unpainted materials")
-	verify(model.skin_mat.albedo_color.is_equal_approx(Color(0.95,0.78,0.70).linear_to_srgb()), "FBX skin")
-	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15).linear_to_srgb()), "FBX outfit")
+	verify(model.skin_mat.albedo_color.is_equal_approx(Color(0.87,0.63,0.53)), "RAP3 skin")
+	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15)), "RAP3 outfit")
 	game.hud.buttons.Kit.pressed.emit()
 	verify(not game.hud.buttons.Outfit.disabled and game.hud.swatches.size() == 2, "only glove palettes")
 	var unchanged = model.body.mesh
@@ -157,14 +157,36 @@ func check_bar(game):
 	print("BAR — two characters, sip, 20/100 calls, delivery and return")
 
 func check_rig_lengths(game):
-	var rig = game.get_node("Rapi").rig
+	var model = game.get_node("Rapi")
+	var rig = model.body_rig
 	if not rig:
 		verify(false, "Rapi rig required for length checks")
 		return
-	verify(rig.scale.is_equal_approx(Vector3.ONE) and rig.get_bone_count() == 27, "unscaled visual skeleton")
+	verify(rig.scale.is_equal_approx(Vector3.ONE) and rig.get_bone_count() == 35, "unscaled visual skeleton")
 	game.use_manual_clock()
 	game.reset_match()
 	game.toggle_demo()
+	# RAP3 binds are siblings. Measure the physical links explicitly.
+	var chains := [["DEF-Hips", "DEF-Spine", "DEF-Chest", "DEF-Neck", "DEF-Head"]]
+	for side in ["Left", "Right"]:
+		var prefix: String = "DEF-" + side + " "
+		for parts in [["arm", "elbow", "wrist"], ["leg", "knee", "ankle"]]:
+			var chain := []
+			for part in parts.slice(0, 2):
+				for suffix in ["", ".001", ".002"]:
+					chain.append(prefix + part + suffix)
+			chain.append(prefix + parts[2])
+			chains.append(chain)
+	var links := []
+	for chain in chains:
+		for i in range(1, chain.size()):
+			var a: int = rig.find_bone(chain[i-1])
+			var b: int = rig.find_bone(chain[i])
+			if a < 0 or b < 0:
+				verify(false, "missing RAP3 bind")
+				return
+			links.append([a, b, rig.get_bone_rest(a).origin.distance_to(rig.get_bone_rest(b).origin)])
+	verify(links.size() == 28, "checked all limb and trunk lengths")
 	var max_drift := 0.0
 	var max_scale := 0.0
 	var max_cuff := 0.0
@@ -174,16 +196,16 @@ func check_rig_lengths(game):
 		game.advance_frame(1.0 / 30.0)
 		if not game.demo:
 			break
+		model.pose_body()
 		phases[game.phase] = true
 		poses += 1
 		for i in rig.get_bone_count():
-			var p: int = rig.get_bone_parent(i)
 			var pose: Transform3D = rig.get_bone_global_pose(i)
 			verify(pose.is_finite(), "finite transform in " + game.phase)
 			max_scale = maxf(max_scale, pose.basis.get_scale().distance_to(Vector3.ONE))
-			if p >= 0:
-				var actual := pose.origin.distance_to(rig.get_bone_global_pose(p).origin)
-				max_drift = maxf(max_drift, absf(actual - rig.get_bone_rest(i).origin.length()))
+		for link in links:
+			var actual: float = rig.get_bone_pose_position(link[0]).distance_to(rig.get_bone_pose_position(link[1]))
+			max_drift = maxf(max_drift, absf(actual - link[2]))
 		for side in ["Left", "Right"]:
 			var glove: Transform3D = game.secondary.get_node(side + "Glove").transform
 			var wrist: Vector3 = rig.get_bone_global_pose(rig.find_bone("DEF-" + side + " wrist")).origin
