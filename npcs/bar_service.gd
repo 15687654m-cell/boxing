@@ -123,9 +123,10 @@ func sleep_pose():
 	var mouth = sleeper.head_frame * Vector3(0, 0.064, 0.089)
 	bottle.position = Vector3(0.234, 1.38, 0.493).lerp(mouth, sip)
 	bottle.rotation = Vector3(-1.88*sip, 0, 0.42*sip)
-	var grip = bottle.transform * Vector3(0.036, -0.144, 0)
-	sleeper.reach(1, grip, Vector3(-0.6, sip, 1))
-	sleeper.reach(-1, Vector3(-0.095, 1.144, 0.494), Vector3(1, 0, 0.5))
+	var reach_for_bottle := smoothstep(0.35, 1.50, t) - smoothstep(5.2, 6.45, t)
+	var grip = Vector3(0.115, 1.145, 0.417).lerp(bottle.transform * Vector3(0.033, -0.144, 0), reach_for_bottle)
+	sleeper.reach(1, grip, Vector3(-0.88, 0.53*sip, 0.87))
+	sleeper.reach(-1, Vector3(-0.083, 1.147, 0.513).lerp(Vector3(-0.18, 0.88, 0.29), awake), Vector3(0.67, -0.41*awake, 0.77))
 
 func route(t: float) -> Vector3:
 	if t < 0.9:
@@ -143,7 +144,7 @@ func serve_pose():
 	var reach := smoothstep(8.7, 9.5, t) - smoothstep(9.9, 10.56, t)
 	var lift := smoothstep(0.36, 1.46, t)
 	var drop := smoothstep(8.68, 9.47, t)
-	var rhythm := t*7.4
+	var rhythm := t*6.4
 	var angle := PI
 	angle -= 1.87*smoothstep(1.22, 2.17, t)
 	angle -= 1.7*smoothstep(2.16, 2.81, t)
@@ -157,7 +158,7 @@ func serve_pose():
 	server.rotation.y = angle
 	var idle := 1.0-standing
 	server.pose(idle, 0.11*idle + 0.92*reach, -0.04+0.41*reach, 0.24*idle*sin(clock*0.63),
-		0.37*sin(rhythm)*walk, 0.020*walk*absf(sin(rhythm)) - 0.09*reach)
+		0.34*sin(rhythm)*walk, 0.020*walk*absf(sin(rhythm)) - 0.09*reach)
 	var hold := Vector3(0.16, 1.206, 0.327)
 	if drop >= 1.0:
 		delivered = true

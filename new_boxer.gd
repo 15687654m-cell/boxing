@@ -32,6 +32,7 @@ var rig
 var hair
 var face
 var body
+var outfit
 var fabric
 var skin_mat
 var shapes=[]
@@ -94,7 +95,7 @@ func _ready():
 			hair_skin.add_named_bind(title,Transform3D(Basis(),-points[j]))
 		chains.append(chain)
 	hair.reset_bone_poses()
-	var meshes=[ArrayMesh.new(),ArrayMesh.new(),ArrayMesh.new()] # body, face, hair
+	var meshes=[ArrayMesh.new(),ArrayMesh.new(),ArrayMesh.new(),ArrayMesh.new()] # body, face, hair, outfit
 	# The targets are whole positions, so the mode must be "normalized".
 	# (The default adds them on top, which blew the face up to a giant size.)
 	meshes[1].blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
@@ -112,15 +113,6 @@ func _ready():
 		arrays[Mesh.ARRAY_BONES]=bytes(file,count*16).to_int32_array()
 		arrays[Mesh.ARRAY_WEIGHTS]=bytes(file,count*16).to_float32_array()
 		arrays[Mesh.ARRAY_INDEX]=bytes(file,indices*4).to_int32_array()
-		# Planar fabric coordinates for the weave and the team's colour mask.
-		if role == "Skin" or role == "Kit":
-			var uv := PackedVector2Array()
-			var mask := PackedVector2Array()
-			for point in arrays[Mesh.ARRAY_VERTEX]:
-				uv.append(Vector2(point.x + point.z * 0.6, point.y))
-				mask.append(Vector2(1.0 if role == "Kit" else 0.0, 1.0 if point.y > 1.445 else 0.0))
-			arrays[Mesh.ARRAY_TEX_UV] = uv
-			arrays[Mesh.ARRAY_TEX_UV2] = mask
 		var targets=[]
 		if kind==1:
 			var base=arrays[Mesh.ARRAY_VERTEX]
@@ -138,7 +130,7 @@ func _ready():
 				target[Mesh.ARRAY_VERTEX]=points
 				target[Mesh.ARRAY_NORMAL]=arrays[Mesh.ARRAY_NORMAL]
 				targets.append(target)
-		var mesh=meshes[kind]
+		var mesh=meshes[3 if role == "Kit" else kind]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,targets)
 		mesh.surface_set_material(mesh.get_surface_count()-1, material_for(role, color))
 	if file.get_available_bytes() != 0 or not fabric or not skin_mat:
@@ -153,9 +145,7 @@ func _ready():
 	for glove in ["LeftGlove", "RightGlove"]:
 		extend_wrap(actor.get_node(glove))
 	body=attach(rig,meshes[0],skin,"RapiBody")
-	# Preserve the existing head-space damage parameters and locker controls.
-	game.kit.surface[0].append([body, fabric])
-	game.kit.set_outfit(game.kit.outfit, false)
+	outfit=attach(rig,meshes[3],skin,"RapiOutfit")
 	face=attach(rig,meshes[1],skin,"RapiFace")
 	hair.name="RapiHairRig"
 	hair.transform=rig.transform
@@ -178,26 +168,28 @@ func extend_wrap(glove: Node3D) -> void:
 	cotton.material_override = glove.get_node("HandWrap_0").material_override
 	glove.add_child(cotton)
 
+func toggle_outfit():
+	if outfit:
+		outfit.visible = not outfit.visible
+
+# Diffuse values from the supplied FBX are linear. No tint, team mask,
+# damage overlays or fabric shader on the visible body or clothing.
 func material_for(role: String, color: Color) -> Material:
-	if role == "Skin":
-		# kit.face_marks writes to this same material for both face and torso.
-		if skin_mat == null:
-			skin_mat = actor.get_node("Body").material_override
-			skin_mat.set_shader_parameter("solid_color", true)
-			skin_mat.set_shader_parameter("albedo", color)
-		return skin_mat
-	if role == "Kit":
-		fabric = actor.get_node("Outfit").material_override.duplicate()
-		fabric.set_shader_parameter("solid_color", true)
-		fabric.set_shader_parameter("albedo", color)
-		fabric.set_shader_parameter("bare_torso", false)
-		fabric.set_shader_parameter("bare_lower", false)
-		return fabric
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color=color
-	paint.roughness=0.56 if role == "Hair" else 0.78
-	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
-	return paint
+	var surface := StandardMaterial3D.new()
+	surface.roughness = 0.56 if role == "Hair" else 0.78
+	surface.cull_mode = BaseMaterial3D.CULL_DISABLED
+	match role:
+		"Skin":
+			surface.albedo_color = Color(0.95, 0.78, 0.70).linear_to_srgb()
+			skin_mat = surface
+		"Kit":
+			surface.albedo_color = Color(0.90, 0.12, 0.15).linear_to_srgb()
+			fabric = surface
+		"Face":
+			surface.albedo_color = Color(0.96, 0.80, 0.72).linear_to_srgb()
+		_:
+			surface.albedo_color = color
+	return surface
 
 func attach(parent,mesh,skin,title):
 	var node=MeshInstance3D.new()

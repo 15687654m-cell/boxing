@@ -100,11 +100,20 @@ func check_fighter(game) -> void:
 			verify(rig.find_bone(mesh.skin.get_bind_name(i)) >= 0, "skin bone resolves")
 	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
 	verify(model.hair.get_bone_count() == 8 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
-	verify(not model.fabric.get_shader_parameter("bare_torso") and not model.fabric.get_shader_parameter("bare_lower"), "complete Rapi outfit")
-	var previous = game.kit.outfit
-	game.kit.set_outfit(2, false)
-	verify(model.fabric.get_shader_parameter("team_color") == Color(game.kit.COLORS[2]), "outfit swatch")
-	game.kit.set_outfit(previous, false)
+	verify(model.outfit.visible and model.outfit.skin == model.body.skin, "outfit starts on, same skeleton")
+	verify(model.skin_mat is StandardMaterial3D and model.fabric is StandardMaterial3D, "unpainted materials")
+	verify(model.skin_mat.albedo_color.is_equal_approx(Color(0.95,0.78,0.70).linear_to_srgb()), "FBX skin")
+	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15).linear_to_srgb()), "FBX outfit")
+	game.hud.buttons.Kit.pressed.emit()
+	verify(not game.hud.buttons.Outfit.disabled and game.hud.swatches.size() == 2, "only glove palettes")
+	var unchanged = model.body.mesh
+	game.hud.buttons.Outfit.pressed.emit()
+	verify(not model.outfit.visible and model.body.is_visible_in_tree() and model.body.mesh == unchanged, "only clothing hidden")
+	for key in ["LeftGlove", "RightGlove"]:
+		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "kept glove " + key)
+	game.hud.buttons.Outfit.pressed.emit()
+	verify(model.outfit.is_visible_in_tree(), "redress")
+	game.hud.close_panels()
 	for mode in [7, 0]:
 		game.camera.choose(mode)
 		game.camera.update_view(game, 0.1)
@@ -254,9 +263,9 @@ func run() -> void:
 			verify(is_equal_approx(float(material.get_shader_parameter("bare_lower_cut")), 1.02), "lower clip threshold")
 
 	check_fighter(game)
-	check_bar(game)
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
+	check_bar(game)
 	game.queue_free()
 	await process_frame
 	print("ROOFTOP / OUTFIT — ", failures, " errors")
