@@ -8,11 +8,26 @@ concurrency:
   group: rapi-one-minute
   cancel-in-progress: true
 jobs:
-  preview:
+  shot:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {shot: 0, start: 0, frames: 320}
+          - {shot: 1, start: 320, frames: 275}
+          - {shot: 2, start: 595, frames: 395}
+          - {shot: 3, start: 990, frames: 294}
+          - {shot: 4, start: 1284, frames: 396}
+          - {shot: 5, start: 1680, frames: 120}
+    env:
+      SHOT: ${{ matrix.shot }}
+      START: ${{ matrix.start }}
+      FRAMES: ${{ matrix.frames }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 3
         with:
           persist-credentials: false
       - name: Install Godot 4.8 and video tools
@@ -24,45 +39,11 @@ jobs:
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
-      - name: Check the replacement and capture previews
+      - name: Capture frames and check the fighter files
         run: |
           set -euo pipefail
           echo "214dc0a57994d49c05435d8303e88d0ad85e3c243592db7a867f6196ce55aa54  new_boxer.gd" | sha256sum -c -
           echo "8cc6772768d6c87d0a2269e360c1882528cbbf957009f4b2a2498985c8f104ad  rapi_body.bin" | sha256sum -c -
-          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
-          bash scripts/run-godot-check.sh res://check_new_ring.gd
-          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
-            Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
-            --resolution 1280x720 --audio-driver Dummy --fixed-fps 30 --quit-after 80 \
-            -s res://scripts/record_minute.gd -- --stills |& tee "$RUNNER_TEMP/check.log"
-          grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/check.log"
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: rapi-stills
-          path: ${{ runner.temp }}/stills/*.jpg
-          if-no-files-found: warn
-          retention-days: 1
-  minute:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install Godot 4.8 and video tools
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
-          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
-          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
-      - name: Capture the opening minute with in-game effects
-        run: |
-          set -euo pipefail
           Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
             Godot_v4.8-stable_linux.x86_64 --path . --rendering-method gl_compatibility \
@@ -70,16 +51,16 @@ jobs:
             --quit-after 1810 -s res://scripts/record_minute.gd |& tee "$RUNNER_TEMP/match.log"
           grep -q '^RESULT frames_at_end=' "$RUNNER_TEMP/match.log"
           if grep -qE 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/match.log"; then exit 1; fi
-      - name: Encode 1800 frames
+      - name: Encode this camera shot
         run: |
           set -euo pipefail
-          ffmpeg -loglevel error -y -i "$RUNNER_TEMP/match.avi" -t 60 -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -maxrate 5000k -bufsize 10000k -c:a aac -b:a 160k -movflags +faststart Rapi-60s.mp4
-          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames Rapi-60s.mp4
-          sha256sum Rapi-60s.mp4
+          ffmpeg -loglevel error -y -i "$RUNNER_TEMP/match.avi" -vf "trim=start_frame=$START:end_frame=$((START+FRAMES)),setpts=PTS-STARTPTS" -af "aresample=48000,atrim=start_sample=$((START*1600)):end_sample=$(((START+FRAMES)*1600)),asetpts=PTS-STARTPTS" -c:v libx264 -preset fast -crf 15 -pix_fmt yuv420p -c:a pcm_s16le Rapi-piece.mkv
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames Rapi-piece.mkv
+          sha256sum Rapi-piece.mkv
       - uses: actions/upload-artifact@v4
         with:
-          name: rapi-minute
-          path: Rapi-60s.mp4
+          name: rapi-shot-${{ matrix.shot }}
+          path: Rapi-piece.mkv
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
