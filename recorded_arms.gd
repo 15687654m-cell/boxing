@@ -318,6 +318,9 @@ func apply(d,b,layer):
 			var since=b.age-layer.last_impact[i]
 			if layer.force[i]>.7 and since>.065:
 				overlay(pair,sample_arm(d,k,"Hit_knockback",since),hit*.34*smoothstep(.065,.14,since))
+		if layer.mixamo.weights[i] > 0.0:
+			var captured: Array = layer.mixamo.frames[i]
+			overlay(pair, [captured[2*k], captured[2*k+1]], layer.mixamo.weights[i])
 		var j=b.motion_layer.shoulder(d,k)
 		var lower=j+(1 if i else 2)
 		var s=d.rig.get_bone_pose_position(j)

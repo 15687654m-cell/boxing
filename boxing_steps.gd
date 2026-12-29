@@ -191,6 +191,8 @@ func plant(d,b,dt):
 		var foot=planted[k]
 		var side=1. if k==0 else -1.
 		var lift=lerpf(sin(PI*u),recorded_lift(),.63 if not d.id else .46)*clearance if k==swing else 0.
+		if k==swing and air.y==0.:
+			lift=b.boxing.mixamo.lift(d.id,k,u,lift)
 		if air.y>0.:
 			var phase=clampf(air.x/air.y,0.,1.)
 			lift=preload_lift[k]*(1.-smoothstep(-.067,0.,air.x))
