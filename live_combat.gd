@@ -7,7 +7,8 @@ const UP = Vector3.UP
 var b
 var enabled := false
 var active := false
-var pose_driver = Pose.new()
+var pose_driver
+var captured := false
 var actions = [null, null]
 var follow = [[], []]
 var wait = [0., 0.]
@@ -20,6 +21,10 @@ var trace := false
 
 func _init(game):
 	b = game
+	pose_driver = preload("res://capture_pose.gd").new()
+	captured = pose_driver.library.open()
+	if not captured:
+		pose_driver = Pose.new()
 
 func reset():
 	active = false
@@ -51,6 +56,8 @@ func attacking(i: int) -> bool:
 
 func start(i: int, kind: String, k: int):
 	var a = Action.new(kind, k, b.stamina[i])
+	if captured:
+		pose_driver.configure(i,a)
 	actions[i] = a
 	replied[1-i] = false
 	b.stamina[i] = maxf(0., b.stamina[i] - a.effort)
@@ -129,7 +136,7 @@ func decide(i: int):
 			follow[i].append(["rake", 1-k])
 			start(i, "paw", k)
 		elif choice in ["Body", "BodyHookLeft", "BodyHookRight", "Cross"]:
-			start(i, "shove", k)
+			start(i, "rake" if captured else "shove", k)
 		else:
 			start(i, "paw" if choice in ["Jab", "Probe"] else "rake", k)
 	else:
@@ -163,9 +170,16 @@ func can_kick(i: int, gap: float) -> bool:
 func tick(dt: float):
 	b.clip_time += dt
 	var w = b.walk
+	if captured and pose_driver.grip_time >= 0.:
+		pose_driver.paired_tick(b,dt)
+		return
 	if actions == [null, null]:
 		if b.distance_between < 1.45 and b.motion_layer.wants_clinch():
-			b.enter_clinch()
+			if captured:
+				clear_actions()
+				pose_driver.tie(b)
+			else:
+				b.enter_clinch()
 			return
 		if b.age >= w.wait and b.age >= w.open_until:
 			w.plan_route()
@@ -210,9 +224,11 @@ func steer(dt: float):
 		var f = axis * (1. if not i else -1.)
 		var target = 1.17 if i else 1.26
 		if a and a.leg:
-			target = 1.105 if i else 1.14
+			target = (.965 if captured else 1.105) if i else 1.14
 		elif attacking(i):
 			target = .99 if i else 1.055
+			if captured:
+				target = .89 if i else .99
 		elif a and a.kind == "withdraw":
 			target = 1.53
 		desired[i] = move_toward(desired[i], target, dt*1.6)
@@ -233,7 +249,7 @@ func steer(dt: float):
 		w.vel[i] = w.vel[i].move_toward(cmd*(1.-lock), dt*(6.4 if lock > .12 else 3.65))
 		w.pos[i] = w.limit(w.pos[i] + (w.vel[i] + w.push[i])*dt)
 		w.push[i] *= exp(-6.9*dt)
-	var need = .955 - w.pos[0].distance_to(w.pos[1])
+	var need = (.869 if captured else .955) - w.pos[0].distance_to(w.pos[1])
 	if need > 0.:
 		for i in 2:
 			w.pos[i] = w.limit(w.pos[i] + axis * (need * (i-.5)))
@@ -275,6 +291,8 @@ func detect(solver):
 		count_result(a, hit.result)
 		var other = actions[1-i]
 		if hit.result == "hit":
+			if captured:
+				pose_driver.receive(1-i,hit.region in [solver.BODY,solver.LOWER])
 			follow[1-i].clear()
 			wait[1-i] = maxf(wait[1-i], .15)
 			if other and not other.fired and other.force > 0.:
