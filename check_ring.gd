@@ -95,6 +95,51 @@ func reference_poses():
 	step.reset()
 	verify(step.air==Vector2.ZERO and not step.in_flight and not step.landed,"jump reset")
 
+func shiho_steps():
+	var step = game.boxing.feet[0]
+	var forward = Vector3.RIGHT.rotated(Vector3.UP, 0.63)
+	var right = forward.cross(Vector3.UP)
+	var stance = [step._goal(0, Vector3.ZERO, forward, right), step._goal(1, Vector3.ZERO, forward, right)]
+	for hz in [30, 60, 120]:
+		var dt = 1.0 / hz
+		for row in [[forward, 1, "Advance"], [-forward, 0, "Retreat"], [right, 0, "SideStepRight"], [-right, 1, "SideStepLeft"]]:
+			step.reset()
+			step._step_feet(stance, forward, right, dt)
+			var goals = [stance[0] + row[0]*0.18, stance[1] + row[0]*0.18]
+			step._step_feet(goals, forward, right, dt)
+			verify(step.swing == row[1] and step.take == row[2], "first foot " + row[2])
+			var order = []
+			for frame in ceili(0.4 * hz):
+				var planted = 1 - step.swing
+				var support = step.planted[planted]
+				step._step_feet(goals, forward, right, dt)
+				verify(step.planted[planted] == support, "stationary support " + row[2])
+				if step.last_foot >= 0:
+					order.append(step.last_foot)
+				if step.swing < 0:
+					break
+			verify(order == [row[1], 1 - row[1]] and step.planted == goals, "step and drag " + row[2])
+	step.next_feint = 0.0
+	verify(step._feint(0.1, 2.3, true) == 0.0 and step.feint < 0.0, "wait outside range")
+	step._feint(0.01, 1.8, true)
+	verify(step._feint(0.13, 1.8, true) > 0.99, "guard feint")
+	verify(step._feint(0.01, 1.8, false) == 0.0 and step.feint < 0.0, "cancel before strike")
+	game.reset_match()
+	game.start_round()
+	game.state("live")
+	game.switch_motion("Guard", 0.0)
+	step.next_feint = 0.0
+	for frame in 6:
+		game.advance_frame(1.0/60.0)
+	verify(step.valid and step.feint > 0.0 and game.hits == [0, 0], "live guard feint without scoring")
+	game.toggle_play()
+	var before = [step.clock, step.feint, step.planted.duplicate()]
+	game.advance_frame(0.2)
+	verify(before == [step.clock, step.feint, step.planted], "pause footwork")
+	game.reset_match()
+	verify(not step.valid and step.queued == -1 and step.feint < 0.0, "rematch clears steps and feints")
+	print("SHIHO STEPS — four directions at 30/60/120 Hz, guard, pause and reset")
+
 func corner_steering():
 	game.reset_match()
 	game.start_round()
@@ -227,6 +272,7 @@ func run():
 	await process_frame
 	verify(game.round_seconds==180 and game.rest_seconds==60,"default clocks")
 	reference_poses()
+	shiho_steps()
 	corner_steering()
 	walls()
 	mood()

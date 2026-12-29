@@ -5,7 +5,7 @@ const Stepper=preload("res://boxing_steps.gd")
 const UP=Vector3.UP
 const Ref=preload("res://reference_motion.gd")
 var b
-var feet=[Stepper.new(),Stepper.new()]
+var feet=[preload("res://shiho_footwork.gd").new(),Stepper.new()]
 var rhythm=[0.,1.61]
 var intensity=[0.,0.]
 var last_impact=[-10.,-10.]
@@ -23,6 +23,7 @@ func _init(bout):
 
 func reset():
 	for step in feet:step.reset()
+	feet[0].rng.seed=b.rng.state ^ 723127
 	rhythm=[0.,1.61]
 	intensity.fill(0.)
 	last_impact.fill(-10.)
@@ -263,7 +264,7 @@ func hands(d):
 		b.motion_layer.place_hand(d,0,rib,pole,bell(b.clip_time,shot[0],.25))
 
 func support(d,dt):
-	if b.phase=="live" and not d.falling:
+	if not d.falling and (b.phase=="live" or (d.id==0 and fights())):
 		feet[d.id].plant(d,b,dt)
 	else:
 		feet[d.id].reset()
