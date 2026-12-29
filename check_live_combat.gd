@@ -34,7 +34,11 @@ func setup(gap: float):
 	w.advance.fill(0.)
 	w.side.fill(0.)
 	w.frame()
-	c.pose_driver.steps.reset(game)
+	# A test teleport invalidates the previous world-space supports.
+	if c.captured:
+		c.pose_driver.reset_contacts()
+	else:
+		c.pose_driver.steps.reset(game)
 	game.advance_frame(.16)
 	# Reset the centres after settling the rigs. Remove inherited velocity
 	# and give the target forward pressure rather than a running start.
@@ -119,6 +123,31 @@ func ordinary():
 	game.advance_frame(1.)
 	verify(game.demo and game.practice and not c.active, "dedicated choreography stays separate")
 
+func rules():
+	setup(1.11)
+	var c = game.combat
+	var saved = c.rng.state
+	var initial = game.kit.boxer_kicks
+	if initial:
+		game.hud.toggle_kicks()
+	game.age = 5.
+	c.kick_after.fill(0.)
+	var hind = false
+	for trial in 40:
+		verify(not c.can_kick(0,1.11), "boxing never selects a kick")
+		if c.can_kick(1,1.11):
+			hind = true
+	verify(hind,"kangaroo retains hind kicks")
+	game.hud.toggle_kicks()
+	var human = false
+	for trial in 40:
+		if c.can_kick(0,1.11):
+			human = true
+	verify(human,"allow kicks again")
+	if not initial:
+		game.hud.toggle_kicks()
+	c.rng.state = saved
+
 func run():
 	game = load("res://Match.tscn").instantiate()
 	game.random_seed = 39284
@@ -130,6 +159,7 @@ func run():
 		kick(kind, 1.075)
 		kick(kind, 2.85)
 	ordinary()
+	rules()
 	game.queue_free()
 	await process_frame
 	print("LIVE COMBAT — ",failures," errors")

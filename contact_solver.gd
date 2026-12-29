@@ -587,6 +587,10 @@ func solve(dt:float):
 	now=game.age
 	for d in game.dynamics:sample(d)
 	separate(dt)
+	if split > .00001 and game.combat.active and game.combat.captured:
+		for d in game.dynamics:
+			game.combat.pose_driver.restore_support(d)
+			sample(d)
 	close_range=core[0][0].a.distance_squared_to(core[1][0].a)<2.78 or game.phase=="clinch"
 	arms.clear()
 	for d in game.dynamics:

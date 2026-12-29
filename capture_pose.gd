@@ -2,6 +2,7 @@ extends RefCounted
 ## Source motion for live exchanges. Retarget unit segments, never the source
 ## character's absolute bone lengths. Ring navigation owns horizontal travel.
 const Takes = preload("res://fight_takes.gd")
+const Clips = preload("res://ring_clips.gd")
 const UP = Vector3.UP
 const SIDE = Vector3.BACK
 var library = Takes.new()
@@ -17,17 +18,40 @@ var from = [PackedVector3Array(),PackedVector3Array()]
 var reaction = ["",""]
 var impact = [0.,0.]
 var pins = [Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
+var transfer = [0.,0.,0.,0.]
+var takeoff = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var airborne := false
+var hop_time := 0.
+var hop_length := 0.
+var hop_cooldown := 0.
+var hop_rise := 0.
+var travel_clip := "RooHop"
+var landings := 0
+var support_foot := Vector3.INF
+var active_kick
+var paw_guard := 0.
 var tail_solver = preload("res://roo_exchange.gd").new()
 var tail_pin := Vector3.INF
 var grip_time := -1.
 var used := {}
 
-func start(b):
-	grip_time = -1.
+func reset_contacts():
 	airborne = false
+	hop_time = 0.
+	hop_length = 0.
+	hop_cooldown = 0.
+	hop_rise = 0.
+	landings = 0
+	support_foot = Vector3.INF
+	active_kick = null
+	paw_guard = 0.
 	pins.fill(Vector3.INF)
+	transfer.fill(0.)
 	tail_pin = Vector3.INF
+
+func start(b):
+	reset_contacts()
+	grip_time = -1.
 	used.clear()
 	for d in b.dynamics:
 		var i = d.id
@@ -39,7 +63,7 @@ func start(b):
 		phase[i] = 0.
 		speed[i] = 0.
 		rows[i] = library.sample(gait[i],0.)
-		previous[i] = gait[i]
+		previous[i] = "RooGait" if i else gait[i]
 		reaction[i] = ""
 		fades[i] = 0.
 
@@ -53,15 +77,14 @@ func configure(i: int, a):
 			key = "lean"
 		elif key == "feint":
 			key = "check"
-		elif key in ["paw","rake"]:
-			key = "paw" if a.side else "rake"
 	var m = Takes.MOVES[key]
 	a.source = m[0]
 	a.first_frame = m[1]
 	a.peak = (m[2]-m[1])/60.
 	a.end = (m[3]-m[1])/60.
 	a.load_time = maxf(.023, a.peak-(.23 if a.leg else .16))
-	if m[4] >= 0:
+	Clips.set_timing(a)
+	if m[4] >= 0 and key not in ["paw","rake"]:
 		a.side = m[4]
 
 func receive(i: int, body: bool):
@@ -70,6 +93,9 @@ func receive(i: int, body: bool):
 
 func tie(b):
 	grip_time = 0.
+	hop_length = 0.
+	hop_rise = 0.
+	airborne = false
 	b.motion_layer.ties += 1
 	b.audio.cue("tie", b.active_speed, .7)
 
@@ -106,14 +132,63 @@ func mix_rows(dst: PackedVector3Array, src: PackedVector3Array, w: float):
 	for j in mini(dst.size(),src.size()):
 		dst[j] = dst[j].lerp(src[j],w)
 
+# Contact and flight have distinct clocks. Finish a complete bound even
+# when steering speed falls below the threshold halfway through the hop.
+func ready_animal(b):
+	var idle = library.sample("RooIdle",fposmod(b.age*60.,library.frames("RooIdle")-1.))
+	var ready = library.sample("RooBox",12.+7.*paw_guard)
+	for j in range(5,9):
+		idle[j] = idle[j].lerp(ready[j],.25+.64*paw_guard)
+	return idle
+
+func animal_gait(b,dt: float):
+	var a = b.combat.actions[1]
+	var close = 1.-smoothstep(1.00,1.58,b.distance_between)
+	paw_guard = move_toward(paw_guard,close,dt*3.1)
+	var idle = ready_animal(b)
+	hop_cooldown = maxf(0.,hop_cooldown-dt)
+	if a or grip_time >= 0.:
+		hop_length = 0.
+		hop_rise = 0.
+		airborne = false
+	elif hop_length == 0. and hop_cooldown == 0. and speed[1] > .32:
+		var fast = speed[1] > .85 and library.clips.has("RooHop_Fast")
+		travel_clip = "RooHop_Fast" if fast else "RooHop"
+		hop_length = .34 if fast else .405
+		hop_time = 0.
+	if hop_length == 0.:
+		gait[1] = "RooIdle"
+		return idle
+	gait[1] = travel_clip
+	hop_time += dt
+	var u = minf(hop_time/hop_length,1.)
+	var row = library.sample(travel_clip,u*(library.frames(travel_clip)-1))
+	# Keep the hocks planted during compression and after the paired landing.
+	var flight = hop_length*.59
+	var t = clampf(hop_time-.23*hop_length,0.,flight)
+	var flying_now = t > 0. and t < flight
+	if airborne and not flying_now:
+		landings += 1
+		b.walk.steps += 1
+		b.audio.footstep(1,maxf(.53,speed[1]),b.active_speed)
+	airborne = flying_now
+	hop_rise = 4.905*t*(flight-t)
+	var blend = smoothstep(0.,.26,u)*(1.-smoothstep(.72,1.,u))
+	var w = blend*clampf(.20+.27*speed[1],.29,.62)
+	mix_rows(idle,row,w)
+	idle[0].y = hop_rise + minf(0.,row[0].y)*w
+	if u >= 1.:
+		hop_length = 0.
+		hop_cooldown = .042 if speed[1] > .85 else .085
+	return idle
+
 func locomotion(b, i: int, dt: float):
 	var v = b.pair.basis.inverse()*b.walk.delta[i]
 	speed[i] = lerpf(speed[i],v.length(),1.-exp(-10.*dt))
-	var next = "RooIdle" if i else "Idle"
 	if i:
-		if speed[i] > .48 or (gait[i] == "RooHop" and phase[i] < library.frames("RooHop")-2):
-			next = "RooHop"
-	elif speed[i] > .17:
+		return animal_gait(b,dt)
+	var next = "Idle"
+	if speed[i] > .17:
 		next = "Advance" if v.x > 0. else "Retreat"
 		if absf(v.z) > absf(v.x)*1.13:
 			next = "SideStepLeft"
@@ -121,32 +196,32 @@ func locomotion(b, i: int, dt: float):
 		gait[i] = next
 		phase[i] = 0.
 	var length = library.frames(next)-1.
-	var rate = 1. if next.ends_with("Idle") else clampf(speed[i]/(.75 if i else .83),.73,1.3)
+	var rate = 1. if next.ends_with("Idle") else clampf(speed[i]/.83,.73,1.3)
 	phase[i] = fposmod(phase[i]+dt*60.*rate,length)
 	var reverse = next == "SideStepLeft" and v.z > 0.
 	var row = library.sample(next,length-phase[i] if reverse else phase[i])
-	if next == "RooHop":
-		# Compress a travelling bound to the short hops possible in the ring.
-		var idle = library.sample("RooIdle",fposmod(b.age*60.,library.frames("RooIdle")-1.))
-		mix_rows(row,idle,clampf(.83-speed[i]*.32,.37,.73))
 	return row
 
 func play(b, d, a, dt: float):
 	var i = d.id
 	var row = locomotion(b,i,dt)
 	var key = gait[i]
-	var tag = key
+	var tag = "RooGait" if i else key
 	if a:
 		key = a.source
-		tag = key+str(a.first_frame)
-		var t = a.t
-		if a.result == "interrupted":
-			t = a.recoil_at
-		row = library.sample(key, a.first_frame+60.*t)
+		tag = key+str(a.first_frame)+str(a.side)
+		row = library.sample(key,Clips.source_frame(a))
+		if i:
+			Clips.animal_pose(library,row,a)
+		elif a.leg:
+			Clips.kick_pose(library,row,a)
 		var out = smoothstep(maxf(a.peak,a.end-.155),a.end,a.t)
 		if a.result == "interrupted":
 			out = smoothstep(a.recoil_at,a.end,a.t)
-		mix_rows(row,library.sample("RooIdle" if i else "Idle",0.),out)
+		if i:
+			mix_rows(row,ready_animal(b),out)
+		else:
+			mix_rows(row,library.sample("Idle",0.),out)
 	if grip_time >= 0.:
 		key = "19_05" if i else "18_05"
 		tag = key
@@ -194,7 +269,7 @@ func frame(up: Vector3, side: Vector3) -> Basis:
 	var z = side.slide(y).normalized()
 	return Basis(y.cross(z),y,z)
 
-func body(b,d):
+func body(b,d,dt: float):
 	var i = d.id
 	var f = d.facing
 	var rig = d.rig
@@ -212,6 +287,38 @@ func body(b,d):
 		shift.x = clampf(r[0].x*.24,-.06,.105)
 	else:
 		shift.x = -clampf(r[0].x,-.10,.10)
+		var swat = b.combat.actions[1]
+		if swat and swat.kind in ["rake","paw"]:
+			# Preserve the forward shoulder of the source across its short reach.
+			shift.x -= (.142 if swat.kind == "rake" else .075)*swat.extension()
+	if not i:
+		var kick = b.combat.actions[0]
+		if kick and kick.leg:
+			if active_kick != kick:
+				active_kick = kick
+				var support = 5+6*(1-kick.side)
+				support_foot = rig.global_transform*rig.get_bone_pose_position(support)
+				if d.shown_pose.size() > support:
+					support_foot = rig.global_transform*d.shown_pose[support].origin
+				support_foot.y = .071
+			var loaded = smoothstep(0.,.17,kick.t)*(1.-smoothstep(kick.end-.22,kick.end,kick.t))
+			var target = b.pair.global_transform.affine_inverse()*support_foot
+			var local = target-Vector3(-b.distance_between*.5,0.,0.)
+			shift.x = lerpf(shift.x,clampf(local.x,-.23,.23),loaded*.76)
+			shift.z = lerpf(shift.z,clampf(local.z,-.20,.20),loaded*.87)
+			# At the edge of a stance lower the pelvis just enough to
+			# reach the anchor, rather than stretching the support leg.
+			var j = 3+6*(1-kick.side)
+			var n = neutral[i]
+			var reach = n[j].origin.distance_to(n[j+1].origin)+n[j+1].origin.distance_to(n[j+2].origin)
+			var across = frame(UP,axis(r[4],f))*frame(UP,width).inverse()
+			var start_leg = across*(n[j].origin-hip)+shift
+			var radius = (local-start_leg).slide(UP).length()
+			var max_y = local.y+sqrt(maxf(0.,reach*reach-radius*radius-.003))
+			shift.y -= clampf(hip.y+start_leg.y-max_y,0.,.09)
+		else:
+			active_kick = null
+			support_foot = Vector3.INF
 	var goal = frame(axis(r[1],f),axis(r[2],f))
 	var turn = goal * frame(spine,chest-other).inverse()
 	var top = d.pivot(hip,turn)
@@ -228,12 +335,11 @@ func body(b,d):
 	var offset = Vector3(-f*b.distance_between*.5 - hip.x,0.,-hip.z)
 	d.actor.position = offset
 	for k in 2:
-		foot(b,d,k,pelvis)
+		foot(b,d,k,pelvis,dt)
 	if i:
 		tail(b,d,shift)
 
-
-func foot(b,d,k: int,pelvis: Transform3D):
+func foot(b,d,k: int,pelvis: Transform3D,dt: float):
 	var i = d.id
 	var r = rows[i]
 	var f = d.facing
@@ -254,10 +360,8 @@ func foot(b,d,k: int,pelvis: Transform3D):
 		upper = correction*upper
 		lower = correction*lower
 	var ankle = root + upper*n[j].origin.distance_to(n[j+1].origin) + lower*n[j+1].origin.distance_to(n[j+2].origin)
-	if i and not free and gait[i] != "RooHop":
-		lift = minf(lift,.028)
-	if i and k == 0:
-		airborne = not shot and gait[i] == "RooHop" and lift > .08
+	if i and not free:
+		lift = .04+hop_rise*1.52 if airborne else 0.
 	var sole = n[j+2].origin.y if i else .071
 	if not free:
 		var side = f*(1. if not k else -1.)
@@ -268,29 +372,68 @@ func foot(b,d,k: int,pelvis: Transform3D):
 			ankle.z = root.z+flat.z
 	var id = 2*i+k
 	var planted = lift < .05 and (not free or lift < .028)
+	if i and not free:
+		planted = not airborne
+	elif not i and not free and not planted:
+		# If both source ankles rise on the same frame the lower one is
+		# still a support until the other foot has landed.
+		planted = r[p+3].y <= r[16 if not k else 12].y
+	var supporting = not i and not free and support_foot != Vector3.INF
 	if not free:
 		ankle.y = sole+maxf(0.,lift-.04)
 	else:
 		ankle.y = maxf(sole,ankle.y)
-	if planted:
+	if supporting:
+		transfer[id] = 0.
+		pins[id] = support_foot
+		ankle = d.rig.global_transform.affine_inverse()*support_foot
+		ankle.y = sole
+	elif planted:
+		ankle.y = sole
 		var world = d.rig.global_transform * ankle
-		if pins[id] == Vector3.INF:
-			if b.clip_time > .14:
+		if pins[id] == Vector3.INF or pins[id].distance_to(world) > .54:
+			transfer[id] = 0.
+			if b.clip_time > .14 and (not i or (free and k == 0)):
 				b.walk.steps += 1
 				b.audio.footstep(i,b.walk.delta[i].length(),b.active_speed)
 			pins[id] = world
-		# A foot may pivot, but should not skate out of its contact patch.
-		pins[id] = world + (pins[id]-world).limit_length(.105)
+		var other = 2*i+1-k
+		var root_world = d.rig.global_transform*root
+		var reach = n[j].origin.distance_to(n[j+1].origin)+n[j+1].origin.distance_to(n[j+2].origin)
+		var drift = pins[id].distance_to(world)
+		var stretched = root_world.distance_to(pins[id]) > reach-.026
+		# Keep one sole fixed as the other is transferred. A small shuffle
+		# absorbs retargeting error when the stance centre moves past a pin.
+		if not free and transfer[id] <= 0. and transfer[other] <= 0. and pins[other] != Vector3.INF:
+			if drift > (.255 if i else .195) or (stretched and drift > .085):
+				takeoff[id] = pins[id]
+				transfer[id] = .125
+		if transfer[id] > 0.:
+			transfer[id] = maxf(0.,transfer[id]-dt)
+			var u = 1.-transfer[id]/.125
+			pins[id] = takeoff[id].lerp(world,smoothstep(0.,1.,u))
+			pins[id].y += .028*sin(PI*u)
 		ankle = d.rig.global_transform.affine_inverse() * pins[id]
-		ankle.y = sole
 	else:
 		pins[id] = Vector3.INF
+		transfer[id] = 0.
+	if supporting:
+		# Keep the supporting knee over the toes while the planted foot turns.
+		var outward = -1. if k else 1.
+		upper = upper.lerp(Vector3(.5,-.74,.34*outward),.73).normalized()
 	d.steps.align(j,root,ankle,upper,1.)
 	# The model's ankle basis is flat. Source toe directions also
 	# contain a bind-pose slope, which must not tilt a planted sole.
 	var tilt = smoothstep(.025,.205,lift)
 	if not i:
 		var yaw = atan2(toe.x,toe.z)
+		if supporting:
+			# Keep a single contact patch and turn the toes out with the hip.
+			var turn_out = 1.12 if shot.kind == "roundhouse" else .18
+			var planted_dir = n[j+2].basis.z
+			var ref_yaw = atan2(planted_dir.x,planted_dir.z)
+			yaw = ref_yaw+turn_out*shot.weight()
+			tilt = 0.
 		var pitch = clampf(-asin(clampf(toe.y,-1.,1.))-.39,-1.34,1.04)
 		var basis = Basis(UP,yaw)*Basis(Vector3.RIGHT,lerpf(.035,pitch,tilt))
 		d.rig.set_bone_pose_rotation(j+2,basis.get_rotation_quaternion())
@@ -298,6 +441,19 @@ func foot(b,d,k: int,pelvis: Transform3D):
 		var rest = (n[j+4].origin-n[j+2].origin).normalized()
 		var turn = Basis(Quaternion.IDENTITY.slerp(Quaternion(rest,toe),tilt))
 		d.move_bones(range(j+2,j+12),d.pivot(d.rig.get_bone_pose_position(j+2),turn))
+
+func restore_support(d):
+	# A horizontal body separation may move the hip after the first IK solve.
+	# Restore world contacts without moving the striking leg or scoring twice.
+	for k in 2:
+		var id = d.id*2+k
+		if pins[id] == Vector3.INF or transfer[id] > 0.:
+			continue
+		var j = 69+k*12 if d.id else 3+k*6
+		var root = d.rig.get_bone_pose_position(j)
+		var knee = d.rig.get_bone_pose_position(j+1)
+		var ankle = d.rig.global_transform.affine_inverse()*pins[id]
+		d.steps.align(j,root,ankle,knee-root,1.)
 
 func tail(b,d,shift: Vector3):
 	var n = neutral[1]
@@ -316,7 +472,9 @@ func tail(b,d,shift: Vector3):
 	var a = b.combat.actions[1]
 	var hold = 0.
 	if a and a.kind == "hind":
-		hold = smoothstep(.06,.41,a.t)*(1.-smoothstep(1.33,1.65,a.t))
+		hold = smoothstep(.015,.195,a.t)*(1.-smoothstep(.97,1.13,a.t))
+		if a.result == "interrupted":
+			hold *= 1.-smoothstep(a.recoil_at,a.end,a.t)
 	if hold > 0.:
 		var xf = d.rig.global_transform
 		if tail_pin == Vector3.INF:
@@ -347,6 +505,16 @@ func arms(b,d):
 		var lower = axis(r[6+2*k],d.facing).normalized()
 		var elbow = shoulder+upper*d.arms.length_a
 		var goal = elbow+lower*d.arms.length_b
+		if not i and active_kick:
+			# Keep the recorded high block in reach of the cheek as the
+			# shoulder girdle turns. Allow the rear arm a shorter counter-swing.
+			var sign_side = 1. if k == 0 else -1.
+			var head = d.rig.get_bone_pose_position(d.skull)
+			var pad = head+Vector3(.188,-.037,.137*sign_side)
+			var tight = .59 if active_kick.kind == "roundhouse" and not k else .86
+			goal = goal.lerp(pad,tight*active_kick.weight())
+			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
+			elbow = d.arms.elbow_ik(shoulder,goal,upper)
 		if grip_time >= 0.:
 			var partner = b.dynamics[1-i]
 			var joint = (6 if i else 54) if k == i else 12
@@ -369,7 +537,7 @@ func apply(b,actions: Array,dt: float):
 		for k in 2:
 			d.hands[k].transform = gloves[i][k]
 		play(b,d,actions[i],dt)
-		body(b,d)
+		body(b,d,dt)
 		b.ropes.press(d,dt)
 	b.vision.track(dt)
 	for d in b.dynamics:

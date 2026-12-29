@@ -155,10 +155,12 @@ func connect_controls(bout):
 	button(preferences,"Marks","",294,toggle_marks).position=Vector2(18,399)
 	button(preferences,"Wear","",294,toggle_wear).position=Vector2(18,441)
 	button(preferences,"Fullscreen","На весь экран     F",294,fullscreen).position=Vector2(18,482)
+	button(preferences,"Technique","",294,toggle_kicks).position=Vector2(18,524)
+	buttons.Technique.tooltip_text="Меняет только технику Рапи. Рокки сохраняет удары задними лапами."
 	update_options()
-	button(preferences,"Hide","Скрыть интерфейс     H",294,toggle_hud).position=Vector2(18,524)
-	button(preferences,"Restart","Сначала",294,restart).position=Vector2(18,566)
-	for key in ["Quality","Mocap","Marks","Wear","Fullscreen","Hide","Restart"]:buttons[key].size.y=38
+	button(preferences,"Hide","Скрыть меню  H",162,toggle_hud).position=Vector2(18,566)
+	button(preferences,"Restart","Сначала",124,restart).position=Vector2(188,566)
+	for key in ["Quality","Mocap","Marks","Wear","Fullscreen","Technique","Hide","Restart"]:buttons[key].size.y=38
 	layout()
 	resized.connect(layout)
 
@@ -178,7 +180,15 @@ func toggle_wear():
 	toast=buttons.Wear.text
 	toast_time=1.6
 
+func toggle_kicks():
+	game.kit.boxer_kicks=not game.kit.boxer_kicks
+	game.kit.save()
+	update_options()
+	toast=buttons.Technique.text
+	toast_time=1.6
+
 func update_options():
+	buttons.Technique.text="Рапи   ·   "+("Кикбоксинг" if game.kit.boxer_kicks else "Бокс, только руки")+"   L"
 	buttons.Wear.text="Пот и синяки   ·   "+("Усил." if game.kit.ringside_detail else "Обыч.")+"   U"
 	buttons.Marks.text="Следы крови   ·   "+("Вкл." if game.kit.visible_cuts else "Выкл.")+"   J"
 	buttons.Quality.text="Графика    ·    "+game.lighting.modes[game.kit.quality]+"    G"
@@ -410,6 +420,7 @@ func _input(event):
 				KEY_U: toggle_wear()
 				KEY_N: change_mocap()
 				KEY_K: toggle_kit()
+				KEY_L: toggle_kicks()
 				KEY_M: sound()
 				KEY_H: toggle_hud()
 				KEY_F: fullscreen()
