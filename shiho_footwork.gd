@@ -153,7 +153,15 @@ func plant(d, b, dt):
 			# Keep the synchronized arm sample while following the supplied 5 cm arc.
 			recorded_lift()
 			lift = 0.05 * sin(PI * smoothstep(0.0, 1.0, u))
+			lift = b.boxing.mixamo.lift(0, k, u, lift)
 		var spot: Vector3 = planted[k]
 		spot.y = floor_y + lift + (0.022 if k != LEAD else 0.0)
 		var root := rig.get_bone_pose_position(thigh) + shift * 0.4
-		d.steps.align(thigh, root, back * spot, back.basis * forward, 1.0)
+		var pole := back.basis * forward
+		var motion = b.boxing.mixamo
+		if motion.weights[0] > 0.0:
+			var recorded: Vector3 = motion.frames[0][8+2*k]
+			var horizontal := recorded.slide(UP)
+			if horizontal.length_squared() > 0.001:
+				pole = pole.lerp(horizontal.normalized(), motion.weights[0]*0.55)
+		d.steps.align(thigh, root, back * spot, pole, 1.0)

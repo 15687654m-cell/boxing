@@ -5,6 +5,7 @@ const Stepper=preload("res://boxing_steps.gd")
 const UP=Vector3.UP
 const Ref=preload("res://reference_motion.gd")
 var b
+var mixamo = preload("res://mixamo_motion.gd").new()
 var feet=[preload("res://shiho_footwork.gd").new(),Stepper.new()]
 var rhythm=[0.,1.61]
 var intensity=[0.,0.]
@@ -194,6 +195,21 @@ func body(d):
 		dip+=.044*absf(bait)
 	if b.series.striking and i==b.series.attacker and b.series.variant==2:
 		dip+=.087*bell(t,b.series.strikes[1][0]-.19,.28)
+	mixamo.choose(d, b, self)
+	var captured: float = mixamo.weights[i]
+	if captured > 0.0:
+		var frame: Array = mixamo.frames[i]
+		var spine: Vector3 = frame[4]
+		var shoulders: Vector3 = frame[5]
+		var offset: Vector3 = frame[11]
+		var turn = Vector3.BACK*f
+		var twist = turn.signed_angle_to(shoulders.slide(UP).normalized(), UP)
+		roll = lerpf(roll, clampf(spine.z*f,-.34,.34), captured)
+		yaw = lerpf(yaw, clampf(twist,-.65,.65), captured)
+		pitch = lerpf(pitch, clampf(spine.x*f,-.24,.42), captured)
+		dip = lerpf(dip, clampf(.022-offset.y,-.014,.14), captured)
+		forward = lerpf(forward, clampf(offset.x*f,-.084,.084), captured)
+		across = lerpf(across, clampf(offset.z*f,-.109,.109), captured)
 	# Return exactly to the paired contact pose before the leather is tested.
 	weight*=1.-locked
 	if b.series.striking and i==b.series.defender:weight*=1.-.86*b.series.grip
@@ -210,7 +226,12 @@ func body(d):
 		balance_tail(d,base,travel.hop,space*weight,r)
 	d.move_bones(d.torso_bones,transform)
 	var skull=d.rig.get_bone_pose_position(d.skull)
-	var chin=d.pivot(skull-UP*.125,Basis.from_euler(Vector3(-f*roll*.37,-yaw*.7,-f*.092)*weight))
+	var neck=Vector3(-f*roll*.37,-yaw*.7,-f*.092)
+	if captured > 0.0:
+		var head_axis: Vector3 = mixamo.frames[i][6]
+		neck.x = lerpf(neck.x, clampf(head_axis.z-f*roll, -.28, .28), captured)
+		neck.z = lerpf(neck.z, clampf(-head_axis.x+f*pitch, -.32, .32), captured)
+	var chin=d.pivot(skull-UP*.125,Basis.from_euler(neck*weight))
 	d.move_bones(d.head_bones,transform*chin)
 	for k in 2:
 		d.move_bones(d.left_arm if k else d.right_arm,transform)
