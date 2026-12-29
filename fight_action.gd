@@ -20,6 +20,8 @@ const TECHNIQUES = {
 	"withdraw":    [.138, .119, .181, 1.1, 0.0, ""],
 	"feint":       [.091, .037, .145, 1.1, 0.0, ""],
 }
+var source := ""
+var first_frame := 0
 var kind: String
 var side: int
 var t := 0.0

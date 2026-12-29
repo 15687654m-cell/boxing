@@ -92,6 +92,7 @@ func watch():
 		interrupt()
 
 func consider(event):
+	if b.combat.active and b.combat.captured:return false
 	if event[1]!="hit":
 		interrupt()
 		return false
