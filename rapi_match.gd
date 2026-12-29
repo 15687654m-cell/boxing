@@ -188,13 +188,15 @@ func _support_chest():
 # The head and the hair mesh now use the same actor space. Velocities
 # are in metres/second and survive transitions between slow and normal play.
 func swing(step):
+	# A rematch may rewind the clock while the spectator is paused.
+	# Defer that reset until simulation time advances again.
+	if _hair_ready and step <= 0.0:
+		return
 	var world: Transform3D = actor.get_global_transform_interpolated()
 	var head_local: Transform3D = moved("DEF-Head")
 	var head := world * head_local
 	var restart: bool = not _hair_ready or game.age < _age or step > 0.15
 	_age = game.age
-	if not restart and step <= 0.0:
-		return
 	if restart:
 		_last_head = head
 	zones.clear()
@@ -235,6 +237,17 @@ func swing(step):
 				var force := (parent_point + direction - previous)*stiffness + Vector3.DOWN*9.81
 				velocity = (velocity + force*h) * exp(-lerpf(9.0, 4.2, fraction)*h)
 				var point := previous + velocity*h
+				# Limit free swing near the scalp. Contacts can still deflect
+				# a strand past this cone when the head rests against the mat.
+				var target := direction.normalized()
+				var free := (point-parent_point).normalized()
+				var angle := target.angle_to(free)
+				var limit := lerpf(0.35, 1.03, fraction)
+				if angle > limit:
+					var pole := free.slide(target).normalized()
+					if pole.is_zero_approx():
+						pole = anchor.basis.x.slide(target).normalized()
+					point = parent_point + (target*cos(limit) + pole*sin(limit))*segment.length()
 				var radius: float = chain.radius[i]
 				for iteration in 3:
 					var delta := point - parent_point
