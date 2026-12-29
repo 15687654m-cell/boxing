@@ -101,18 +101,19 @@ func check_fighter(game) -> void:
 	verify(model.face.get_blend_shape_count() == 8, "eight face expressions")
 	verify(model.chains.size() == 3 and model.hair.get_bone_count() == 16 and model.hair.get_node("RapiHair").is_visible_in_tree(), "hair chain")
 	verify(model.outfit.visible and model.outfit.skin == model.body.skin, "outfit starts on, same skeleton")
-	verify(model.skin_mat is StandardMaterial3D and model.fabric is StandardMaterial3D, "unpainted materials")
-	verify(model.skin_mat.albedo_color.is_equal_approx(Color(0.87,0.63,0.53)), "RAP3 skin")
+	verify(model.skin_mat is ShaderMaterial and model.face_mat is ShaderMaterial and model.fabric is StandardMaterial3D, "skin effects separate from fabric")
+	verify(model.skin_mat.get_shader_parameter("albedo").is_equal_approx(Color(0.87,0.63,0.53)), "RAP3 skin")
 	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15)), "RAP3 outfit")
 	game.hud.buttons.Kit.pressed.emit()
 	verify(not game.hud.buttons.Outfit.disabled and game.hud.swatches.size() == 2, "only glove palettes")
 	var unchanged = model.body.mesh
 	game.hud.buttons.Outfit.pressed.emit()
+	verify(model.skin_mat.get_shader_parameter("show_pigment") == true, "skin pigment enabled")
 	verify(not model.outfit.visible and model.body.is_visible_in_tree() and model.body.mesh == unchanged, "only clothing hidden")
 	for key in ["LeftGlove", "RightGlove"]:
 		verify(actor.get_node(key + "/Leather").is_visible_in_tree(), "kept glove " + key)
 	game.hud.buttons.Outfit.pressed.emit()
-	verify(model.outfit.is_visible_in_tree(), "redress")
+	verify(model.outfit.is_visible_in_tree() and model.skin_mat.get_shader_parameter("show_pigment") == false, "redress")
 	game.hud.close_panels()
 	for mode in [7, 0]:
 		game.camera.choose(mode)
@@ -156,6 +157,41 @@ func check_bar(game):
 	verify(not bar.delivered and not bar.waiting and bar.since_call < 0, "reset service")
 	print("BAR — two characters, sip, 20/100 calls, delivery and return")
 
+func check_effects(game) -> void:
+	var model = game.get_node("Rapi")
+	game.use_manual_clock()
+	game.reset_match()
+	game.start_round()
+	game.state("live")
+	game.kit.visible_cuts = true
+	game.kit.ringside_detail = true
+	var d = game.dynamics[0]
+	var point: Vector3 = d.rig.global_transform * d.rig.get_bone_pose(d.skull) * Vector3(-0.042, -0.035, 0.073)
+	game.register_contact([0.0, "guard", 1, 6.0, "hook", -1], point)
+	verify(game.kit.bruises[0].is_empty() and game.kit.cuts == Vector3.ZERO, "block leaves skin clear")
+	game.register_contact([0.0, "hit", 1, 6.0, "hook", -1], point)
+	for i in 120:
+		game.kit.update(1.0/60.0)
+	model.dress()
+	verify(model.face_mat.get_shader_parameter("marks").length() > 0.1, "cut reaches Rapi face")
+	for mat in [model.skin_mat, model.face_mat]:
+		verify(mat.get_shader_parameter("sweat") > 0.0, "perspiration on Rapi")
+		verify(mat.get_shader_parameter("contact_a").w > 0.2, "hit produces an attached bruise")
+	game.kit.visible_cuts = false
+	model.dress()
+	verify(model.face_mat.get_shader_parameter("marks") == Vector3.ZERO, "hide cuts")
+	game.kit.visible_cuts = true
+	game.reset_match()
+	game.kit.update(0.0)
+	model.dress()
+	verify(model.skin_mat.get_shader_parameter("sweat") == 0.0 and model.face_mat.get_shader_parameter("marks") == Vector3.ZERO and model.skin_mat.get_shader_parameter("contact_a").w == 0.0, "rematch clears wear")
+	var saved: Array = model.chains[0].p.duplicate()
+	game.paused = true
+	model._process(0.05)
+	verify(model.chains[0].p == saved, "hair stops during pause")
+	game.paused = false
+	print("RAPI SURFACE — block, hit, bruise, blood, sweat, pause and reset")
+
 func check_rig_lengths(game):
 	var model = game.get_node("Rapi")
 	var rig = model.body_rig
@@ -190,13 +226,27 @@ func check_rig_lengths(game):
 	var max_drift := 0.0
 	var max_scale := 0.0
 	var max_cuff := 0.0
+	var max_strand := 0.0
+	var max_soft := 0.0
+	var max_lag := 0.0
 	var phases := {}
 	var poses := 0
 	for frame in range(960):
 		game.advance_frame(1.0 / 30.0)
 		if not game.demo:
 			break
-		model.pose_body()
+		model._process(1.0/30.0)
+		var head: Transform3D = model.actor.get_global_transform_interpolated() * model.moved("DEF-Head")
+		for strand in model.chains:
+			for n in range(1, strand.p.size()):
+				var length_error: float = strand.p[n].distance_to(strand.p[n-1]) - strand.rest[n].distance_to(strand.rest[n-1])
+				max_strand = maxf(max_strand, absf(length_error))
+				verify(strand.p[n].is_finite(), "finite hair")
+			max_lag = maxf(max_lag, strand.p[-1].distance_to(head*strand.rest[-1]))
+		for k in 2:
+			var anchor := Vector3(-0.069 if k == 0 else 0.069, 1.256, 0.154)
+			var moving: Transform3D = model.moved("RapiBustR" if k == 0 else "RapiBustL")
+			max_soft = maxf(max_soft, (moving*anchor).distance_to(model.moved("DEF-Chest")*anchor))
 		phases[game.phase] = true
 		poses += 1
 		for i in rig.get_bone_count():
@@ -214,6 +264,9 @@ func check_rig_lengths(game):
 		verify(phases.has(phase), "sampled Rapi in " + phase)
 	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
 	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
+	verify(max_soft > 0.001 and max_soft < 0.05, "supported chest motion within range")
+	verify(max_strand < 0.00001 and max_lag > 0.012, "hair responds without stretching")
+	print("RAPI MOTION — max chest displacement ", max_soft, " hair length error ", max_strand, " tip response ", max_lag)
 	print("LENGTHS poses=", poses, " max drift=", max_drift, " scale error=", max_scale, " cuff offset=", max_cuff)
 
 func run() -> void:
@@ -326,6 +379,7 @@ func run() -> void:
 	if npc_slots != null:
 		check_reactions(game, npc_slots)
 	check_bar(game)
+	check_effects(game)
 	check_rig_lengths(game)
 	game.queue_free()
 	await process_frame

@@ -2,7 +2,12 @@ extends "res://new_boxer.gd"
 ## Match integration for the supplied RAP3 loader. Keep both source files intact.
 var body: MeshInstance3D
 var outfit: MeshInstance3D
-var skin_mat: StandardMaterial3D
+var skin_mat: ShaderMaterial
+var face_mat: ShaderMaterial
+var _bust := []
+var _hair_ready := false
+var _last_head := Transform3D.IDENTITY
+var _age := -1.0
 var fabric: StandardMaterial3D
 var _links := {}
 var _trunk := []
@@ -17,23 +22,68 @@ func _ready():
 	hair.transform = Transform3D.IDENTITY
 	for key in ["DEF-Hips", "DEF-Spine", "DEF-Chest", "DEF-Neck", "DEF-Head"]:
 		_trunk.append(body_rig.find_bone(key))
+	for label in ["RapiBustR", "RapiBustL"]:
+		_bust.append(body_rig.find_bone(label))
 	pose_body()
+	_register_skin()
 	swing(0.0)
 
-# Keep the BIN colours. Do not register Rapi with the damage or tint shader.
+# Only the two skin surfaces participate in the combat shader. The swimsuit
+# keeps the material supplied with the mesh and ignores the glove palette.
 func game_skin(color, cloth):
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.75
 	if cloth:
-		fabric = mat
-	else:
-		skin_mat = mat
+		fabric = StandardMaterial3D.new()
+		fabric.albedo_color = color
+		fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fabric.roughness = 0.75
+		return fabric
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://surface.gdshader")
+	mat.set_shader_parameter("atlas", game.secondary.get_node("Body").material_override.get_shader_parameter("atlas"))
+	mat.set_shader_parameter("solid_color", true)
+	mat.set_shader_parameter("albedo", color)
+	mat.set_shader_parameter("skin_surface", true)
 	return mat
 
+func _register_skin():
+	for entry in skin_paint:
+		if entry[1] == fabric:
+			continue
+		if entry[0] == face:
+			face_mat = entry[1]
+			face_mat.set_shader_parameter("rapi_face", true)
+		else:
+			skin_mat = entry[1]
+			skin_mat.set_shader_parameter("rapi_body", true)
+		game.kit.surface[0].append(entry)
+	painted = true
+	dress()
+
 func dress():
-	pass
+	if not painted:
+		return
+	var world: Transform3D = actor.get_global_transform_interpolated() * moved("DEF-Head")
+	face_mat.set_shader_parameter("head_to_rest", world.affine_inverse())
+	var marks: Vector3 = game.kit.shown_cuts if game.kit.visible_cuts else Vector3.ZERO
+	face_mat.set_shader_parameter("marks", marks)
+
+# Paint the original skin vertices in bind space. Red/green store the two
+# pigment weights; the blue channel masks front-facing perspiration trails.
+func _skin_coordinates(arrays: Array):
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors := PackedColorArray()
+	var coords := PackedVector2Array()
+	colors.resize(points.size())
+	coords.resize(points.size())
+	for i in points.size():
+		var p := points[i]
+		var radial := Vector3(absf(p.x) - 0.069, (p.y - 1.256)*1.08, p.z - 0.154).length()
+		var tint := 1.0 - smoothstep(0.009, 0.016, radial)
+		var center := 1.0 - smoothstep(0.002, 0.006, radial)
+		colors[i] = Color(tint, center, smoothstep(0.005, 0.045, p.z), 1.0)
+		coords[i] = Vector2(p.x, p.y)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = coords
 
 # The BIN stores the swimsuit as one surface of the same mesh as the hair
 # and body. Split the surfaces once and share the original skin and binds.
@@ -45,7 +95,10 @@ func attach(parent, mesh, skin, title):
 	for i in mesh.get_surface_count():
 		var mat: Material = mesh.surface_get_material(i)
 		var dest := kit if mat == fabric else figure
-		dest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+		var arrays: Array = mesh.surface_get_arrays(i)
+		if mat is ShaderMaterial:
+			_skin_coordinates(arrays)
+		dest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		dest.surface_set_material(dest.get_surface_count() - 1, mat)
 	body = super.attach(parent, figure, skin, title)
 	if kit.get_surface_count() > 0:
@@ -55,6 +108,7 @@ func attach(parent, mesh, skin, title):
 func toggle_outfit():
 	if outfit:
 		outfit.visible = not outfit.visible
+		skin_mat.set_shader_parameter("show_pigment", not outfit.visible)
 
 # The RAP3 skeleton uses flat, independent binds. Rebuild a two-link
 # chain for each arm/leg and keep its intermediate twist points rigid.
@@ -101,12 +155,8 @@ func pose_body():
 		var j: int = _trunk[k]
 		var delta: Transform3D = body_rig.get_bone_pose(p) * bound[p][2]
 		var point: Vector3 = delta * body_rig.get_bone_rest(j).origin
-		if k == 2:
-			var shift: Vector3 = point - body_rig.get_bone_pose_position(j)
-			for label in ["RapiBustL", "RapiBustR"]:
-				var index: int = body_rig.find_bone(label)
-				body_rig.set_bone_pose_position(index, body_rig.get_bone_pose_position(index) + shift)
 		body_rig.set_bone_pose_position(j, point)
+	_support_chest()
 
 func moved(title):
 	var j: int = body_rig.find_bone(title)
@@ -114,3 +164,112 @@ func moved(title):
 
 func swing_turn(basis):
 	return basis.orthonormalized()
+
+# The existing tissue solver records deep and surface displacement in the
+# rib frame. Pivot the two weighted binds independently about their support
+# points so the base is quieter than the tip without scaling the torso.
+func _support_chest():
+	var chest: Transform3D = moved("DEF-Chest")
+	var frame: Basis = chest.basis.orthonormalized()
+	var support := 0.82 if outfit != null and outfit.visible else 1.0
+	for k in 2:
+		var root := Vector3(-0.069 if k == 0 else 0.069, 1.30, 0.037)
+		var deep: Vector3 = game.secondary.middle[k]
+		var tip: Vector3 = game.secondary.soft[k]
+		var travel := ((deep*0.36 + tip*0.64)*support).limit_length(0.039)
+		var lean := Vector3(-travel.y, travel.x, 0.0)*3.1
+		var rotation := frame * Basis.from_euler(lean)
+		var bind: int = _bust[k]
+		var rest: Transform3D = body_rig.get_bone_rest(bind)
+		var location: Vector3 = chest*root + frame*Vector3(travel.x*0.63, travel.y*0.63, travel.z)
+		var pose := Transform3D(rotation*rest.basis, location + rotation*(rest.origin-root))
+		body_rig.set_bone_pose(bind, pose)
+
+# The head and the hair mesh now use the same actor space. Velocities
+# are in metres/second and survive transitions between slow and normal play.
+func swing(step):
+	# A rematch may rewind the clock while the spectator is paused.
+	# Defer that reset until simulation time advances again.
+	if _hair_ready and step <= 0.0:
+		return
+	var world: Transform3D = actor.get_global_transform_interpolated()
+	var head_local: Transform3D = moved("DEF-Head")
+	var head := world * head_local
+	var restart: bool = not _hair_ready or game.age < _age or step > 0.15
+	_age = game.age
+	if restart:
+		_last_head = head
+	zones.clear()
+	for zone in BODY:
+		zones.append([world*(moved(zone[0])*zone[1]), world*(moved(zone[2])*zone[3]), zone[4]])
+	for k in 2:
+		var arm: String = "Left" if k else "Right"
+		var j: int = body_rig.find_bone("DEF-" + arm + " elbow")
+		var elbow: Vector3 = world * body_rig.get_bone_pose_position(j)
+		var glove: Transform3D = game.dynamics[0].hands[k].get_global_transform_interpolated()
+		zones.append([elbow, glove.origin, 0.041])
+		zones.append([glove.origin, glove.origin, 0.096])
+		var pivot := Vector3(0.069 if k else -0.069, 1.274, 0.085)
+		var center: Vector3 = world * (body_rig.get_bone_pose(_bust[k]) * bound[_bust[k]][2] * pivot)
+		zones.append([center, center, 0.073])
+	var count := maxi(1, ceili(step * 120.0))
+	var h: float = step / count
+	for chain in chains:
+		var rest: PackedVector3Array = chain.rest
+		if restart or chain.p[0].distance_to(head * rest[0]) > 0.48:
+			chain.p.clear()
+			chain.velocity = []
+			for point in rest:
+				chain.p.append(head * point)
+				chain.velocity.append(Vector3.ZERO)
+			continue
+		for substep in count:
+			var anchor := _last_head.interpolate_with(head, float(substep+1)/count)
+			chain.p[0] = anchor * rest[0]
+			for i in range(1, rest.size()):
+				var parent_point: Vector3 = chain.p[i-1]
+				var segment := rest[i] - rest[i-1]
+				var direction := anchor.basis * segment
+				var previous: Vector3 = chain.p[i]
+				var velocity: Vector3 = chain.velocity[i]
+				var fraction := float(i)/(rest.size()-1)
+				var stiffness := lerpf(410.0, 78.0, fraction)
+				var force := (parent_point + direction - previous)*stiffness + Vector3.DOWN*9.81
+				velocity = (velocity + force*h) * exp(-lerpf(9.0, 4.2, fraction)*h)
+				var point := previous + velocity*h
+				# Limit free swing near the scalp. Contacts can still deflect
+				# a strand past this cone when the head rests against the mat.
+				var target := direction.normalized()
+				var free := (point-parent_point).normalized()
+				var angle := target.angle_to(free)
+				var limit := lerpf(0.35, 1.03, fraction)
+				if angle > limit:
+					var pole := free.slide(target).normalized()
+					if pole.is_zero_approx():
+						pole = anchor.basis.x.slide(target).normalized()
+					point = parent_point + (target*cos(limit) + pole*sin(limit))*segment.length()
+				var radius: float = chain.radius[i]
+				for iteration in 3:
+					var delta := point - parent_point
+					if delta.is_zero_approx():
+						delta = direction
+					point = parent_point + delta.normalized()*segment.length()
+					point = outside(point, radius)
+					point.y = maxf(point.y, radius)
+				# Project onto the fixed link sphere after contact, including
+				# the floor plane during a knockdown.
+				var axis := (point-parent_point).normalized()
+				if axis.is_zero_approx():
+					axis = direction.normalized()
+				var rise := clampf((radius-parent_point.y)/segment.length(), -1.0, 1.0)
+				if axis.y < rise:
+					var tangent := axis.slide(Vector3.UP).normalized()
+					if tangent.is_zero_approx():
+						tangent = Vector3.BACK
+					axis = tangent*sqrt(maxf(0.0, 1.0-rise*rise)) + Vector3.UP*rise
+				point = parent_point + axis*segment.length()
+				chain.velocity[i] = ((point-previous)/h).limit_length(4.5)
+				chain.p[i] = point
+	_last_head = head
+	_hair_ready = true
+	pose_hair(world, head_local)
