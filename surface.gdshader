@@ -3,6 +3,9 @@ render_mode world_vertex_coords, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
 uniform vec4 albedo : source_color = vec4(1.);
 uniform bool solid_color=false;
+uniform bool rapi_body=false;
+uniform bool rapi_face=false;
+uniform bool show_pigment=false;
 uniform bool hair=false;
 uniform bool skin_surface=false;
 uniform bool custom_color=false;
@@ -95,7 +98,7 @@ vec3 keep_hair_outside(vec3 world,vec3 tag) {
 }
 
 void vertex() {
-	rest_position=(head_to_rest*vec4(VERTEX,1.)).xyz;
+	rest_position=rapi_body ? vec3(UV2,COLOR.b*.06) : (head_to_rest*vec4(VERTEX,1.)).xyz;
 	float radius = fur ? .159 : .115;
 	float d = distance(VERTEX,spot.xyz)/radius;
 	float compression=1.-smoothstep(.08,1.0,d);
@@ -135,7 +138,7 @@ float trace_line(vec2 p,vec2 a,vec2 b,float start_width,float end_width,float aa
 }
 vec3 facial_marks(vec3 base,vec3 p,vec3 amount,float aa){
 	float signed_side=sign(p.x);
-	vec2 brow=vec2(abs(p.x)-.048,p.y-1.534);
+	vec2 brow=vec2(abs(p.x),p.y)-(rapi_face ? vec2(.040,1.525) : vec2(.048,1.534));
 	float bruise=signed_side<0.?amount.y:amount.z;
 	float line=trace_line(brow,vec2(-.008,.003),vec2(.006,-.001),.0014,.0020,aa);
 	line=max(line,trace_line(brow,vec2(.006,-.001),vec2(.012,-.005),.0018,.0006,aa));
@@ -143,7 +146,7 @@ vec3 facial_marks(vec3 base,vec3 p,vec3 amount,float aa){
 	float nose=trace_line(p.xy,vec2(.005,1.480),vec2(.0057,1.476-.009*amount.x),.00166,.00105,aa);
 	nose=max(nose,trace_line(p.xy,vec2(.0057,1.476-.009*amount.x),vec2(.007,1.475-.013*amount.x),.0011,.00072,aa));
 	float tint=bruise*(1.-smoothstep(.001,.019,length(brow*vec2(.7,1.38))));
-	float front=smoothstep(.033,.050,p.z)*(1.-smoothstep(.080,.093,p.z));
+	float front=(rapi_face ? smoothstep(.015,.035,p.z) : smoothstep(.033,.050,p.z))*(1.-smoothstep(.080,.093,p.z));
 	base*=mix(vec3(1.),vec3(.86,.43,.48),front*tint*.58);
 	float strength=front*max(amount.x*nose,bruise*max(line,tail*smoothstep(.30,.75,bruise)));
 	return mix(base,vec3(.21,.006,.009),min(strength*1.52,.88));
@@ -201,10 +204,20 @@ void fragment() {
 	}
 	if (skin_surface){
 		float aa=clamp(length(fwidth(rest_position.xy))*.43,.00027,.004);
-		if(dot(marks,marks)>.00001){
+		if(rapi_body && show_pigment) {
+			c=mix(c, c*vec3(.86,.56,.58), COLOR.r*.78);
+			c=mix(c, c*vec3(.81,.63,.66), COLOR.g*.80);
+		}
+		if(!rapi_body && dot(marks,marks)>.00001){
 			c=facial_marks(c,rest_position,marks,aa);
 		}
 		float bruising = max(max(mark(cheek_l,.054),mark(cheek_r,.054)),mark(ribs,.104));
+		if (rapi_face) {
+			float side=rest_position.x<0. ? cheek_l.w : cheek_r.w;
+			vec2 cheek=vec2(abs(rest_position.x)-.036,rest_position.y-1.484);
+			float mask=(1.-smoothstep(.007,.032,length(cheek*vec2(.89,1.32))))*smoothstep(.01,.033,rest_position.z);
+			bruising=max(bruising,side*mask);
+		}
 		if (ringside_detail) {
 			bruising=max(bruising,recent_marks(UV));
 		}
@@ -220,6 +233,10 @@ void fragment() {
 			float heat = 1. - (1. - sweat) * (1. - sweat);
 			float fresnel = pow(grazing, 2.);
 			float streams = 0.;
+			if (rapi_body) {
+				streams = max(streams,sweat_stream(rest_position,.084,1.375,1.295,.36,drip_clock,heat,aa));
+				streams = max(streams,sweat_stream(rest_position,.037,1.205,1.030,.85,drip_clock,heat,aa));
+			}
 			streams = max(streams, sweat_stream(rest_position, .055, 1.548, 1.455, .17, drip_clock, heat, aa));
 			streams = max(streams, sweat_stream(rest_position, .055, 1.548, 1.455, .71, drip_clock, heat, aa));
 			streams = max(streams, sweat_stream(rest_position, .137, 1.421, 1.335, .39, drip_clock, heat, aa));
@@ -254,5 +271,5 @@ void fragment() {
 	// Compress only the brightest texels, preserving the original hue.
 	float peak=max(c.r,max(c.g,c.b));
 	float excess=max(peak-.64,0.);
-	ALBEDO=c*(1.-.36*excess/(.46+excess));
+	ALBEDO=(rapi_face || rapi_body) ? c : c*(1.-.36*excess/(.46+excess));
 }
