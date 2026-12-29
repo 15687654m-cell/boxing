@@ -46,7 +46,7 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 @export_range(10, 180, 5) var round_seconds: int = 180
 @export_range(1,12,1) var max_rounds:int=12:
 	set(value):max_rounds=clampi(value,1,12)
-@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.26
+@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.16
 ## Percent chance per streak of two clean hits by a rope. One series at most per round.
 @export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0

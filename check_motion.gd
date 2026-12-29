@@ -15,6 +15,10 @@ func footwork():
 	b.toggle_play()
 	var last=[[],[]]
 	var planted=[0,0]
+	var grounded=[0,0]
+	var in_flight=0
+	var tail_braces=0
+	var lifted=false
 	const N=1210
 	for frame in N:
 		b.advance_frame(1./60.)
@@ -28,10 +32,34 @@ func footwork():
 				if frame and p.y<(.204 if id else .147) and p.distance_to(last[id][j])*60.<.155:
 					supported=true
 			last[id]=foot
+			# Rocky has three support modes. Test sliding only between
+			# two grounded frames, and measure the actual hocks in flight.
+			if id==1:
+				var prior=lifted
+				lifted=false
+				if b.combat.active:
+					var stance=b.combat.pose_driver.steps
+					var a=b.combat.actions[1]
+					if stance.airborne>0.:
+						lifted=true
+						var height=.5*9.81*stance.airborne*(stance.flight-stance.airborne)
+						if height>.02:
+							in_flight+=1
+							verify(foot[0].y>.192+height*.9 and foot[1].y>.157+height*.9,"both hocks clear the floor")
+					elif a and a.kind=="hind" and a.weight()>.02:
+						lifted=true
+						if a.weight()>.95:
+							var tip=d.rig.global_transform*d.rig.get_bone_pose_position(113)
+							verify(tip.y<.103,"tail supports the rear kick")
+							tail_braces+=1
+				if lifted or prior:continue
+			grounded[id]+=1
 			if supported:planted[id]+=1
+	print("Jump apex samples ",in_flight," tail braces ",tail_braces)
+	verify(in_flight>30 and grounded[1]>N*.25,"alternate air and ground phases")
 	for id in 2:
-		print("Foot support ",id," ",planted[id],"/",N)
-		verify(planted[id]>.80*N,"sliding feet "+str(id))
+		print("Foot support ",id," ",planted[id],"/",grounded[id])
+		verify(planted[id]>.80*grounded[id],"sliding feet "+str(id))
 
 func timing():
 	b.reset_match()
