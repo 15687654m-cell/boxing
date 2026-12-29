@@ -123,9 +123,11 @@ func support_arc(pos,lengths,end,hold):
 		var s=inverse_lerp(distance[n-1],distance[n],at)
 		pos[j]=pos[j].lerp(shape[n-1].lerp(shape[n],s),hold)
 
-func tail(d,shift,t):
+func tail(d,shift,t,load_weight=-1.,pivot_point=Vector3.ZERO):
 	var rig=d.rig
 	var hold=pulse(t,1.73,1.988,2.50,2.815) if style==PUSH else 0.
+	if load_weight>=0.:hold=load_weight
+	else:pivot_point=Vector3(1.492,.062,.0)-d.actor.position
 	var old=[]
 	var pos=[]
 	var lengths=[]
@@ -138,7 +140,7 @@ func tail(d,shift,t):
 		if j>93:lengths.append(raw.distance_to(old[-1]))
 		old.append(raw)
 		pos.append(p)
-	if hold>0.:support_arc(pos,lengths,Vector3(1.492,.062,.0)-d.actor.position,hold)
+	if hold>0.:support_arc(pos,lengths,pivot_point,hold)
 	var point=pos[0]
 	rig.set_bone_pose_position(93,point)
 	for j in 20:

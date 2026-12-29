@@ -1,0 +1,136 @@
+extends SceneTree
+## Exercise the same match entry point, IK and swept volumes used by Space.
+var game
+var failures := 0
+
+func _initialize():
+	run.call_deferred()
+
+func verify(ok: bool, label: String):
+	if ok:
+		return
+	if failures < 12:
+		printerr("FAIL ", label)
+	failures += 1
+
+func joint(i: int, n: int) -> Vector3:
+	var d = game.dynamics[i]
+	return d.rig.global_transform * d.rig.get_bone_pose_position(n)
+
+func setup(gap: float):
+	game.rng.seed = 39284
+	game.reset_match()
+	game.start_round()
+	game.advance_frame(1.)
+	var c = game.combat
+	verify(c.active, "live controller selected by the opening bell")
+	c.clear_actions()
+	c.wait = [9.,9.]
+	var w = game.walk
+	w.pos = [Vector3.LEFT*gap*.5, Vector3.RIGHT*gap*.5]
+	w.vel.fill(Vector3.ZERO)
+	w.delta.fill(Vector3.ZERO)
+	w.change.fill(9.)
+	w.advance.fill(0.)
+	w.side.fill(0.)
+	w.frame()
+	c.pose_driver.steps.reset(game)
+	game.advance_frame(.16)
+	# Reset the centres after settling the rigs. Remove inherited velocity
+	# and give the target forward pressure rather than a running start.
+	w.pos = [Vector3.LEFT*gap*.5, Vector3.RIGHT*gap*.5]
+	w.vel.fill(Vector3.ZERO)
+	w.delta.fill(Vector3.ZERO)
+	w.frame()
+
+func kick(kind: String, gap: float):
+	setup(gap)
+	var c = game.combat
+	var i = int(kind == "hind")
+	var k = int(kind == "teep")
+	game.walk.initiative = 1-i
+	c.start(i, kind, k)
+	var a = c.actions[i]
+	var serial = game.contacts.serial
+	var high = 0.
+	var tail_height = INF
+	var drift = 0.
+	var heel = joint(0, 5+6*(1-k))
+	var started = false
+	for frame in 80:
+		game.advance_frame(1./60.)
+		if c.actions[i] == null:
+			break
+		if i:
+			high = maxf(high, minf(joint(1,71).y, joint(1,83).y))
+			if a.weight() > .96:
+				tail_height = minf(tail_height, joint(1,113).y)
+		else:
+			high = maxf(high, joint(0,5+6*k).y)
+			drift = maxf(drift, joint(0,5+6*(1-k)).distance_to(heel))
+		if not started and a.fired:
+			started = true
+			game.toggle_play()
+			var snapshot = [game.remaining, a.t, joint(i,71 if i else 5)]
+			game.advance_frame(.3)
+			verify(snapshot == [game.remaining, a.t, joint(i,71 if i else 5)], "pause during extension")
+			game.toggle_play()
+	var calls = game.contacts.serial-serial
+	print(kind," at ",gap," m: ",a.result," apex ", high," drift ",drift," tail ",tail_height," calls ",calls)
+	verify(high > .64, "lift and extend " + kind)
+	if i:
+		verify(tail_height < .098, "tail support before hind extension")
+	else:
+		verify(drift < .06, "support foot stays planted")
+	if gap > 2.:
+		verify(a.result == "miss" and calls == 0, "out-of-range kick")
+	else:
+		verify(a.result in ["hit", "guard"] and calls == 1, "one contact per strike")
+	if a.result != "hit":
+		verify(game.health == [100.,100.] and game.hits == [0,0], "no damage on block or miss")
+	else:
+		verify(game.health[1-i] < 100. and game.hits[i] == 1, "exactly one score")
+
+func ordinary():
+	game.rng.seed = 39284
+	game.reset_match()
+	game.start_round()
+	var simultaneous = false
+	var seen = [{},{}]
+	var c = game.combat
+	for frame in 900:
+		game.advance_frame(1./60.)
+		if not c.active:
+			continue
+		if c.actions[0] and c.actions[1]:
+			simultaneous = true
+		for i in 2:
+			var a = c.actions[i]
+			if a:
+				seen[i][a.kind] = true
+				verify(not (a.kind in (["teep","roundhouse","jab","hook","cross","uppercut","ribs"] if i else ["paw","rake","shove","hind"])), "species-specific action")
+			verify(joint(i,3 if i else 0).is_finite(), "finite hip pose")
+	print("Live actions ", seen, " outcomes ", c.stats)
+	verify(simultaneous and seen[0].size() >= 3 and seen[1].size() >= 3, "independent action clocks")
+	verify(game.walk.steps > 8, "planted steps and paired landings")
+	game.reset_match()
+	verify(not c.active and c.stats.is_empty() and c.actions == [null,null], "clean reset")
+	game.toggle_demo(true,true)
+	game.advance_frame(1.)
+	verify(game.demo and game.practice and not c.active, "dedicated choreography stays separate")
+
+func run():
+	game = load("res://Match.tscn").instantiate()
+	game.random_seed = 39284
+	root.add_child(game)
+	game.use_manual_clock()
+	game.audio.enabled = false
+	await process_frame
+	for kind in ["teep","roundhouse","hind"]:
+		kick(kind, 1.075)
+		kick(kind, 2.85)
+	ordinary()
+	game.queue_free()
+	await process_frame
+	print("LIVE COMBAT — ",failures," errors")
+	quit(1 if failures else 0)

@@ -670,29 +670,61 @@ func solve(dt:float):
 	pending=[]
 	for ev in queue:
 		var contact=resolve(ev)
-		if trace:print("CONTACT ",game.current," ",ev," ",contact)
-		serial+=1
-		last=contact
-		if contact.result=="miss":
-			game.audio.air_pass(game.active_speed,game.moves.duck)
-			game.series.interrupt()
-			game.next_attacker=1-int(ev[2])
-			game.opponent_can_reply=true
-			game.series.after_punch(ev)
-			if game.phase=="down":break
-			continue
-		var confirmed=ev.duplicate()
-		confirmed[1]=contact.result
-		if contact.result=="guard":
-			confirmed[3]=minf(ev[3],.53)
-		elif contact.region in [BODY,LOWER]:confirmed[4]="body"
-		elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
-		game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward,contact.skin_bone)
-		game.series.after_punch(ev)
-		if game.phase=="down" or game.series.consider(confirmed):break
+		if confirm(ev,contact):break
+	if game.combat.active:
+		game.combat.detect(self)
 	previous=[core[0],core[1]]
 	history=arms.duplicate()
 	if viewer and viewer.visible:viewer.draw_volumes(self)
+
+func confirm(ev,contact):
+	if trace:print("CONTACT ",game.current," ",ev," ",contact)
+	serial+=1
+	last=contact
+	if contact.result=="miss":
+		game.audio.air_pass(game.active_speed,game.moves.duck)
+		game.series.interrupt()
+		game.next_attacker=1-int(ev[2])
+		game.opponent_can_reply=true
+		game.series.after_punch(ev)
+		return game.phase=="down"
+	var confirmed=ev.duplicate()
+	confirmed[1]=contact.result
+	if contact.result=="guard":
+		confirmed[3]=minf(ev[3],.53)
+	elif contact.region in [BODY,LOWER]:confirmed[4]="body"
+	elif contact.region==HEAD and confirmed[4]=="body":confirmed[4]="cross"
+	game.register_contact(confirmed,game.pair.global_transform*contact.point,contact.bone,game.pair.global_basis*contact.inward,contact.skin_bone)
+	game.series.after_punch(ev)
+	return game.phase=="down" or game.series.consider(confirmed)
+
+# Both hocks (or paws) are one attack. Resolve the earliest swept hit
+# over all eligible surfaces, preferring a guard at the same instant.
+func strike_contact(ev,leg:bool,both:bool):
+	var i=int(ev[2])
+	var best={"result":"miss","fraction":2.}
+	for k in 2:
+		if not both and k!=int(ev[5]>0):continue
+		var samples=[]
+		if leg:
+			for index in [-5+3*k,-4+3*k]:
+				var z:Zone=core[i][index]
+				var prev:Zone=previous[i][index] if previous[i].size()==core[i].size() else z
+				# Only the distal shin can score, never the bent knee.
+				var weight=.64 if index in [-5,-2] else 0.
+				var current_zone=Zone.new(z.a.lerp(z.b,weight),z.b,z.r,STRIKE)
+				var last_zone=Zone.new(prev.a.lerp(prev.b,weight),prev.b,prev.r,STRIKE)
+				samples.append(resolve(ev,current_zone,last_zone))
+		else:
+			var shot=ev.duplicate()
+			shot[5]=1 if k else -1
+			samples.append(resolve(shot))
+		for hit in samples:
+			if hit.result=="miss":continue
+			if hit.fraction<best.fraction or (hit.result=="guard" and hit.fraction<=best.fraction+.001):
+				best=hit
+				ev[5]=1 if k else -1
+	return best
 
 # Find the first entry time of a swept sphere relative to a moving target.
 # A negative value means separation for the whole interval.
@@ -708,12 +740,12 @@ static func enter(start:Vector3,finish:Vector3,radius:float)->float:
 	var u=(-b-sqrt(det))/a
 	return u if u<=1. else -1.
 
-func resolve(ev):
+func resolve(ev,striker:Zone=null,prior_striker:Zone=null):
 	var i=int(ev[2])
 	var j=1-i
 	var hand=2*i+int(ev[5]>0)
-	var fist:Zone=arms[hand].glove
-	var old:Zone=history[hand].glove if history.size()==4 else fist
+	var fist:Zone=striker if striker else arms[hand].glove
+	var old:Zone=prior_striker if prior_striker else (history[hand].glove if history.size()==4 else fist)
 	var targets=core[j].duplicate()
 	var prior=previous[j].duplicate() if previous[j].size()==targets.size() else targets.duplicate()
 	for k in [j*2,j*2+1]:
@@ -726,6 +758,9 @@ func resolve(ev):
 	var result={"result":"miss","region":-1,"bone":-1,"skin_bone":-1,"point":Vector3.ZERO,"time":now}
 	for n in targets.size():
 		var z:Zone=targets[n]
+		# Lower limbs collide but do not score as boxing targets. A kick
+		# can also strike the short capsule at the base of the trunk.
+		if z.kind==LOWER and (not striker or z.skin_bone!=game.dynamics[j].hip):continue
 		var prev:Zone=prior[n]
 		var block=z.kind>=GUARD
 		var diff=offset(fist,z)
@@ -762,6 +797,7 @@ func resolve(ev):
 		var along=clampf((point-first).dot(axis)/maxf(.0000001,axis.length_squared()),0.,1.)
 		result.point=first+axis*along+normal*z.r
 		result.gap=gap
+	result.fraction=best
 	result.nearest=nearest
 	return result
 
