@@ -153,8 +153,11 @@ func arms(b, d, a):
 			if a.leg:
 				if i:
 					goal = goal.lerp(shoulder+fore*.56+out*.047-UP*.17, w)
-				elif a.side == k:
-					goal += (out*.24 - UP*.27 - fore*.23)*drive
+				else:
+					var pad = head+fore*.185+out*.142-UP*.055
+					goal = goal.lerp(pad,w)
+					if k == a.side:
+						goal += (out*.067-UP*.055)*drive
 			elif a.kind == "shell":
 				goal = goal.lerp(head+fore*.167+out*.102-UP*.053,w)
 				pole -= out*.36*w

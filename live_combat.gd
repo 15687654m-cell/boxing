@@ -15,6 +15,7 @@ var wait = [0., 0.]
 var replied = [false, false]
 var kick_after = [0., 0.]
 var desired = [1.12, 1.07]
+var last_punch := -INF
 var rng = RandomNumberGenerator.new()
 var stats = {}
 var trace := false
@@ -45,6 +46,7 @@ func begin():
 	b.switch_motion("Guard", .23)
 	b.moves.events = []
 	active = true
+	last_punch = -INF
 	pose_driver.start(b)
 	var first = maxi(0, b.next_attacker)
 	wait[first] = .21
@@ -77,6 +79,10 @@ func start(i: int, kind: String, k: int):
 	a.aim += w.delta[1-i].limit_length(.7) * .095
 	if a.leg:
 		kick_after[i] = b.age + rng.randf_range(3.1, 5.2)
+		if captured:
+			kick_after[i] += 1.5 if i else 2.8
+	elif not i and a.force > 0.:
+		last_punch = b.age
 	if trace:
 		print("%.3f %d %s  gap %.2f" % [b.age, i, kind, b.distance_between])
 
@@ -126,13 +132,20 @@ func decide(i: int):
 		start(i, "feint", 1)
 	elif can_kick(i, gap):
 		var kick = "hind" if i else ("teep" if rng.randf() < .54 else "roundhouse")
+		if captured and not i:
+			# Front foot checks a closing opponent. Set up the rear kick
+			# with the hands and only turn when there is enough room.
+			kick = "roundhouse" if b.age-last_punch < 2.65 and gap < 1.23 else "teep"
 		start(i, kick, int(kick == "teep"))
 	elif gap > (1.285 if i else 1.36):
 		start(i, "feint", 1)
 	elif i:
 		# A paw check, a downward rake or a two-paw push, never a
 		# mirrored human combination.
-		if choice in b.COMBOS:
+		if captured and choice in b.COMBOS:
+			follow[i].append(["rake" if gap < 1.04 else "paw", 1-k])
+			start(i,"paw",k)
+		elif choice in b.COMBOS:
 			follow[i].append(["rake", 1-k])
 			start(i, "paw", k)
 		elif choice in ["Body", "BodyHookLeft", "BodyHookRight", "Cross"]:
@@ -156,6 +169,13 @@ func decide(i: int):
 				start(0, "jab", 1)
 
 func can_kick(i: int, gap: float) -> bool:
+	if not i and not b.kit.boxer_kicks:
+		return false
+	if captured:
+		if i and (gap > 1.23 or pose_driver.flying()):
+			return false
+		if not i and (gap < 1.035 or gap > 1.29 or b.age < 1.95):
+			return false
 	if attacking(1-i) and actions[1-i].leg:
 		return false
 	if b.age < kick_after[i] or b.stamina[i] < 22. or gap < .98 or gap > 1.36:
@@ -174,7 +194,7 @@ func tick(dt: float):
 		pose_driver.paired_tick(b,dt)
 		return
 	if actions == [null, null]:
-		if b.distance_between < 1.45 and b.motion_layer.wants_clinch():
+		if b.distance_between < 1.45 and (not captured or not pose_driver.flying()) and b.motion_layer.wants_clinch():
 			if captured:
 				clear_actions()
 				pose_driver.tie(b)
@@ -246,6 +266,8 @@ func steer(dt: float):
 		var lock = 0.
 		if a:
 			lock = a.weight() if a.leg else .58*a.extension()
+			if captured and a.leg:
+				lock = smoothstep(0.,.115,a.t)*(1.-smoothstep(a.end-.14,a.end,a.t))
 		w.vel[i] = w.vel[i].move_toward(cmd*(1.-lock), dt*(6.4 if lock > .12 else 3.65))
 		w.pos[i] = w.limit(w.pos[i] + (w.vel[i] + w.push[i])*dt)
 		w.push[i] *= exp(-6.9*dt)

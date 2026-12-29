@@ -13,6 +13,7 @@ const NODE_GLOVE_R := "RightGlove"
 const NODE_LEATHER := "Leather"
 var quality=1
 var motion_on=true
+var boxer_kicks=true
 var visible_cuts=true
 var ringside_detail=true
 var flush=[Vector3.ZERO,Vector3.ZERO]
@@ -54,6 +55,7 @@ func _init(bout):
 	var cfg=ConfigFile.new()
 	if not volatile_run and cfg.load(KEY)==OK:
 		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
+		boxer_kicks=bool(cfg.get_value("fight","boxer_kicks",true))
 		motion_on=bool(cfg.get_value("look","motion",true))
 		game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,2.0)
 		visible_cuts=bool(cfg.get_value("look","cuts",true))
@@ -184,6 +186,7 @@ func save():
 	var cfg=ConfigFile.new()
 	cfg.set_value("look","quality",quality)
 	cfg.set_value("look","motion",motion_on)
+	cfg.set_value("fight","boxer_kicks",boxer_kicks)
 	cfg.set_value("look","tissue",game.secondary.chest_response)
 	cfg.set_value("look","cuts",visible_cuts)
 	cfg.set_value("look","wear",ringside_detail)

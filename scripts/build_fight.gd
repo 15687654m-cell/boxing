@@ -13,7 +13,11 @@ func _initialize():
 		quit(1)
 		return
 	var takes = Takes.new()
-	for key in Takes.required():
+	var keys = Takes.required()
+	for key in Takes.OPTIONAL:
+		if doc.clips.has(key):
+			keys[key] = Takes.OPTIONAL[key]
+	for key in keys:
 		var data = PackedVector3Array()
 		for row in doc.clips.get(key, []):
 			if row.size() != Takes.stride(key):

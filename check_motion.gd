@@ -38,11 +38,11 @@ func footwork():
 				var prior=lifted
 				lifted=false
 				if b.combat.active:
-					var stance=b.combat.pose_driver.steps
+					var stance=b.combat.pose_driver if b.combat.captured else b.combat.pose_driver.steps
 					var a=b.combat.actions[1]
-					if stance.airborne>0.:
+					if b.combat.pose_driver.flying():
 						lifted=true
-						var height=.5*9.81*stance.airborne*(stance.flight-stance.airborne)
+						var height=stance.hop_rise if b.combat.captured else .5*9.81*stance.airborne*(stance.flight-stance.airborne)
 						if height>.02:
 							in_flight+=1
 							verify(foot[0].y>.192+height*.9 and foot[1].y>.157+height*.9,"both hocks clear the floor")

@@ -8,23 +8,25 @@ const MOVES = {
 	"hook": ["HookLeft", 7, 28, 54, 1],
 	"uppercut": ["UppercutRight", 17, 45, 70, 0],
 	"ribs": ["Body", 24, 36, 57, 0],
-	"teep": ["FrontKick", 32, 74, 103, 1],
-	"roundhouse": ["Roundhouse", 12, 45, 94, 0],
+	"teep": ["FrontKick", 37, 72, 97, 1],
+	"roundhouse": ["Roundhouse", 17, 44, 45, 0],
 	"shell": ["Block", 0, 10, 17, -1],
 	"slip": ["Slip", 1, 20, 38, -1],
 	"duck": ["Duck", 3, 25, 45, -1],
 	"withdraw": ["Retreat", 0, 21, 48, -1],
 	"feint": ["JabLeft", 1, 10, 18, -1],
-	"paw": ["RooBox", 20, 42, 59, 1],
-	"rake": ["RooBox", 56, 70, 87, 0],
-	"hind": ["RooTail_Kick", 6, 54, 111, 0],
+	"paw": ["RooBox", 27, 41, 58, 1],
+	"rake": ["RooBox_Combo", 77, 95, 116, 0],
+	"hind": ["RooTail_Kick", 10, 55, 110, 0],
 	"lean": ["RooLean_Back", 5, 28, 50, -1],
 	"check": ["RooBox_Combo", 1, 13, 23, -1]
 }
 const EXTRA = {
 	"Idle": 3, "Advance": 3, "SideStepLeft": 3, "HeadHit": 46, "BodyHit": 46,
-	"RooIdle": 3, "RooHop": 3, "RooHit": 46, "18_05": 161, "19_05": 161
+	"RooIdle": 3, "RooHop": 37, "RooHit": 46, "18_05": 161, "19_05": 161
 }
+# The faster bound is optional so a previously built pack remains usable.
+const OPTIONAL = {"RooHop_Fast": 29}
 var clips := {}
 
 static func stride(key: String) -> int:
@@ -38,6 +40,9 @@ static func required() -> Dictionary:
 
 func valid() -> bool:
 	var keys = required()
+	for key in OPTIONAL:
+		if clips.has(key):
+			keys[key] = OPTIONAL[key]
 	for key in keys:
 		var data = clips.get(key)
 		if not data is PackedVector3Array or data.size() % stride(key) != 0:
