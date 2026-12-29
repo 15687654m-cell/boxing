@@ -1,6 +1,6 @@
 extends Node3D
-## Both AnimationPlayers are advanced on a single clock. A clip contains a
-## short exchange. Round progression and the choice of exchange happen here.
+## Live decisions and contacts use the physics clock. The paired players
+## handle rehearsals, tie-ups, rope sequences, falls and between-round poses.
 signal heavy_hit
 
 const Dynamics = preload("res://impact_motion.gd")
@@ -27,6 +27,7 @@ var victory_id=-1
 var preview=false
 var motion_layer
 var contacts
+var combat
 var walk
 var ropes
 var series
@@ -45,7 +46,7 @@ const BLOCKS = ["Probe", "Cover", "Inside", "Pressure"]
 @export_range(10, 180, 5) var round_seconds: int = 180
 @export_range(1,12,1) var max_rounds:int=12:
 	set(value):max_rounds=clampi(value,1,12)
-@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.26
+@export_range(0.1, 3.0, 0.01) var damage_scale: float = 0.16
 ## Percent chance per streak of two clean hits by a rope. One series at most per round.
 @export_range(0.,100.,.1) var rope_series_chance:float=3.
 @export var random_seed: int = 0
@@ -126,6 +127,7 @@ func _ready():
 	load_career()
 	shiho_ai=preload("res://shiho_personality.gd").new()
 	shiho_ai.setup(self)
+	combat=preload("res://live_combat.gd").new(self)
 	contacts=preload("res://contact_solver.gd").new(self)
 	walk=preload("res://ring_walk.gd").new(self)
 	ropes=preload("res://ring_ropes.gd").new(self)
@@ -235,6 +237,7 @@ func reset_match():
 	switch_motion("Stance", 0.0)
 
 func reset_round(returned=false):
+	combat.reset()
 	contacts.reset()
 	walk.reset()
 	ropes.reset()
@@ -265,7 +268,9 @@ func reset_round(returned=false):
 	_reset_body_interpolation()
 
 func state(value):
-	if value!="live":series.interrupt()
+	if value!="live":
+		combat.active=false
+		series.interrupt()
 	phase = value
 	phase_time = 0.0
 
@@ -336,6 +341,19 @@ func toggle_demo(technique=false,roo_drills=false):
 func pick(values):
 	return values[rng.randi_range(0, values.size()-1)]
 
+func enter_clinch():
+	var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
+	# Use the paired action only when the retreat and the full tail fit.
+	# Keep conventional clinches at the ropes and in the regular demo.
+	var style=0
+	var forward=pair.basis.x
+	var end=walk.limit(pair.position+forward*2.15)
+	var rear=walk.limit(pair.position-forward*1.48)
+	if end.distance_to(pair.position+forward*2.15)<.01 and rear.distance_to(pair.position-forward*1.48)<.01:
+		if motion_layer.ties%3==0:style=Roo.PUSH
+		elif initiator==1 or motion_layer.ties%3==1:style=Roo.POST
+	motion_layer.begin_clinch(1 if style else initiator,style)
+
 func select_exchange():
 	if demo:
 		if demo_index == program.size():
@@ -354,19 +372,12 @@ func select_exchange():
 			return
 		switch_motion(demo_clip,.255,.95)
 		return
+	if combat.enabled and not series.active:
+		combat.begin()
+		return
 	if series.exchange():return
 	if distance_between<=2.13 and motion_layer.wants_clinch():
-		var initiator=next_attacker if absf(health[0]-health[1])<12. else (0 if health[0]<health[1] else 1)
-		# Use the paired action only when the retreat and the full tail fit.
-		# Keep conventional clinches at the ropes and in the regular demo.
-		var style=0
-		var forward=pair.basis.x
-		var end=walk.limit(pair.position+forward*2.15)
-		var rear=walk.limit(pair.position-forward*1.48)
-		if end.distance_to(pair.position+forward*2.15)<.01 and rear.distance_to(pair.position-forward*1.48)<.01:
-			if motion_layer.ties%3==0:style=Roo.PUSH
-			elif initiator==1 or motion_layer.ties%3==1:style=Roo.POST
-		motion_layer.begin_clinch(1 if style else initiator,style)
+		enter_clinch()
 		return
 	if walk.wants_steps():
 		# Watch, circle and choose a new line before the next exchange.
@@ -388,6 +399,7 @@ func select_exchange():
 	switch_motion(code, clampf(.18 + gap_delta*.26,.18,.285), pace)
 
 func switch_motion(code, blend=.18, rate=1.0):
+	combat.active=false
 	walk.begin()
 	code=moves.begin(code,Motion.BOOK)
 	current = code
@@ -490,7 +502,10 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 		# Use the confirmed impulse before the round's damage multiplier.
 		if impulse > 6.0:
 			heavy_hit.emit()
-	stamina[b] = maxf(0.0,stamina[b]-(4.0 if block else (7.7 if event[4]=="body" else 2.35)))
+	var cost=4.0 if block else (7.7 if event[4]=="body" else 2.35)
+	# Live actions include their own wind-up and recovery costs.
+	if combat.active:cost=1.1 if block else (4.2 if event[4]=="body" else 1.8)
+	stamina[b] = maxf(0.0,stamina[b]-cost)
 	dynamics[b].contact(event[4],event[5],event[3],block,at,part,inward)
 	audio.punch(event[3],block,b,active_speed)
 	if not demo and not practice and shiho_ai != null:
@@ -659,6 +674,7 @@ func simulate(dt):
 		for i in 2:
 			var recovery=3.4 if phase=="clinch" else 4.46
 			if phase=="live" and current=="Guard":recovery=6.15
+			if combat.active:recovery=1.05 if combat.attacking(i) else 5.85
 			if phase=="live" and Motion.BOOK[current].id==i:recovery=1.05
 			stamina[i]=minf(100.,stamina[i]+dt*recovery)
 		remaining=maxf(0.,remaining-dt)
@@ -678,7 +694,12 @@ func simulate(dt):
 			if phase_time>=moment:
 				audio.cue("swing",active_speed,.38)
 				record_sample+=1
+	if combat.active:
+		combat.tick(dt)
+		pose_updated=true
+		return
 	if phase == "intro" and phase_time >= .83:
+		combat.enabled=not demo and not practice
 		state("live")
 		select_exchange()
 		return
@@ -725,7 +746,10 @@ func pose_frame(elapsed):
 		players[0].seek(fposmod(phase_time,Motion.BOOK.Guard.duration),true)
 	if animal_celebrating:
 		players[1].seek(fposmod(phase_time,Motion.BOOK.Win_1.duration),true)
-	if pose_updated or celebrating or animal_celebrating:
+	if combat.active:
+		pose_updated=false
+		combat.pose(elapsed)
+	elif pose_updated or celebrating or animal_celebrating:
 		var actors=dynamics
 		if knockout and celebrating:actors=[dynamics[0]]
 		elif animal_celebrating:actors=[dynamics[1]]

@@ -62,6 +62,10 @@ func wants_steps():
 		travel_time=clampf(.55+(b.distance_between-2.)*.62,1.,2.15)
 		return true
 	if b.current=="Guard" or b.remaining<2.8 or b.age<wait:return false
+	plan_route()
+	return true
+
+func plan_route():
 	wait=b.age+rng.randf_range(4.4,8.6)
 	travel_time=rng.randf_range(1.33,2.38)
 	if b.age>=next_reset and b.remaining>5.:
@@ -75,8 +79,19 @@ func wants_steps():
 		route[runner]=route_target(pos[runner]+forward*2.35+lateral*flank*1.16)
 		route[1-runner]=route_target(pos[1-runner]+lateral*rng.randf_range(-.87,.35)*flank-forward*.31)
 		open_until=b.age+rng.randf_range(1.78,2.41)
+		if b.combat.active:
+			# Test open lanes before committing to a retreat. At a wall
+			# turn out along the ropes instead of backing into the pad.
+			var best=-INF
+			for turn_angle in [0., .54, -.54, 1.03, -1.03, 1.52, -1.52]:
+				var direction=forward.rotated(UP,turn_angle*flank)
+				var candidate=route_target(pos[runner]+direction*2.83+lateral*flank*.48)
+				var score=candidate.distance_to(route[1-runner])-.11*absf(turn_angle)
+				if score>best:
+					best=score
+					route[runner]=candidate
+			open_until+=.54
 		travel_time=open_until-b.age+1.84
-	return true
 
 func begin():
 	# Enter/leave paired actions without dropping the visible stance offset.
