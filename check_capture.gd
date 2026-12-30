@@ -19,13 +19,14 @@ func run():
 		return
 	var anchored = 0
 	var gripped = 0
+	var held_kicks = 0
 
 	var errors = 0
 	for tick in 2400:
 		b.advance_frame(1./60.)
-		if tick == 1050 and c.active:
+		if tick == 1050 and c.active and c.pose_driver.grip_time < 0.:
 			c.clear_actions()
-			c.pose_driver.tie(b)
+			c.pose_driver.tie(b,true)
 		if tick == 275:
 			var age = b.age
 			b.paused = true
@@ -43,7 +44,12 @@ func run():
 				errors += 1
 			anchored += 1
 		if c.pose_driver.grip() > .98:
-			if c.actions != [null,null]:
+			if c.pose_driver.driving:
+				if not a or a.kind != "hind" or c.actions[0]:
+					errors += 1
+				elif absf(a.t-a.peak)<.04:
+					held_kicks += 1
+			elif c.actions != [null,null]:
 				errors += 1
 			gripped += 1
 		for d in b.dynamics:
@@ -53,9 +59,9 @@ func run():
 			for hand in d.hands:
 				if not hand.transform.is_finite():
 					errors += 1
-	print("Supports ", anchored," grip ",gripped)
+	print("Supports ", anchored," grip ",gripped," held peaks ",held_kicks)
 	print("RESULT ",b.hits," ",c.stats," clips ",c.pose_driver.used.keys()," steps ",b.walk.steps," errors ",errors)
-	if errors or anchored == 0 or gripped < 30 or b.hits.min() <= 0 or not c.pose_driver.used.has("18_05") or not c.pose_driver.used.has("19_05"):
+	if errors or anchored == 0 or held_kicks == 0 or gripped < 30 or b.hits.min() <= 0 or not c.pose_driver.used.has("18_05") or not c.pose_driver.used.has("19_05"):
 		quit(1)
 		return
 	print("FIGHT_PLAYBACK_OK")

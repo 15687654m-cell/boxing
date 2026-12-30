@@ -107,6 +107,8 @@ func bound(b, a, dt: float) -> float:
 			cooldown = .112
 			b.audio.footstep(1, maxf(.53, w.delta[1].length()), b.active_speed)
 		return .5*9.81*airborne*(flight-airborne)
+	if b.combat.pose_driver.grip_time >= 0.:
+		return 0.
 	if (a and a.leg) or cooldown > .0:
 		return -.05*sin(PI*clampf(cooldown/.112, 0., 1.))
 	var error = maxf(goals[0].distance_to(paws[0]), goals[1].distance_to(paws[1]))

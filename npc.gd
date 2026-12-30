@@ -8,6 +8,7 @@ var turn := 0
 var wait := 0.0
 var quiet := 0.0
 var last_phase := ""
+var pacing := 1.0
 
 func _ready() -> void:
 	player = get_parent().find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -28,11 +29,11 @@ func _ready() -> void:
 	_next()
 
 func _process(delta: float) -> void:
-	player.speed_scale = 0.0 if game.paused else 1.0
+	player.speed_scale = 0.0 if game.paused else game.active_speed*pacing
 	if game.paused:
 		return
-	wait -= delta
-	quiet -= delta
+	wait -= delta*game.active_speed
+	quiet -= delta*game.active_speed
 	if game.phase != last_phase:
 		last_phase = game.phase
 		if last_phase == "down":
@@ -60,8 +61,16 @@ func _react(title: String, seconds: float) -> void:
 	_play(title, seconds)
 
 func _play(title: String, seconds: float) -> void:
+	# Fast attention changes, softer returns to work. Neighbours watch
+	# at independent speeds without consuming any of the fight RNG.
+	var routine_clip := title in ["idle","work","shake"]
+	pacing = 1.0
+	if routine_clip:
+		pacing = .96+.057*sin(get_parent().global_position.x*2.7+turn*1.21)
 	if player.has_animation(title):
-		player.play(title, 0.4)
+		if not player.is_playing() or player.current_animation != title:
+			player.play(title,.47 if routine_clip else .18)
+		player.speed_scale = 0.0 if game.paused else game.active_speed*pacing
 	wait = seconds
 
 func call_waitress() -> void:

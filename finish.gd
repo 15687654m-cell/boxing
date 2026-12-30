@@ -25,7 +25,9 @@ func setup(_b) -> void:
 	ring_spot.spot_range = 19.0
 	ring_spot.spot_angle = 72.0
 	ring_spot.shadow_enabled = true
-	ring_spot.shadow_bias = .035
+	ring_spot.shadow_bias = .049
+	ring_spot.shadow_normal_bias = 1.45
+	ring_spot.shadow_blur = 1.25
 	add_child(ring_spot)
 
 	bar_spot = SpotLight3D.new()
@@ -49,8 +51,9 @@ func setup(_b) -> void:
 		key.spot_range = 8.5
 		key.spot_angle = 52.0
 		key.shadow_enabled = i == 0
-		key.shadow_bias = .035
-		key.shadow_blur = .65
+		key.shadow_bias = .05
+		key.shadow_normal_bias = 1.32
+		key.shadow_blur = 1.16
 		add_child(key)
 		fighter_lights.append(key)
 

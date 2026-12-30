@@ -57,8 +57,8 @@ func place(index: int, point: Vector3, turn: Basis):
 	set_bone_pose_position(index, point)
 	set_bone_pose_rotation(index, turn.get_rotation_quaternion())
 
-func pose(sitting: float, lean: float, nod: float, turn: float, stride: float, lift: float):
-	var pelvis := Vector3(0, lerpf(rest[0].y, 0.852, sitting) + lift, 0)
+func pose(sitting: float, lean: float, nod: float, turn: float, stride: float, lift: float, crouch := 0.):
+	var pelvis := Vector3(0, lerpf(rest[0].y, 0.852, sitting) + lift-crouch, 0)
 	place(0, pelvis, Basis.IDENTITY)
 	var base := pelvis + rest[1] - rest[0]
 	var bend := Basis(Vector3.RIGHT, lean)
@@ -74,6 +74,18 @@ func pose(sitting: float, lean: float, nod: float, turn: float, stride: float, l
 		var thigh := Basis(Vector3.RIGHT, -1.20 * sitting + side * stride)
 		var knee := hip + thigh * (rest[j+1] - rest[j])
 		var calf := Basis(Vector3.RIGHT, 0.23 * sitting + side * stride * 0.55 + maxf(0, -side * stride) * 0.45)
+		if crouch > 0.:
+			# Keep both shoes on the floor when bending to the low table.
+			var ankle := knee + calf*(rest[j+2]-rest[j+1]) + Vector3.UP*crouch
+			var axis := (ankle-hip).normalized()
+			var length := hip.distance_to(ankle)
+			var upper := rest[j+1]-rest[j]
+			var lower := rest[j+2]-rest[j+1]
+			var along := (upper.length_squared()-lower.length_squared()+length*length)/(2.*length)
+			var height := sqrt(maxf(0.,upper.length_squared()-along*along))
+			knee = hip+axis*along+Vector3.BACK.slide(axis).normalized()*height
+			thigh = Basis(Quaternion(upper.normalized(),(knee-hip).normalized()))
+			calf = Basis(Quaternion(lower.normalized(),(ankle-knee).normalized()))
 		place(j, hip, thigh)
 		place(j+1, knee, calf)
 		place(j+2, knee + calf * (rest[j+2] - rest[j+1]), Basis.IDENTITY)

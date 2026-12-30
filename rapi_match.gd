@@ -11,6 +11,7 @@ var _age := -1.0
 var fabric: StandardMaterial3D
 var _links := {}
 var _trunk := []
+var _elbows := []
 
 func _ready():
 	super._ready()
@@ -22,6 +23,9 @@ func _ready():
 	hair.transform = Transform3D.IDENTITY
 	for key in ["DEF-Hips", "DEF-Spine", "DEF-Chest", "DEF-Neck", "DEF-Head"]:
 		_trunk.append(body_rig.find_bone(key))
+	for side in ["Left","Right"]:
+		var prefix = "DEF-" + side
+		_elbows.append([body_rig.find_bone(prefix+" arm.002"),body_rig.find_bone(prefix+" elbow")])
 	for label in ["RapiBustR", "RapiBustL"]:
 		_bust.append(body_rig.find_bone(label))
 	pose_body()
@@ -67,6 +71,31 @@ func dress():
 	var marks: Vector3 = game.kit.shown_cuts if game.kit.visible_cuts else Vector3.ZERO
 	face_mat.set_shader_parameter("marks", marks)
 
+# Average neighbouring shading directions once, in bind space. A shared
+# position joins UV splits without welding the mesh or changing skin weights.
+# Leave hard creases and the separate facial expression meshes alone.
+func _skin_normals(arrays: Array):
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var sums := {}
+	for tri in range(0,indices.size(),3):
+		var a := indices[tri]
+		var b := indices[tri+1]
+		var c := indices[tri+2]
+		var around := normals[a]+normals[b]+normals[c]
+		if around.length_squared() < 7.6:
+			continue
+		for j in [a,b,c]:
+			var p: Vector3 = points[j]
+			sums[p] = sums.get(p,Vector3.ZERO)+around-normals[j]
+	for j in points.size():
+		var average: Vector3 = sums.get(points[j],Vector3.ZERO)
+		var n := average.normalized()
+		if n.dot(normals[j]) > .87:
+			normals[j] = normals[j].lerp(n,.38).normalized()
+	arrays[Mesh.ARRAY_NORMAL] = normals
+
 # Paint the original skin vertices in bind space. Red/green store the two
 # pigment weights; the blue channel masks front-facing perspiration trails.
 func _skin_coordinates(arrays: Array):
@@ -97,6 +126,7 @@ func attach(parent, mesh, skin, title):
 		var dest := kit if mat == fabric else figure
 		var arrays: Array = mesh.surface_get_arrays(i)
 		if mat is ShaderMaterial:
+			_skin_normals(arrays)
 			_skin_coordinates(arrays)
 		dest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		dest.surface_set_material(dest.get_surface_count() - 1, mat)
@@ -148,6 +178,14 @@ func limb_turn(side, from, to, parent):
 
 func pose_body():
 	super.pose_body()
+	# At high guard a full forearm rotation on the crease collapses
+	# the elbow. Distribute flexion over the existing independent binds.
+	# The next two forearm binds and glove retain their original targets.
+	for link in _elbows:
+		var arm: Quaternion = body_rig.get_bone_pose_rotation(link[0])
+		var forearm: Quaternion = body_rig.get_bone_pose_rotation(link[1])
+		var flex := smoothstep(.25,1.96,arm.angle_to(forearm))
+		body_rig.set_bone_pose_rotation(link[1],forearm.slerp(arm,.36*flex))
 	# The neck and spine also use fixed offsets. Preserve the rotations
 	# and the local motion of both secondary chest binds from the loader.
 	for k in range(1, _trunk.size()):
