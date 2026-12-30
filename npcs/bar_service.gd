@@ -8,6 +8,8 @@ const AISLE = Vector3(6.26, -1.0, -4.67)
 const GUEST = Vector3(6.65, -1.0, 1.24)
 const TABLE = Vector3(6.99, -0.496, 1.68)
 const COUNTER = Vector3(6.18, 0.104, -6.94)
+const HANDLE = Vector3(.056,-.150,-.003)
+const STEM = Vector3(.028,.057,-.005)
 const CALL_CHANCE = 20
 const SIP_INTERVAL = 29.0
 var sleeper
@@ -29,7 +31,7 @@ func _ready():
 	else:
 		rng.randomize()
 	guest = get_node_or_null("../NPCSlots/LoungeSpectator/Character/Routine")
-	sleeper = Actor.new(preload("res://npcs/femme.tres"))
+	sleeper = Actor.new(preload("res://npcs/femme.tres"),true)
 	sleeper.name = "FemmeSoule"
 	sleeper.position = Vector3(4.79, -1.0, -6.42)
 	sleeper.rotation.y = PI
@@ -130,11 +132,12 @@ func sleep_pose():
 	bottle.position = Vector3(.234,1.38,.493).lerp(mouth,sip) + Vector3(.026,.06,-.061)*arc
 	var tilt := smoothstep(.15,.98,sip)
 	bottle.rotation = Vector3(-1.88*tilt,0.,.42*tilt)
-	var handle := bottle.transform * Vector3(.036,-.144,0)
+	var handle := bottle.transform * HANDLE
 	var palm := Vector3(.115,1.145,.417).lerp(handle,take)
 	palm += Vector3(.027,.038,-.023)*sin(PI*take)
 	var forward := Vector3(-.69,.06,.98).lerp(Vector3(-.83,.56,.47),tilt)
-	sleeper.reach(1,palm,forward)
+	var curl := smoothstep(.96,1.52,t)-smoothstep(5.25,5.86,t)
+	sleeper.reach(1,palm,forward,curl,bottle.basis)
 	sleeper.reach(-1, Vector3(-0.083, 1.147, 0.513).lerp(Vector3(-0.18, 0.88, 0.29), awake), Vector3(0.67, -0.41*awake, 0.77))
 
 func route(t: float) -> Vector3:
@@ -179,8 +182,9 @@ func serve_pose():
 		cocktail.position = COUNTER.lerp(server.transform * hold, lift).lerp(TABLE, drop)
 	var other := Vector3(-0.21, 0.84, 0.092 - sin(rhythm)*walk*0.18).lerp(Vector3(-0.17, 0.822, 0.29), idle)
 	server.reach(-1, other, Vector3(0, -standing, idle))
-	var tray = server.transform.affine_inverse() * cocktail.position + Vector3(0.015, 0.049, 0)
+	var tray = server.transform.affine_inverse() * cocktail.position + STEM
 	var grasp := smoothstep(-0.02, 0.34, t) - smoothstep(9.65, 10.48, t)
 	var hand := Vector3(0.215, 0.84, 0.1 + sin(rhythm)*walk*0.18).lerp(Vector3(0.16, 0.835, 0.31), idle)
 	var arc := Vector3(.022,.048,-.023)*sin(PI*grasp)
-	server.reach(1,hand.lerp(tray,grasp)+arc,Vector3(-.21,-standing*(1.-grasp),.35+grasp))
+	var curl := smoothstep(.08,.34,t)-smoothstep(9.65,10.03,t)
+	server.reach(1,hand.lerp(tray,grasp)+arc,Vector3(-.21,-standing*(1.-grasp),.35+grasp),curl)

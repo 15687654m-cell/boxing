@@ -129,26 +129,30 @@ func check_fighter(game) -> void:
 
 func palm(actor) -> Vector3:
 	var h: Transform3D = actor.get_bone_pose(5)
-	var local: Vector3 = actor.rest[5]-actor.rest[4]
-	return h*(local.normalized()*.057)
+	return h*actor.palm_offset
 
 func check_bar(game):
 	var bar = game.bar_service
 	for actor in [bar.sleeper, bar.server]:
-		verify(actor.get_bone_count() == 15 and actor.get_node("Character").mesh.get_surface_count() >= 6, "bar guest rig and materials")
+		verify(actor.get_bone_count() == 17 and actor.get_node("Character").mesh.get_surface_count() >= 6, "bar guest rig and materials")
 	var home = bar.bottle.position
+	for actor in [bar.sleeper,bar.server]:
+		verify(actor.find_bone("FingersL") == 15 and actor.find_bone("FingerTipsL") == 16,"grip binds")
+		verify(actor.get_bone_pose_rotation(5).angle_to(actor.get_bone_pose_rotation(16)) < .001,"relaxed fingers")
 	var worst := 0.
 	for frame in range(11,290):
 		var t := frame/30.
 		bar.clock = 11.+t
 		bar.sleep_pose()
 		if t >= 1.52 and t < 5.25:
-			var point: Vector3 = bar.bottle.transform*Vector3(.036,-.144,0)
+			var point: Vector3 = bar.bottle.transform*bar.HANDLE
+			var wrist: Quaternion = bar.sleeper.get_bone_pose_rotation(5)
+			verify(wrist.angle_to(bar.sleeper.get_bone_pose_rotation(16)) > 1.4,"fingers close before lifting")
 			worst = maxf(worst,palm(bar.sleeper).distance_to(point))
 		bar.since_call = t
 		bar.serve_pose()
 		var stem: Vector3 = bar.server.transform.affine_inverse()*bar.cocktail.position
-		worst = maxf(worst,palm(bar.server).distance_to(stem+Vector3(.015,.049,0)))
+		worst = maxf(worst,palm(bar.server).distance_to(stem+bar.STEM))
 	verify(worst < .002,"hand follows held bottle and glass to within 2 mm")
 	bar.reset()
 	bar.tick(14.4, "ready")
