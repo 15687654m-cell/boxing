@@ -276,7 +276,10 @@ func body(b,d,dt: float):
 		if punch and punch.force > 0. and not punch.leg:
 			# Transfer weight over the lead shoe without extending the arm.
 			var step_in = smoothstep(.91,1.14,b.distance_between)
-			shift.x += .083*step_in*punch.extension()
+			shift.x += .056*step_in*punch.extension()
+			if punch.kind in ["jab","cross"]:
+				# Preserve the dip on the load, then rise onto the lead leg.
+				shift.y += .093*smoothstep(.02,punch.peak,punch.t)*(1.-smoothstep(punch.peak,punch.end,punch.t))
 	else:
 		shift.x = -clampf(r[0].x,-.10,.10)
 		var swat = b.combat.actions[1]
@@ -509,8 +512,7 @@ func arms(b,d):
 		var lower = axis(r[6+2*k],d.facing).normalized()
 		var elbow = shoulder+upper*d.arms.length_a
 		var goal = elbow+lower*d.arms.length_b
-		# Guide the free hand into a high guard in head space. Retain
-		# the striking side's entire recorded path until its return.
+		# Guide the free hand into a high guard in head space.
 		if not i:
 			var a = b.combat.actions[0]
 			var sign_side = 1. if k == 0 else -1.
@@ -521,6 +523,21 @@ func arms(b,d):
 				tight = lerpf(tight,.59 if a.kind == "roundhouse" and not k else .86,a.weight())
 			elif a and a.force > 0.:
 				if k == a.side:
+					# The source punches angle down at a shorter opponent.
+					# Rotate both links together to the line chosen on the load.
+					# No homing, extra length or scoring without a swept contact.
+					var target = d.rig.global_transform.affine_inverse()*a.aim
+					var aim = (target-shoulder).normalized()
+					var reach = goal-shoulder
+					var turn = Quaternion(reach.normalized(),aim)
+					var align = smoothstep(.015,a.peak*.84,a.t)*(1.-smoothstep(a.peak,a.end-.035,a.t))
+					if a.kind in ["hook","uppercut"]:
+						align *= .58
+					if a.result == "interrupted":
+						align *= 1.-smoothstep(a.recoil_at,a.end,a.t)
+					var arc = Quaternion.IDENTITY.slerp(turn,align)
+					goal = shoulder+arc*reach
+					upper = arc*upper
 					var returning = minf(a.peak,a.recoil_at)
 					tight *= 1.-smoothstep(0.,a.load_time,a.t)+smoothstep(returning,a.end,a.t)
 				else:
