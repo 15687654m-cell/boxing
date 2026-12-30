@@ -1,6 +1,38 @@
 extends RefCounted
 const COLORS = ["ff962b","eb273b","3377ff","13c8a6","ac58ea","f95fa0","faf4dc","282938"]
 const NAMES = ["Янтарь","Алый","Синий","Мята","Фиолетовый","Розовый","Белый","Графит"]
+# Keep saved indices 0–7. The three following rows are shell / piping
+# combinations, including the three distinct metallic finishes.
+const ACCENTS = ["ed0908","ff6300","ecbf2b","a6ff00","00581b","0098ff","0012ff","5800e0","ff0046","fab3e0"]
+const LABELS = ["Красный","Оранжевый","Жёлтый","Лайм","Зелёный","Голубой","Синий","Фиолетовый","Малиновый","Розовый"]
+const GOLD = "e1b044"
+const SWATCHES = [8,11,12,12]
+var shells := COLORS.duplicate()
+var names := NAMES.duplicate()
+var trims := ["181928","fff6e6","e6f4ff","15232d","fde9c8","511c46","2b3045","f2bd51"]
+var pair_loader = preload("res://luxvet.gd").new()
+
+func make_palette():
+	for row in 3:
+		var light := row == 1
+		var ground := "ffffff" if light else "000000"
+		for k in ACCENTS.size():
+			shells.append(ACCENTS[k] if row == 0 else ground)
+			trims.append("ffffff" if row == 0 else ACCENTS[k])
+			names.append(["Цвет","Белая","Чёрная"][row]+" · "+LABELS[k])
+		if row == 0:
+			shells.append(GOLD)
+			trims.append("ffffff")
+			names.append("Золото · Белый")
+		else:
+			shells.append_array([ground,ground])
+			trims.append_array(["000000" if light else "ffffff",GOLD])
+			names.append_array(["Белая · Чёрный","Белая · Золото"] if light else ["Чёрная · Белый","Чёрная · Золото"])
+
+func corner_color(who: int) -> Color:
+	var i: int = picks[who]
+	return Color(trims[i] if i >= 19 else shells[i])
+
 const KEY = "user://ringside_solo.cfg"
 const NODE_RIGIFY := "Rigify"
 const BONE_HEAD := "DEF-Head"
@@ -27,7 +59,7 @@ var shown_cuts=Vector3.ZERO
 var face_joint=-1
 var face_bind=Transform3D.IDENTITY
 var outfit = -1
-var picks = [0,1]
+var picks = [8,2]
 var gloves = []
 var game
 var fallback_atlas: Texture2D
@@ -48,6 +80,8 @@ var volatile_run = false
 
 func _init(bout):
 	game = bout
+	make_palette()
+	pair_loader.find_pair()
 	var skin=game.secondary.get_node(NODE_RIGIFY)
 	face_joint=skin.find_bone(BONE_HEAD)
 	face_bind=skin.get_bone_global_rest(face_joint).affine_inverse()
@@ -63,28 +97,41 @@ func _init(bout):
 		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
 		game.light_scale=clampf(float(cfg.get_value("look","light",1.)),.65,1.30)
 		score=clampf(float(cfg.get_value("look","music",.25)),0.,1.)
-		for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,i)),0,COLORS.size()-1)
+		for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,picks[i])),0,shells.size()-1)
+	var rocky_shell = preload("res://rocky_glove.gd").new().create()
 	for i in 2:
 		var actor=game.pair.get_child(i)
 		var actor_gloves=[]
-		for arm in [NODE_GLOVE_L, NODE_GLOVE_R]:
-			var glove=ShaderMaterial.new()
-			glove.shader=preload("res://leather.gdshader")
-			var leather_node := actor.get_node(arm+"/"+NODE_LEATHER) as MeshInstance3D
-			var source: Material = leather_node.get_active_material(0)
-			var leather_texture: Texture2D
-			if source is ShaderMaterial:
-				leather_texture = (source as ShaderMaterial).get_shader_parameter("leather") as Texture2D
-			if not _is_valid_texture(leather_texture):
-				push_warning("Kit: missing or empty leather texture on " + str(leather_node.get_path()) + "; using safe fallback.")
-				leather_texture = _make_fallback_leather()
-			glove.set_shader_parameter("leather",leather_texture)
+		for side_index in 2:
+			var arm: Node3D = actor.get_node([NODE_GLOVE_L,NODE_GLOVE_R][side_index])
+			var leather_node := arm.get_node(NODE_LEATHER) as MeshInstance3D
+			var glove := ShaderMaterial.new()
+			if i == 1 or pair_loader.loaded:
+				glove.shader=preload("res://glove_finish.gdshader")
+				glove.set_shader_parameter("paired",i==0)
+				if i == 1:
+					leather_node.mesh = rocky_shell
+					glove.set_shader_parameter("leather",_make_fallback_leather())
+				else:
+					leather_node.mesh = pair_loader.meshes[side_index]
+					glove.set_shader_parameter("leather",pair_loader.masks[side_index])
+					glove.set_shader_parameter("grain",pair_loader.grain)
+					glove.set_shader_parameter("pores",pair_loader.rough)
+			else:
+				glove.shader=preload("res://leather.gdshader")
+				var source: Material = leather_node.get_active_material(0)
+				var leather_texture: Texture2D
+				if source is ShaderMaterial:
+					leather_texture = source.get_shader_parameter("leather") as Texture2D
+				if not _is_valid_texture(leather_texture):
+					leather_texture = _make_fallback_leather()
+				glove.set_shader_parameter("leather",leather_texture)
+				_add_wrist_wrap(arm)
 			leather_node.material_override=glove
 			actor_gloves.append(glove)
+			if side_index == 0:
+				game.dynamics[i].arms.contact_points = leather_node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		gloves.append(actor_gloves)
-		if i==0:
-			_add_wrist_wrap(actor.get_node(NODE_GLOVE_L))
-			_add_wrist_wrap(actor.get_node(NODE_GLOVE_R))
 		tint(i,picks[i],false)
 		for mesh in actor.get_children():
 			if not mesh is MeshInstance3D: continue
@@ -200,9 +247,13 @@ func save():
 		game.hud.toast_time=3.2
 
 func tint(index,choice,store=true):
+	if index not in [0,1] or choice < 0 or choice >= shells.size():return
 	picks[index]=choice
 	for glove in gloves[index]:
-		glove.set_shader_parameter("tint",Color(COLORS[choice]))
+		glove.set_shader_parameter("tint",Color(shells[choice]))
+		glove.set_shader_parameter("trim",Color(trims[choice]))
+		glove.set_shader_parameter("metallic_shell",shells[choice]==GOLD)
+		glove.set_shader_parameter("metallic_trim",trims[choice]==GOLD)
 	if store:save()
 
 func set_outfit(choice,store=true):

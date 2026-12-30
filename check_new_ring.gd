@@ -83,6 +83,41 @@ func check_reactions(game, slots: Node) -> void:
 			npc._process(2.6)
 			verify(npc.player.current_animation != "cheer", "routine resumes after " + phase)
 
+func check_pairs(game) -> void:
+	var kit = game.kit
+	var initial = kit.picks.duplicate()
+	for i in 2:
+		var other = kit.picks[1-i]
+		var options = game.hud.swatches[i]
+		var samples := {}
+		verify(options.size()==43,"eight original and 35 paired colours")
+		for k in range(options.size()):
+			if k < 8: continue
+			options[k].pressed.emit()
+			verify(kit.picks[i]==k and kit.picks[1-i]==other,"independent equipment")
+			var ink := Color(kit.shells[k])
+			var edge := Color(kit.trims[k])
+			samples[ink.to_html()+edge.to_html()] = true
+			for mat in kit.gloves[i]:
+				verify(mat.get_shader_parameter("tint")==ink and mat.get_shader_parameter("trim")==edge,"both hands repainted")
+		verify(samples.size()==35,"distinct two-tone finishes")
+		kit.tint(i,initial[i],false)
+		var pair = game.dynamics[i].hands
+		for hand in pair:
+			var shell = hand.get_node("Leather")
+			var box: AABB = shell.mesh.get_aabb()
+			verify(absf(box.end.y-.149)<.004 and absf(box.position.y+.158)<.004,"cuff to fist reach")
+			verify(shell.mesh.surface_get_arrays(0)[0].size()==game.dynamics[i].arms.contact_points.size(),"floor samples match shell")
+			if i or kit.pair_loader.loaded:
+				verify(shell.material_override.get_shader_parameter("paired")==(not bool(i)),"correct glove shader")
+		if i == 1:
+			var data = pair[0].get_node("Leather").mesh.surface_get_arrays(0)
+			verify(data[Mesh.ARRAY_COLOR] != null,"Rocky panel colours")
+		elif kit.pair_loader.loaded:
+			verify(kit.pair_loader.masks[0]!=kit.pair_loader.masks[1],"independent L/R masks")
+			verify(kit.pair_loader.grain != null and kit.pair_loader.rough != null,"leather detail")
+	game.hud.refresh_kit()
+
 func check_fighter(game) -> void:
 	var model = game.get_node_or_null("Rapi")
 	verify(model != null and model.body != null and model.face != null, "Rapi loaded")
@@ -106,6 +141,7 @@ func check_fighter(game) -> void:
 	verify(model.fabric.albedo_color.is_equal_approx(Color(0.90,0.12,0.15)), "RAP3 outfit")
 	game.hud.buttons.Kit.pressed.emit()
 	verify(not game.hud.buttons.Outfit.disabled and game.hud.swatches.size() == 2, "only glove palettes")
+	check_pairs(game)
 	var unchanged = model.body.mesh
 	game.hud.buttons.Outfit.pressed.emit()
 	verify(model.skin_mat.get_shader_parameter("show_pigment") == true, "skin pigment enabled")

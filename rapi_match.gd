@@ -214,12 +214,18 @@ func _support_chest():
 		var root := Vector3(-0.069 if k == 0 else 0.069, 1.30, 0.037)
 		var deep: Vector3 = game.secondary.middle[k]
 		var tip: Vector3 = game.secondary.soft[k]
-		var travel := ((deep*0.36 + tip*0.64)*support).limit_length(0.039)
-		var lean := Vector3(-travel.y, travel.x, 0.0)*3.1
+		# Preserve vertical travel during a pivot. A spherical cap used to
+		# consume the bounce budget when the torso was turning sideways.
+		var travel := (deep*.32 + tip*.68)*support
+		var limits := Vector3(.033,.043,.031)
+		var strain := (travel/limits).length()
+		if strain > .72:
+			travel *= (.72 + .28*tanh((strain-.72)/.28))/strain
+		var lean := Vector3(-travel.y*3.35,travel.x*3.1,0.)
 		var rotation := frame * Basis.from_euler(lean)
 		var bind: int = _bust[k]
 		var rest: Transform3D = body_rig.get_bone_rest(bind)
-		var location: Vector3 = chest*root + frame*Vector3(travel.x*0.63, travel.y*0.63, travel.z)
+		var location: Vector3 = chest*root + frame*Vector3(travel.x*0.63, travel.y*0.71, travel.z)
 		var pose := Transform3D(rotation*rest.basis, location + rotation*(rest.origin-root))
 		body_rig.set_bone_pose(bind, pose)
 

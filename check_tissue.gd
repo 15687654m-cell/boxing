@@ -46,7 +46,19 @@ func mechanics():
 		twist=maxf(twist,absf(t.offset[2].z-t.offset[3].z))
 	verify(peak>.005 and twist>.003,"independent motion during steps and turns")
 	t.advance(.016,Transform3D(Basis.IDENTITY,Vector3(3.,0.,0.)),Vector3.ZERO,ZERO)
-	verify(t.offset[2]==Vector3.ZERO,"reposition without a phantom kick")
+	verify(t.offset[2]==Vector3.ZERO and t.lift==Vector2.ZERO,"reposition without a phantom kick")
+	# A brief change of level, then a stationary torso. Check rebound without
+	# introducing an idle sine wave or requiring a direct hit.
+	t.reset()
+	var low := 0.
+	var high := 0.
+	for frame in 180:
+		var step := .041*smoothstep(0.,8.,float(frame))
+		t.advance(1./60.,Transform3D(Basis.IDENTITY,Vector3.UP*step),Vector3.ZERO,ZERO)
+		low = minf(low,t.offset[2].y)
+		if frame>8:high = maxf(high,t.offset[2].y)
+	verify(low<-.007 and high>.004,"landing and vertical return")
+	verify(t.offset[2].length()<.0001 and t.velocity[2].length()<.001,"stable idle after landing")
 	for i in 60:
 		t.strike(Vector3(-.11,.29,.12),Vector3.FORWARD,2.)
 		t.advance(.083,Transform3D.IDENTITY,Vector3.ZERO,ZERO)
