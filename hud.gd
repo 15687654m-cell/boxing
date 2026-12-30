@@ -146,7 +146,7 @@ func connect_controls(bout):
 	tissue_slider=slider(preferences,234,0,200,roundi(game.secondary.chest_response*100.),tissue_changed)
 	tissue_slider.step=5
 	tissue_slider.tooltip_text="Движение груди и живота при шагах и ударах. 150 % — по умолчанию, 200 % — максимум."
-	tissue_label.text="Инерция тела Шихо   %d %%"%int(tissue_slider.value)
+	tissue_label.text="Инерция тела Рапи   %d %%"%int(tissue_slider.value)
 	light_label=caption(preferences,"",260)
 	light_slider=slider(preferences,279,65,130,game.light_scale*100.,light_changed)
 	light_label.text="Освещение   %d %%"%int(light_slider.value)
@@ -221,7 +221,7 @@ func music_changed(value):
 	game.kit.save()
 
 func build_kit():
-	locker=panel(Vector2(448,383))
+	locker=panel(Vector2(448,554))
 	caption(locker,"ЭКИПИРОВКА    /    K",17)
 	var close=button(locker,"CloseKit","×",40,close_panels)
 	close.size.y=35
@@ -231,22 +231,32 @@ func build_kit():
 	clothes.size.y=42
 	clothes.tooltip_text="Обе перчатки остаются на месте"
 	for i in 2:
-		var y=110+82*i
+		var y=105+173*i
 		kit_names.append(caption(locker,"",y))
-		for k in game.kit.COLORS.size():
-			var pick=button(locker,"Dye%d_%d"%[i,k],"",44,paint.bind(i,k))
-			pick.size.y=42
-			pick.position=Vector2(19+k*52,y+29)
-			pick.tooltip_text=game.kit.NAMES[k]
-			swatches[i].append(pick)
+		var k := 0
+		for row in game.kit.SWATCHES.size():
+			var w := 412./float(game.kit.SWATCHES[row])
+			for j in game.kit.SWATCHES[row]:
+				var pick = button(locker,"Dye%d_%d"%[i,k],"",w-4.,paint.bind(i,k))
+				pick.size.y=30
+				pick.position=Vector2(20+j*w,y+26+row*34)
+				pick.tooltip_text=game.kit.names[k]
+				var stripe := ColorRect.new()
+				stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				stripe.color=Color(game.kit.trims[k])
+				stripe.position=Vector2(5,19)
+				stripe.size=Vector2(w-14.,6)
+				pick.add_child(stripe)
+				swatches[i].append(pick)
+				k+=1
 	var training=button(locker,"Training","Приёмы    T",207,game.toggle_demo.bind(true))
-	training.position=Vector2(18,281)
+	training.position=Vector2(18,455)
 	training.size.y=43
 	var study=button(locker,"Study","Бой с тенью    B",195,game.toggle_study)
-	study.position=Vector2(235,281)
+	study.position=Vector2(235,455)
 	study.size.y=43
 	study.tooltip_text="Показ записей захвата движений CMU"
-	var note=caption(locker,"8  ·  Глазами Шихо       9  ·  Глазами Рокки",341)
+	var note=caption(locker,"8  ·  Глазами Рапи       9  ·  Глазами Рокки",515)
 	note.add_theme_color_override("font_color",PAPER)
 	refresh_kit()
 
@@ -256,17 +266,17 @@ func refresh_kit():
 	buttons.Outfit.text = "Снять одежду" if buttons.Outfit.disabled or model.outfit.visible else "Надеть одежду"
 	for i in 2:
 		var selection=game.kit.picks[i]
-		var shade=game.kit.NAMES[selection] if selection>=0 else "Оригинал"
-		kit_names[i].text=["Перчатки Шихо","Перчатки Рокки"][i]+"    /    "+shade
+		var shade=game.kit.names[selection] if selection>=0 else "Оригинал"
+		kit_names[i].text=["Рапи · "+game.kit.pair_loader.status,"Рокки"][i]+"    /    "+shade
 		for state in ["normal","hover","pressed"]:
 			for k in swatches[i].size():
-				var col=Color(game.kit.COLORS[k])
+				var col=Color(game.kit.shells[k])
 				var swatch=style(col.lightened(.13) if state=="hover" else col,10)
 				var active=selection==k
 				swatch.set_border_width_all(3 if active else 1)
-				swatch.border_color=PAPER if active else Color(1.,1.,1.,.28)
+				swatch.border_color=AMBER if active else Color(1.,1.,1.,.28)
 				var pick=swatches[i][k]
-				pick.text="●" if active else ""
+				pick.text="•" if active else ""
 				pick.add_theme_stylebox_override(state,swatch)
 				for key in ["font_color","font_hover_color","font_pressed_color"]:
 					pick.add_theme_color_override(key,INK if col.get_luminance()>.43 else PAPER)
@@ -298,7 +308,7 @@ func layout():
 	buttons.Sound.position = Vector2(x-263,y)
 	buttons.Sound.size.x=108
 	buttons.Options.size.x=128
-	locker.position=Vector2(x-468,y-397)
+	locker.position=Vector2(x-468,y-568)
 	buttons.Options.position = Vector2(x-148,y)
 	buttons.Return.position = Vector2(x-207,y)
 	view_panel.position = Vector2(20,y-520)
@@ -353,7 +363,7 @@ func impact_changed(value):
 	for driver in game.dynamics:driver.gain=game.reaction_strength
 
 func tissue_changed(value):
-	tissue_label.text="Инерция тела Шихо   %d %%"%int(value)
+	tissue_label.text="Инерция тела Рапи   %d %%"%int(value)
 	game.secondary.chest_response=value*.01
 	game.secondary.apply_tissue()
 	game.secondary.sync_pose()
@@ -522,7 +532,7 @@ func _draw():
 		var edge=32. if i==0 else size.x-32.
 		var x=edge if i==0 else edge-panel_width
 		var align=HORIZONTAL_ALIGNMENT_LEFT if not i else HORIZONTAL_ALIGNMENT_RIGHT
-		var glove=Color(game.kit.COLORS[game.kit.picks[i]])
+		var glove=game.kit.corner_color(i)
 		draw_colored_polygon(PackedVector2Array([Vector2(edge,22),Vector2(edge+mirror*panel_width,22),Vector2(edge+mirror*(panel_width-21),82),Vector2(edge,82)]),Color("16131bed"))
 		draw_circle(Vector2(edge+20.*mirror,44),5.2,glove)
 		words(game.fighters[i].to_upper(),x+35,52,panel_width-70,24,align,PAPER,HEAVY)

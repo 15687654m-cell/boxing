@@ -9,9 +9,9 @@ const REST = [
 	Vector3(-.144,.219,.153), Vector3(.144,.219,.153),
 	Vector3(0.,.099,.089)
 ]
-const STIFFNESS = [Vector3(340,285,360),Vector3(260,225,300),Vector3(802,615,845)]
-const DRAG = [Vector3(13,11,14),Vector3(10,8,11),Vector3(20,18,23)]
-const MASS_GAIN = [Vector3(.34,.53,.30),Vector3(.48,.75,.41),Vector3(.24,.32,.28)]
+const STIFFNESS = [Vector3(340,262,360),Vector3(260,207,300),Vector3(802,615,845)]
+const DRAG = [Vector3(13,9.8,14),Vector3(10,7.3,11),Vector3(20,18,23)]
+const MASS_GAIN = [Vector3(.34,.62,.30),Vector3(.48,.84,.41),Vector3(.24,.32,.28)]
 const LIMIT = [Vector3(.027,.043,.026),Vector3(.037,.058,.034),Vector3(.011,.016,.014)]
 const PAIR = [[0,2,298.,5.3],[1,3,298.,5.3],[0,1,77.,1.9],[2,3,31.,.85],[0,4,36.,1.],[1,4,36.,1.]]
 var offset: Array[Vector3]=[]
@@ -20,6 +20,9 @@ var drive: Array[Vector3]=[]
 var acceleration: Array[Vector3]=[]
 var speed: Array[Vector3]=[]
 var previous: Array[Vector3]=[]
+# Filter the support’s vertical acceleration separately. A short landing
+# excites the surface, then the deep spring draws it through equilibrium.
+var lift := Vector2.ZERO
 var initialized=false
 var prior=Transform3D.IDENTITY
 # The inner supports also drive the padded hit volumes, independently of
@@ -34,6 +37,7 @@ func _init():
 
 func reset():
 	initialized=false
+	lift = Vector2.ZERO
 	for array in [offset,velocity,drive,acceleration,speed,previous,support,support_v]:
 		array.fill(Vector3.ZERO)
 
@@ -86,6 +90,12 @@ func advance(dt:float,frame:Transform3D,upper:Vector3,chains:Array):
 		var base=chain*.28 if i==4 else support[i%2]*.32+chain*.14
 		var layer=i>>1
 		drive[i]=base*STIFFNESS[layer]+(gravity-measured)*MASS_GAIN[layer]
+		if layer == 0:
+			lift[i] = lerpf(lift[i],measured.y,1.-exp(-16.*dt))
+		elif layer == 1:
+			# Retain the short high-frequency component of a foot plant.
+			# No timed wobble when stationary, paused or repositioned.
+			drive[i].y -= clampf(measured.y-lift[i-2],-13.,13.)*.24
 	initialized=true
 	prior=frame
 	var steps=maxi(1,ceili(dt*240.))
@@ -116,4 +126,10 @@ func advance(dt:float,frame:Transform3D,upper:Vector3,chains:Array):
 func displacement(index:int,gain:float)->Vector3:
 	# Leave reserve at the high end of the slider without stretching straps.
 	var bounds=LIMIT[index>>1]*1.18
-	return (offset[index]*gain/bounds).limit_length(1.)*bounds
+	# Compress near the stop instead of normalizing a saturated vector
+	# twice. Moving the slider up must never reduce the displacement.
+	var radius: float = (offset[index]/bounds).length()
+	var response := clampf(gain,0.,2.)
+	if radius*response > .72:
+		response = (.72+.28*tanh((radius*response-.72)/.28))/radius
+	return offset[index]*response

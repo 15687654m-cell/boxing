@@ -6,3 +6,6 @@
 # Local game animation resource and private source directory
 /assets/fight_capture.res
 /captures/
+
+# Optional local input, never a project resource
+Luxvet_Boxing_Gloves.zip
