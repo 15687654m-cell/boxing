@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless style comparison. Twenty seeds, one short round per pair.
+## Headless style comparison. One short round per seed and style pair.
 var errors = 0
 const SEEDS = 10
 
@@ -15,17 +15,17 @@ func _initialize():
 func share(counts, key, total):
 	return 0.0 if total <= 0 else float(counts.get(key, 0)) / float(total)
 
-func play(b, shiho, rocky, seed):
+func play(b, shiho, rocky, seed, seconds = 16):
 	b.style_shiho = shiho
 	b.style_rocky = rocky
-	b.round_seconds = 16
+	b.round_seconds = seconds
 	b.max_rounds = 1
 	b.rng.seed = seed
 	b.reset_match()
 	b.brain.clear_counts()
 	b.start_round()
 	var frames = 0
-	while b.phase != "end" and frames < 60 * 70:
+	while b.phase != "end" and frames < 60 * (seconds + 54):
 		b.advance_frame(1.0 / 60.0)
 		frames += 1
 	var brain = b.brain
@@ -44,6 +44,25 @@ func play(b, shiho, rocky, seed):
 		"probe": share(brain.move_counts, "Probe", total),
 	}
 
+func balance(b, kicks: bool):
+	b.kit.boxer_kicks = kicks
+	var wins = [0, 0]
+	var hits = [0, 0]
+	var damage = [0., 0.]
+	var outcomes = {}
+	for s in 16:
+		var row = play(b, "Классика", "Классика", 5300 + s * 31, 35)
+		verify(row.end, "balance round finished")
+		if b.winner >= 0:
+			wins[b.winner] += 1
+		for i in 2:
+			hits[i] += b.hits[i]
+			damage[i] += 100. - b.health[1-i]
+		for key in b.combat.stats:
+			outcomes[key] = outcomes.get(key, 0) + b.combat.stats[key]
+		print("Sample ", kicks, " ", s, " hits ", b.hits, " hp ", b.health)
+	print("Balance kicks=", kicks, " wins ", wins, " hits ", hits, " damage ", damage, " outcomes ", outcomes)
+
 func run():
 	var b = load("res://Match.tscn").instantiate()
 	b.random_seed = 1
@@ -51,6 +70,9 @@ func run():
 	b.use_manual_clock()
 	b.audio.enabled = false
 	await process_frame
+	balance(b, true)
+	balance(b, false)
+	b.kit.boxer_kicks = true
 	var pairs = [
 		["Классика", "Классика"],
 		["Атакующий", "Атакующий"],
