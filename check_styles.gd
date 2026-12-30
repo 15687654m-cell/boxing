@@ -73,6 +73,11 @@ func run():
 	var initial_kicks = b.kit.boxer_kicks
 	balance(b, true)
 	balance(b, false)
+	b.kit.boxer_kicks = true
+	for s in 6:
+		var long_round = play(b, "Классика", "Классика", 7800 + s * 43, 180)
+		verify(long_round.end, "regulation kickboxing round finished")
+		print("Full kickboxing ", s, " hits ", b.hits, " hp ", b.health, " stamina ", b.stamina, " winner ", b.winner)
 	b.kit.boxer_kicks = initial_kicks
 	var pairs = [
 		["Классика", "Классика"],
