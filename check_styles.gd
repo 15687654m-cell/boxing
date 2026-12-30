@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless style comparison. One short round per seed and style pair.
 var errors = 0
 const SEEDS = 10
+const BALANCE_SEEDS = 16
 
 func verify(ok, label):
 	if not ok:
@@ -49,8 +50,7 @@ func balance(b, kicks: bool):
 	var wins = [0, 0]
 	var hits = [0, 0]
 	var damage = [0., 0.]
-	var outcomes = {}
-	for s in 16:
+	for s in BALANCE_SEEDS:
 		var row = play(b, "Классика", "Классика", 5300 + s * 31, 35)
 		verify(row.end, "balance round finished")
 		if b.winner >= 0:
@@ -58,10 +58,10 @@ func balance(b, kicks: bool):
 		for i in 2:
 			hits[i] += b.hits[i]
 			damage[i] += 100. - b.health[1-i]
-		for key in b.combat.stats:
-			outcomes[key] = outcomes.get(key, 0) + b.combat.stats[key]
-		print("Sample ", kicks, " ", s, " hits ", b.hits, " hp ", b.health)
-	print("Balance kicks=", kicks, " wins ", wins, " hits ", hits, " damage ", damage, " outcomes ", outcomes)
+	print("Balance kicks=", kicks, " wins ", wins, " hits ", hits, " damage ", damage)
+	# Flag a runaway matchup, without requiring an exact split on a small sample.
+	verify(wins.min() >= 5, "both fighters win at least five rounds (kicks=%s)" % kicks)
+	verify(damage.min() >= .75 * damage.max(), "competitive damage (kicks=%s)" % kicks)
 
 func run():
 	var b = load("res://Match.tscn").instantiate()
@@ -70,9 +70,10 @@ func run():
 	b.use_manual_clock()
 	b.audio.enabled = false
 	await process_frame
+	var initial_kicks = b.kit.boxer_kicks
 	balance(b, true)
 	balance(b, false)
-	b.kit.boxer_kicks = true
+	b.kit.boxer_kicks = initial_kicks
 	var pairs = [
 		["Классика", "Классика"],
 		["Атакующий", "Атакующий"],
