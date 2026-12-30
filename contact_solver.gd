@@ -38,7 +38,7 @@ class Arm:
 	var start_h:Vector3
 	var length_a:float
 	var length_b:float
-	var scale:float
+	var profile:RefCounted
 	var reach:float
 	var mobility:float
 	var outside:Zone
@@ -60,13 +60,13 @@ class Arm:
 		length_a=elbow.distance_to(shoulder)
 		length_b=hand.distance_to(elbow)
 		reach=maxf(hand.distance_to(shoulder),d.arms.length_a+d.arms.length_b)
-		scale=d.arms.size.y
+		profile=d.arms
 		mobility=1.
 		outside=Zone.new(shoulder,elbow,.046,GUARD)
 		upper=Zone.new(shoulder,elbow,.054 if owner else .049,GUARD)
 		lower=Zone.new(elbow,hand,.043 if owner else .039,GUARD)
-		glove=Zone.new(hand,hand,.096*scale,STRIKE)
-		strap=Zone.new(hand,hand,.072*scale,GUARD)
+		glove=Zone.new(hand,hand,profile.pad_radius,STRIKE)
+		strap=Zone.new(hand,hand,profile.band_radius,GUARD)
 		refresh()
 	func refresh():
 		axis=(hand-elbow).normalized()
@@ -74,11 +74,11 @@ class Arm:
 		outside.a=shoulder.lerp(elbow,.65)
 		outside.b=elbow
 		lower.a=elbow
-		lower.b=hand-axis*.108*scale
-		glove.a=hand+axis*.053*scale
-		glove.b=hand-axis*.004*scale
-		strap.a=hand-axis*.046*scale
-		strap.b=hand-axis*.098*scale
+		lower.b=hand+axis*profile.fore_end
+		glove.a=hand+axis*profile.front
+		glove.b=hand+axis*profile.rear
+		strap.a=hand+axis*profile.band_front
+		strap.b=hand+axis*profile.band_rear
 	func fit():
 		# Soft length limits avoid straightening a bent elbow or stretching a wrist.
 		var dir=hand-shoulder
@@ -258,6 +258,11 @@ func guide(ev):
 			target=z
 	if inside:
 		target=core[other][3 if other or game.motion_layer.lead==1 else 4]
+		score=target.gap(fist,arm.glove.r)
+	elif game.demo and game.current=="R_Body" and who==1 and kind==BODY and not defend:
+		# Aim the opening shot across the guard. On the next beat the
+		# opposite hand works the near side from the clinch.
+		target=core[other][3]
 		score=target.gap(fist,arm.glove.r)
 	if not target or score>(.34 if game.series.striking else .179):return
 	var center=target.closest(fist)

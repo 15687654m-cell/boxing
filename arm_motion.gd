@@ -37,9 +37,17 @@ var facing: float
 var length_a: float
 var length_b: float
 var cuff: float
-var size: Vector3
 var paw_anchors = [Vector3.ZERO,Vector3.ZERO]
 var anchor_world = Vector3.ZERO
+# Longitudinal offsets use the same local +Y and origin as the hand
+# targets. In particular the striking centre can be behind the IK target.
+var pad_radius: float
+var front: float
+var rear: float
+var band_radius: float
+var band_front: float
+var band_rear: float
+var fore_end: float
 var contact_points = PackedVector3Array()
 var palms = [Vector3.ZERO,Vector3.ZERO]
 var axes = [Vector3.ZERO,Vector3.ZERO]
@@ -56,12 +64,31 @@ func _init(node,index):
 	length_a = .286 if roo else .273
 	length_b = .373 if roo else .331
 	cuff = .108 if roo else .098
-	size = Vector3(1.012,1.04,1.006) if roo else Vector3(.907,.954,.922)
 	# In the supplied mesh +Y is cuff to knuckles, +X is the palm and +Z is the thumb.
 	# The unmirrored mesh fits the left hand.
 	hands[0].get_node("Leather").transform = Transform3D(Basis.from_scale(Vector3(-1,1,1)), Vector3.ZERO)
 	hands[1].get_node("Leather").transform = Transform3D.IDENTITY
-	contact_points = hands[0].get_node("Leather").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+
+func fit_pair(shell: MeshInstance3D, side: int, from_fbx: bool):
+	# A rigid wrist frame keeps IK and rendering in the same units. Only
+	# the two built-in meshes need converting from their legacy envelopes.
+	if not from_fbx:
+		var factor := Vector3.ONE*.56 if roo else Vector3(.39,.45,.50)
+		var pivot := .105 if roo else .076
+		shell.basis = shell.basis.orthonormalized().scaled_local(factor)
+		shell.position = Vector3.UP*(pivot*factor.y-cuff)
+	else:
+		shell.position = Vector3.DOWN*cuff
+	var bounds := shell.transform * shell.mesh.get_aabb()
+	pad_radius = .050 if roo else .040
+	front = bounds.end.y - pad_radius
+	rear = .057 - cuff if roo else .043 - cuff
+	band_radius = .037 if roo else .025
+	band_front = .012 - cuff
+	band_rear = bounds.position.y + band_radius
+	fore_end = bounds.position.y
+	if side == 0:
+		contact_points = shell.transform * (shell.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 
 func reset():
 	extra_roll.fill(0.)
@@ -112,7 +139,7 @@ func glove_basis(axis,side,roll,dt,commit):
 		palms[side]=palm
 		axes[side]=axis
 	var x = -sign_side*palm
-	return Basis(x*size.x,axis*size.y,x.cross(axis).normalized()*size.z)
+	return Basis(x,axis,x.cross(axis).normalized())
 
 func floor_level(frame,side):
 	var v = Vector3(frame.x.y*(-1.0 if side==0 else 1.0),frame.y.y,frame.z.y)

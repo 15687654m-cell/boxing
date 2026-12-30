@@ -251,8 +251,11 @@ func swing(step):
 		var j: int = body_rig.find_bone("DEF-" + arm + " elbow")
 		var elbow: Vector3 = world * body_rig.get_bone_pose_position(j)
 		var glove: Transform3D = game.dynamics[0].hands[k].get_global_transform_interpolated()
-		zones.append([elbow, glove.origin, 0.041])
-		zones.append([glove.origin, glove.origin, 0.096])
+		var fit = game.dynamics[0].arms
+		var axis := glove.basis.y.normalized()
+		zones.append([elbow, glove.origin+axis*fit.fore_end, 0.041])
+		zones.append([glove.origin+axis*fit.band_rear, glove.origin+axis*fit.band_front, fit.band_radius])
+		zones.append([glove.origin+axis*fit.rear, glove.origin+axis*fit.front, fit.pad_radius])
 		var pivot := Vector3(0.069 if k else -0.069, 1.274, 0.085)
 		var center: Vector3 = world * (body_rig.get_bone_pose(_bust[k]) * bound[_bust[k]][2] * pivot)
 		zones.append([center, center, 0.073])

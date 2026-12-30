@@ -128,8 +128,8 @@ func anchor(d,b,k,elbow,goal,t):
 		p=foe.rig.get_bone_pose_position(6).lerp(foe.rig.get_bone_pose_position(9),.48)
 	else:
 		p=foe.rig.get_bone_pose(1).orthonormalized()*Vector3(0.,.133,.01)
-	var surface=frame*p+rib_axis(d.facing)*((.152 if foe.id else .11)+.096*d.arms.size.y)
-	var center=surface-(surface-elbow).normalized()*.053*d.arms.size.y
+	var surface=frame*p+rib_axis(d.facing)*((.152 if foe.id else .11)+d.arms.pad_radius)
+	var center=surface-(surface-elbow).normalized()*d.arms.front
 	return goal.lerp(center,w)
 
 func guide_ribs(solver,arm,dt):
