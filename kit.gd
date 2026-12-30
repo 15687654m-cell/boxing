@@ -126,11 +126,11 @@ func _init(bout):
 				if not _is_valid_texture(leather_texture):
 					leather_texture = _make_fallback_leather()
 				glove.set_shader_parameter("leather",leather_texture)
-				_add_wrist_wrap(arm)
 			leather_node.material_override=glove
 			actor_gloves.append(glove)
-			if side_index == 0:
-				game.dynamics[i].arms.contact_points = leather_node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var driver = game.dynamics[i].arms
+			driver.fit_pair(leather_node,side_index,i==0 and pair_loader.loaded)
+			_add_liner(arm,driver.cuff,i==1)
 		gloves.append(actor_gloves)
 		tint(i,picks[i],false)
 		for mesh in actor.get_children():
@@ -210,23 +210,23 @@ func _material_albedo_texture(material: Material) -> Texture2D:
 		fallback_atlas=ImageTexture.create_from_image(image)
 	return fallback_atlas
 
-func _add_wrist_wrap(parent:Node3D):
-	# A compact ivory cotton wrap sits just behind each glove cuff.
-	for band in 3:
-		var wrap_node=MeshInstance3D.new()
-		wrap_node.name="HandWrap_%d"%band
-		var mesh=CylinderMesh.new()
-		mesh.top_radius=.052
-		mesh.bottom_radius=.052
-		mesh.height=.014
-		mesh.radial_segments=24
-		wrap_node.mesh=mesh
-		wrap_node.position=Vector3(0.,-.073+band*.016,0.)
-		var fabric=StandardMaterial3D.new()
-		fabric.albedo_color=Color("e9dfcf") if band!=1 else Color("f6eee0")
-		fabric.roughness=.94
-		wrap_node.material_override=fabric
-		parent.add_child(wrap_node)
+func _add_liner(parent: Node3D, cuff: float, roo: bool):
+	# A short tapered wrap takes up the space between the wrist and the
+	# inside of the unscaled cuff. It is carried by the same hand transform.
+	var liner := MeshInstance3D.new()
+	liner.name = "WristLiner"
+	var wrap := CylinderMesh.new()
+	wrap.top_radius = .025 if roo else .021
+	wrap.bottom_radius = .021 if roo else .016
+	wrap.height = .024
+	wrap.radial_segments = 24
+	liner.position.y = -cuff-(.029 if roo else .036)
+	liner.mesh = wrap
+	var cotton := StandardMaterial3D.new()
+	cotton.albedo_color = Color("35343b")
+	cotton.roughness = .93
+	liner.material_override = cotton
+	parent.add_child(liner)
 
 func save():
 	if volatile_run:return

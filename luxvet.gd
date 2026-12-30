@@ -5,6 +5,9 @@ const ARCHIVE = "Luxvet_Boxing_Gloves.zip"
 const PREFIX = "Luxvet Boxing Gloves/"
 const MODEL = "FBX/Luxvet Boxing Gloves 1.fbx"
 const DIGEST = "558559d63305c218ad7f2e131440e76684d4d40dafd332ad8d73e1ec182cdea4"
+# Source L hand joint in metres. Reflect X before changing coordinate
+# frames so the R Hand joint uses the identical origin on the other side.
+const WRIST := Vector3(.495689809,-.00944915,1.177918196)
 var meshes := []
 var masks := []
 var grain: Texture2D
@@ -99,11 +102,11 @@ func _hand(d: Dictionary, left: bool) -> ArrayMesh:
 			var i := 3*key
 			var j: int = 3*d.NormalsIndex[key]
 			var u: int = 2*d.UVIndex[idx]
-			var y := (absf(v[i])-.530)*2.22
-			var pad := smoothstep(-.075,.045,y)
-			var pos := Vector3((1.177-.006*pad-v[i+2])*2.42,y,(-.009-.012*pad-v[i+1])*1.98)
+			# Axis permutation and translation only. Keep the FBX dimensions.
+			var raw := Vector3(absf(v[i]),v[i+1],v[i+2])-WRIST
+			var pos := Vector3(-raw.z,raw.x,-raw.y)
 			var axis := n[j] if left else -n[j]
-			st.set_normal(Vector3(-n[j+2]/2.42,axis/2.22,-n[j+1]/1.98).normalized())
+			st.set_normal(Vector3(-n[j+2],axis,-n[j+1]).normalized())
 			st.set_uv(Vector2(uv[u],1.-uv[u+1]))
 			st.add_vertex(pos)
 	st.index()

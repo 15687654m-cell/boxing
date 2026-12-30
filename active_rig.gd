@@ -79,7 +79,7 @@ func targets():
 		var leg=69+12*i if roo else 3+6*i
 		var elbow=points(arm+1 if roo else arm+2)
 		var glove=dyn.hands[i].global_transform.orthonormalized()
-		var wrist=glove.origin-(glove.origin-elbow.origin).normalized()*(.082 if roo else .075)
+		var wrist=glove.origin-(glove.origin-elbow.origin).normalized()*dyn.arms.cuff
 		goal.append(along(points(arm),elbow.origin))
 		goal.append(along(elbow,wrist))
 		goal.append(along(Transform3D(glove.basis,wrist),glove.origin))
@@ -128,8 +128,12 @@ func fit_shape(i,pb):
 			box.size=Vector3(.269,.179,.172) if i==0 else Vector3(.272,.278,.183)
 			local.origin.y=.055 if i==0 else .138
 		elif i in [5,11]:
-			box.size=Vector3(.125,.14,.146)
-			local.origin.y=.068
+			if not dyn.id:
+				box.size=Vector3(.072,.10,.087)
+				local.origin.y=.05
+			else:
+				box.size=Vector3(.096,.14,.112)
+				local.origin.y=.068
 		else:
 			box.size=Vector3(.103,.078,.22)
 			local.origin=Vector3(0,-.071,.048) if not dyn.id else Vector3(0,-.096,.103)

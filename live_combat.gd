@@ -292,6 +292,10 @@ func steer(dt: float):
 				target = .89 if i else .94
 		elif a and a.kind == "withdraw":
 			target = 1.53
+		# Enter punching range with the feet when the actual striking
+		# surface ends at the knuckles instead of beyond the IK marker.
+		if not a or (not a.leg and a.kind != "withdraw"):
+			target -= .104 if i else .13
 		desired[i] = move_toward(desired[i], target, dt*1.6)
 		var cmd = w.goal(i, axis, gap, i if attacking(i) else -1, true)
 		if not opening and b.age >= w.escape[i]:

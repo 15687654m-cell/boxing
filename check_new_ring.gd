@@ -106,7 +106,19 @@ func check_pairs(game) -> void:
 		for hand in pair:
 			var shell = hand.get_node("Leather")
 			var box: AABB = shell.mesh.get_aabb()
-			verify(absf(box.end.y-.149)<.004 and absf(box.position.y+.158)<.004,"cuff to fist reach")
+			var arms = game.dynamics[i].arms
+			if i==0 and kit.pair_loader.loaded:
+				var extents := Vector3(.074693,.138043,.100042)
+				verify(box.size.distance_to(extents)<.00001,"FBX dimensions in metres")
+				verify(absf(box.position.y+.036708)<.00001,"FBX joint at wrist")
+				verify(absf(arms.front+arms.pad_radius-(box.end.y-arms.cuff))<.00001,"striking surface ends at knuckles")
+				verify(absf(arms.band_rear-arms.band_radius-(box.position.y-arms.cuff))<.00001,"cuff collision ends at hem")
+			else:
+				var shaped: AABB = shell.transform*box
+				var length_m := .17192 if i else .13805
+				verify(absf(shaped.size.y-length_m)<.0001,"fitted shell length")
+				verify(absf(shaped.end.y-arms.front-arms.pad_radius)<.00001,"fitted knuckle reach")
+				verify(shaped.position.y < -arms.cuff-.025 and shaped.position.y > -arms.cuff-.04,"cuff covers wrist")
 			verify(shell.mesh.surface_get_arrays(0)[0].size()==game.dynamics[i].arms.contact_points.size(),"floor samples match shell")
 			if i or kit.pair_loader.loaded:
 				verify(shell.material_override.get_shader_parameter("paired")==(not bool(i)),"correct glove shader")
@@ -319,6 +331,10 @@ func check_rig_lengths(game):
 			var glove: Transform3D = game.secondary.get_node(side + "Glove").transform
 			var wrist: Vector3 = rig.get_bone_global_pose(rig.find_bone("DEF-" + side + " wrist")).origin
 			max_cuff = maxf(max_cuff, wrist.distance_to(glove.origin - glove.basis.y.normalized()*0.098))
+			if game.kit.pair_loader.loaded:
+				var shell: Transform3D = glove * game.secondary.get_node(side+"Glove/Leather").transform
+				verify(shell.basis.get_scale().abs().distance_to(Vector3.ONE)<.0001,"unscaled in motion")
+				verify(wrist.distance_to(shell.origin)<.0001,"glove follows actual wrist")
 	for phase in ["live", "clinch", "break", "down"]:
 		verify(phases.has(phase), "sampled Rapi in " + phase)
 	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
