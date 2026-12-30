@@ -4,8 +4,9 @@ extends RefCounted
 const Action = preload("res://fight_action.gd")
 const Pose = preload("res://fighter_pose.gd")
 const UP = Vector3.UP
-# Hands-only rounds replace many kicks with fast, accurate straights.
-const BOXING_STRAIGHT_POWER := .84
+# Fast straights land frequently, especially when they replace kicks.
+const BOXING_STRAIGHT_POWER := .70
+const KICKBOXING_STRAIGHT_POWER := .94
 var b
 var enabled := false
 var active := false
@@ -65,8 +66,8 @@ func attacking(i: int) -> bool:
 func start(i: int, kind: String, k: int):
 	var a = Action.new(kind, k, b.stamina[i])
 	# Snapshot the rules on entry so switching with L won't change a punch in flight.
-	if i == 0 and not b.kit.boxer_kicks and kind in ["jab", "cross"]:
-		a.force *= BOXING_STRAIGHT_POWER
+	if i == 0 and kind in ["jab", "cross"]:
+		a.force *= KICKBOXING_STRAIGHT_POWER if b.kit.boxer_kicks else BOXING_STRAIGHT_POWER
 	if captured:
 		pose_driver.configure(i,a)
 	actions[i] = a
