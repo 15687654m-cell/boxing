@@ -259,6 +259,11 @@ func guide(ev):
 	if inside:
 		target=core[other][3 if other or game.motion_layer.lead==1 else 4]
 		score=target.gap(fist,arm.glove.r)
+	elif game.demo and game.current=="R_Body" and who==1 and kind==BODY and not defend:
+		# Aim the opening shot across the guard. On the next beat the
+		# opposite hand works the near side from the clinch.
+		target=core[other][3]
+		score=target.gap(fist,arm.glove.r)
 	if not target or score>(.34 if game.series.striking else .179):return
 	var center=target.closest(fist)
 	var normal=(fist-center).normalized()

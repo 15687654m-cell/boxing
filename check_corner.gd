@@ -146,8 +146,10 @@ func run():
 	for j in 2550:
 		await advance()
 		b.health=[100.,100.]
-		if m.ties and b.phase=="live":break
-	verify(m.ties==1 and m.lock==0. and b.distance_between>1.,"scheduled clinch and release")
+		# Live grips stay in the live phase. The tie counter increments
+		# on entry, before the two fighters have stepped apart.
+		if m.ties and b.phase=="live" and b.combat.pose_driver.grip_time<0.:break
+	verify(m.ties==1 and m.lock==0. and b.combat.pose_driver.grip_time<0. and b.distance_between>1.,"scheduled clinch and release")
 	m.begin_clinch(1-m.lead)
 	var frames=0
 	for j in 160:
