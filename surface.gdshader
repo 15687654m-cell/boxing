@@ -50,6 +50,14 @@ float grain(vec2 q){
 	z += dot(z,z.yzx+33.33);
 	return fract((z.x+z.y)*z.z);
 }
+// Continuous variation in bind space. Fade it below pixel resolution.
+float skin_grain(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 t = smoothstep(vec2(0.),vec2(1.),fract(p));
+	float top = mix(grain(cell),grain(cell+vec2(1.,0.)),t.x);
+	float bottom = mix(grain(cell+vec2(0.,1.)),grain(cell+vec2(1.)),t.x);
+	return mix(top,bottom,t.y);
+}
 uniform mat4 hair_upper;
 uniform mat4 hair_pelvis;
 uniform vec3 hair_shoulder0;
@@ -123,7 +131,7 @@ float mark(vec4 center,float radius){
 float contusion(vec4 center,vec2 coord) {
 	vec3 d=world_pos-center.xyz;
 	float h=dot(d,up_axis);
-	float n=grain(floor(coord*94.0))-.5;
+	float n=skin_grain(coord*94.0)-.5;
 	float outline=length(d+h*.24*up_axis)*mix(1.05,.86,center.w)+.005*n;
 	return center.w*(1.-smoothstep(.012,.077,outline));
 }
@@ -218,16 +226,23 @@ void fragment() {
 			float mask=(1.-smoothstep(.007,.032,length(cheek*vec2(.89,1.32))))*smoothstep(.01,.033,rest_position.z);
 			bruising=max(bruising,side*mask);
 		}
+		vec2 coords = rapi_body ? rest_position.xy : UV;
 		if (ringside_detail) {
-			bruising=max(bruising,recent_marks(UV));
+			bruising=max(bruising,recent_marks(coords));
 		}
 		float flush = mark(spot,.117);
-		float noise = grain(floor(UV*490.));
-		vec3 hue=mix(vec3(.94,.39,.33),vec3(.39,.20,.43),smoothstep(.38,1.,bruising));
-		c=mix(c,c*hue,clamp(bruising*(.76+.15*noise)+.22*flush,0.,.86));
-		float chest=max(contusion(chest_l,UV),contusion(chest_r,UV));
-		vec3 tint=mix(vec3(.94,.49,.42),vec3(.39,.20,.455),smoothstep(.13,.60,chest));
-		c*=mix(vec3(1.),tint,clamp(chest*(.93+.09*noise),0.,.9));
+		float noise = skin_grain(coords*99.);
+		float chest=max(contusion(chest_l,coords),contusion(chest_r,coords));
+		// Rib, soft tissue and contact masks may describe the same blow.
+		// Combine their coverage before tinting to avoid a dark stacked patch.
+		float coverage = clamp(max(bruising,chest),0.,1.);
+		vec3 hue=mix(vec3(.94,.46,.39),vec3(.50,.29,.49),smoothstep(.32,.96,coverage));
+		c=mix(c,c*hue,clamp(coverage*(.73+.11*noise)+.17*flush,0.,.78));
+		if (rapi_body || rapi_face) {
+			float fine = 1.-smoothstep(.0008,.0032,length(fwidth(rest_position.xy)));
+			float pores = skin_grain(rest_position.xy*358.)-.5;
+			c *= 1.+.021*(noise-.5)+.026*fine*pores;
+		}
 		float drops = 0.;
 		if (ringside_detail) {
 			float heat = 1. - (1. - sweat) * (1. - sweat);
@@ -252,6 +267,11 @@ void fragment() {
 		if (ringside_detail) {
 			ROUGHNESS=max(.225,ROUGHNESS-sweat*.162);
 			SPECULAR+=.135*sweat;
+		}
+		if (rapi_body || rapi_face) {
+			float wet = clamp(sweat,0.,1.);
+			ROUGHNESS = clamp(.77-.25*wet-.12*drops,.40,.80);
+			SPECULAR = .155+.104*wet+.079*drops;
 		}
 	} else {
 		float fold = sin(dot(world_pos-belly,up_axis)*318.+UV.x*21.);

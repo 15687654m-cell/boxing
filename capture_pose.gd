@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://live_grip.gd"
 ## Source motion for live exchanges. Retarget unit segments, never the source
 ## character's absolute bone lengths. Ring navigation owns horizontal travel.
 const Takes = preload("res://fight_takes.gd")
@@ -32,7 +32,6 @@ var active_kick
 var paw_guard := 0.
 var tail_solver = preload("res://roo_exchange.gd").new()
 var tail_pin := Vector3.INF
-var grip_time := -1.
 var used := {}
 
 func reset_contacts():
@@ -51,7 +50,7 @@ func reset_contacts():
 
 func start(b):
 	reset_contacts()
-	grip_time = -1.
+	end_grip()
 	used.clear()
 	for d in b.dynamics:
 		var i = d.id
@@ -91,42 +90,22 @@ func receive(i: int, body: bool):
 	reaction[i] = "RooHit" if i else ("BodyHit" if body else "HeadHit")
 	impact[i] = 0.
 
-func tie(b):
-	grip_time = 0.
+func tie(b, rocky := false):
+	super.tie(b,rocky)
 	hop_length = 0.
 	hop_rise = 0.
 	airborne = false
-	b.motion_layer.ties += 1
-	b.audio.cue("tie", b.active_speed, .7)
 
-func paired_tick(b, dt: float):
-	grip_time += dt
-	var w = b.walk
-	var before = w.pos.duplicate()
-	var axis = (w.pos[1]-w.pos[0]).normalized()
-	var weight = grip()
-	var goal = lerpf(1.11, .604, weight)
-	var frame = 39.+60.*grip_time
+func pull(b,dt: float) -> Vector3:
+	var axis = b.pair.basis.x
+	var frame = minf(160.,39.+60.*grip_time)
 	# Both BVHs share a lab frame, with opposite forward directions.
 	var shift = Vector3.ZERO
 	for i in 2:
 		var key = "19_05" if i else "18_05"
-		var delta = library.sample(key,frame)[0] - library.sample(key,frame-60.*dt)[0]
+		var delta = library.sample(key,frame)[0] - library.sample(key,minf(160.,39.+60.*(grip_time-dt)))[0]
 		shift += (axis * delta.x + b.pair.basis.z * delta.z) * (-.22 if i else .22)
-	var center = (w.pos[0]+w.pos[1])*.5 + shift
-	for i in 2:
-		w.vel[i] = Vector3.ZERO
-		w.push[i] = Vector3.ZERO
-		w.pos[i] = w.limit(w.pos[i].move_toward(center+axis*(i-.5)*goal,dt*1.04))
-	w.frame()
-	w.shape = b.distance_between
-	w.foot_motion(before, dt)
-	if grip_time >= 2.:
-		grip_time = -1.
-		b.combat.wait = [.21,.27]
-
-func grip() -> float:
-	return smoothstep(0.,.42,grip_time)*(1.-smoothstep(1.51,2.,grip_time))
+	return shift
 
 func mix_rows(dst: PackedVector3Array, src: PackedVector3Array, w: float):
 	for j in mini(dst.size(),src.size()):
@@ -138,7 +117,7 @@ func ready_animal(b):
 	var idle = library.sample("RooIdle",fposmod(b.age*60.,library.frames("RooIdle")-1.))
 	var ready = library.sample("RooBox",12.+7.*paw_guard)
 	for j in range(5,9):
-		idle[j] = idle[j].lerp(ready[j],.25+.64*paw_guard)
+		idle[j] = idle[j].lerp(ready[j],.25+.47*paw_guard)
 	return idle
 
 func animal_gait(b,dt: float):
@@ -225,7 +204,8 @@ func play(b, d, a, dt: float):
 	if grip_time >= 0.:
 		key = "19_05" if i else "18_05"
 		tag = key
-		var lab = library.sample(key,39.+grip_time*60.)
+		var lab = library.sample(key,minf(160.,39.+grip_time*60.))
+		var strike = row
 		# Use the reaching arm, weight shift and resistance of each performer.
 		# Keep the animal's leg and tail anatomy and the boxer's free guard.
 		row = library.sample("RooIdle" if i else "Idle",grip_time*60.)
@@ -242,6 +222,13 @@ func play(b, d, a, dt: float):
 				row[j] = row[j].lerp(lab[j], w*.30)
 		row[0].x = 0.
 		row[0].z = 0.
+		if i and driving:
+			used[a.source] = true
+			var blend = smoothstep(0.,.13,a.t)*(1.-smoothstep(.93,1.13,a.t))
+			for j in range(9,22):
+				row[j] = row[j].lerp(strike[j],blend)
+			for j in [0,1,2,3,4]:
+				row[j] = row[j].lerp(strike[j],blend*(.47 if j == 1 else .82))
 	if tag != previous[i]:
 		from[i] = rows[i].duplicate()
 		fades[i] = .105 if a else .18
@@ -285,6 +272,14 @@ func body(b,d,dt: float):
 		shift.y -= .062
 		shift.z = clampf(r[0].z*.56,-.1,.1)
 		shift.x = clampf(r[0].x*.24,-.06,.105)
+		var punch = b.combat.actions[0]
+		if punch and punch.force > 0. and not punch.leg:
+			# Transfer weight over the lead shoe without extending the arm.
+			var step_in = smoothstep(.91,1.14,b.distance_between)
+			shift.x += .056*step_in*punch.extension()
+			if punch.kind in ["jab","cross"]:
+				# Preserve the dip on the load, then rise onto the lead leg.
+				shift.y += .093*smoothstep(.02,punch.peak,punch.t)*(1.-smoothstep(punch.peak,punch.end,punch.t))
 	else:
 		shift.x = -clampf(r[0].x,-.10,.10)
 		var swat = b.combat.actions[1]
@@ -360,6 +355,18 @@ func foot(b,d,k: int,pelvis: Transform3D,dt: float):
 		upper = correction*upper
 		lower = correction*lower
 	var ankle = root + upper*n[j].origin.distance_to(n[j+1].origin) + lower*n[j+1].origin.distance_to(n[j+2].origin)
+	if i and driving:
+		# The original take has room for a full extension. In a hold,
+		# fold the hocks sooner and present the soles towards the ribs.
+		# Limit travel at the near side of the pelvis, never extend to hit.
+		var brace = smoothstep(.34,.485,shot.t)*(1.-smoothstep(.59,.72,shot.t))
+		var opponent = b.dynamics[0]
+		var pelvis_world = opponent.rig.global_transform*opponent.rig.get_bone_pose_position(opponent.hip)
+		var stop = d.rig.global_transform.affine_inverse()*pelvis_world
+		ankle.x = maxf(ankle.x,stop.x+.122)
+		ankle.y += .078*brace
+		ankle.z *= 1.-.42*brace
+		toe = toe.lerp(Vector3(-.14,.99,0.),.87*brace).normalized()
 	if i and not free:
 		lift = .04+hop_rise*1.52 if airborne else 0.
 	var sole = n[j+2].origin.y if i else .071
@@ -505,25 +512,48 @@ func arms(b,d):
 		var lower = axis(r[6+2*k],d.facing).normalized()
 		var elbow = shoulder+upper*d.arms.length_a
 		var goal = elbow+lower*d.arms.length_b
-		if not i and active_kick:
-			# Keep the recorded high block in reach of the cheek as the
-			# shoulder girdle turns. Allow the rear arm a shorter counter-swing.
+		# Guide the free hand into a high guard in head space.
+		if not i:
+			var a = b.combat.actions[0]
 			var sign_side = 1. if k == 0 else -1.
 			var head = d.rig.get_bone_pose_position(d.skull)
-			var pad = head+Vector3(.188,-.037,.137*sign_side)
-			var tight = .59 if active_kick.kind == "roundhouse" and not k else .86
-			goal = goal.lerp(pad,tight*active_kick.weight())
+			var pad = head+Vector3(.158 if not k else .211,-.041,.139*sign_side)
+			var tight = .51
+			if a and a.leg:
+				tight = lerpf(tight,.59 if a.kind == "roundhouse" and not k else .86,a.weight())
+			elif a and a.force > 0.:
+				if k == a.side:
+					# The source punches angle down at a shorter opponent.
+					# Rotate both links together to the line chosen on the load.
+					# No homing, extra length or scoring without a swept contact.
+					var target = d.rig.global_transform.affine_inverse()*a.aim
+					var aim = (target-shoulder).normalized()
+					var reach = goal-shoulder
+					var turn = Quaternion(reach.normalized(),aim)
+					var align = smoothstep(.015,a.peak*.84,a.t)*(1.-smoothstep(a.peak,a.end-.035,a.t))
+					if a.kind in ["hook","uppercut"]:
+						align *= .58
+					if a.result == "interrupted":
+						align *= 1.-smoothstep(a.recoil_at,a.end,a.t)
+					var arc = Quaternion.IDENTITY.slerp(turn,align)
+					goal = shoulder+arc*reach
+					upper = arc*upper
+					var returning = minf(a.peak,a.recoil_at)
+					tight *= 1.-smoothstep(0.,a.load_time,a.t)+smoothstep(returning,a.end,a.t)
+				else:
+					tight += .34*a.weight()
+			elif a and a.kind == "feint" and k == 1:
+				tight *= 1.-a.weight()
+			elif a and a.kind == "shell":
+				pad += Vector3(-.013,.039,-.026*sign_side)*a.weight()
+				tight += .28*a.weight()
+			tight *= 1.-grip()
+			goal = goal.lerp(pad,clampf(tight,0.,1.))
+			var pole = upper.lerp(Vector3(.13,-1.,.28*sign_side),tight*.64)
 			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
-			elbow = d.arms.elbow_ik(shoulder,goal,upper)
+			elbow = d.arms.elbow_ik(shoulder,goal,pole)
 		if grip_time >= 0.:
-			var partner = b.dynamics[1-i]
-			var joint = (6 if i else 54) if k == i else 12
-			var target = partner.rig.get_bone_pose_position(joint)
-			var high = k == i
-			target += Vector3(.055*d.facing if high else -.067*d.facing,
-				.018 if high else -.147,.092 if high else -.093)
-			var lock = d.rig.global_transform.affine_inverse()*(partner.rig.global_transform*target)
-			goal = goal.lerp(lock,grip())
+			goal = grip_goal(b,d,k,goal)
 			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
 			elbow = d.arms.elbow_ik(shoulder,goal,upper)
 		d.rig.set_bone_pose_position(j+(1 if i else 2),elbow)

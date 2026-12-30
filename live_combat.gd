@@ -15,6 +15,7 @@ var wait = [0., 0.]
 var replied = [false, false]
 var kick_after = [0., 0.]
 var desired = [1.12, 1.07]
+var grab_after := 0.
 var last_punch := -INF
 var rng = RandomNumberGenerator.new()
 var stats = {}
@@ -32,10 +33,12 @@ func reset():
 	enabled = false
 	stats.clear()
 	kick_after.fill(0.)
+	grab_after = 0.
 	rng.seed = b.rng.seed ^ (912677 + b.round_id * 431)
 	clear_actions()
 
 func clear_actions():
+	pose_driver.end_grip()
 	actions.fill(null)
 	replied.fill(false)
 	for queue in follow:
@@ -48,6 +51,7 @@ func begin():
 	active = true
 	last_punch = -INF
 	pose_driver.start(b)
+	grab_after = maxf(grab_after,b.age+4.2)
 	var first = maxi(0, b.next_attacker)
 	wait[first] = .21
 	wait[1-first] = rng.randf_range(.43, .69)
@@ -79,6 +83,8 @@ func start(i: int, kind: String, k: int):
 	a.aim += w.delta[1-i].limit_length(.7) * .095
 	if a.leg:
 		kick_after[i] = b.age + rng.randf_range(3.1, 5.2)
+		if i:
+			grab_after = maxf(grab_after,b.age+4.3)
 		if captured:
 			kick_after[i] += 1.5 if i else 2.8
 	elif not i and a.force > 0.:
@@ -117,6 +123,10 @@ func decide(i: int):
 		return
 	follow[i].clear()
 	if reaction(i):
+		return
+	if i and closing() and gap < 1.38:
+		# Stay available for a catch on the next recovery, even when
+		# the two action clocks are out of phase.
 		return
 	if b.stamina[i] < 6.:
 		wait[i] = .66
@@ -180,21 +190,57 @@ func can_kick(i: int, gap: float) -> bool:
 		return false
 	if b.age < kick_after[i] or b.stamina[i] < 22. or gap < .98 or gap > 1.36:
 		return false
-	if i:
-		# Space behind the animal for tail support.
-		var tip = b.walk.pos[i] + b.pair.basis.x * .91
-		if b.walk.limit(tip).distance_to(tip) > .04:
-			return false
+	if i and not room_for_tail():
+		return false
 	return rng.randf() < (.53 if i else .32)
+
+func room_for_tail() -> bool:
+	var tip = b.walk.pos[1] + b.pair.basis.x * .91
+	return b.walk.limit(tip).distance_to(tip) <= .04
+
+func closing() -> bool:
+	return b.age >= grab_after and b.remaining >= 4. and b.stamina[1] >= 21. and room_for_tail()
+
+func try_grab() -> bool:
+	# A grounded, fresh Rocky can close after a short exchange. Let an
+	# already committed punch, a queued combination or a hop finish first.
+	if actions != [null,null] or not closing() or b.age < b.walk.open_until:
+		return false
+	if b.distance_between > 1.22 or pose_driver.flying():
+		return false
+	if not follow[0].is_empty() or not follow[1].is_empty():
+		return false
+	var pressing = b.walk.initiative == 1 or b.distance_between < 1.045
+	if rng.randf() > (.88 if pressing else .62):
+		grab_after = b.age + rng.randf_range(1.4,2.7)
+		return false
+	grab_after = b.age + rng.randf_range(8.7,12.4)
+	b.motion_layer.next_tie = maxf(b.motion_layer.next_tie,b.age+8.5)
+	stats["clinch/rocky"] = stats.get("clinch/rocky",0)+1
+	pose_driver.tie(b,true)
+	return true
+
+func advance_action(i: int,a,dt: float):
+	a.t += dt * a.speed
+	if a.force > 0. and not a.fired and a.t >= a.load_time:
+		a.fired = true
+		b.audio.cue("swing", b.active_speed, .57 if not a.leg else .83)
+		if i:
+			b.audio.effort(b.active_speed)
+		else:
+			b.secondary.exhale = .76
 
 func tick(dt: float):
 	b.clip_time += dt
 	var w = b.walk
-	if captured and pose_driver.grip_time >= 0.:
+	if pose_driver.grip_time >= 0.:
 		pose_driver.paired_tick(b,dt)
 		return
 	if actions == [null, null]:
-		if b.distance_between < 1.45 and (not captured or not pose_driver.flying()) and b.motion_layer.wants_clinch():
+		if try_grab():
+			return
+		if b.distance_between < 1.45 and not pose_driver.flying() and b.motion_layer.wants_clinch():
+			grab_after = maxf(grab_after,b.age+5.5)
 			if captured:
 				clear_actions()
 				pose_driver.tie(b)
@@ -209,14 +255,7 @@ func tick(dt: float):
 		if a == null:
 			decide(i)
 			continue
-		a.t += dt * a.speed
-		if a.force > 0. and not a.fired and a.t >= a.load_time:
-			a.fired = true
-			b.audio.cue("swing", b.active_speed, .57 if not a.leg else .83)
-			if i:
-				b.audio.effort(b.active_speed)
-			else:
-				b.secondary.exhale = .76
+		advance_action(i,a,dt)
 		if a.t >= a.end:
 			if a.force > 0. and a.result.is_empty():
 				miss(i, a)
@@ -243,12 +282,14 @@ func steer(dt: float):
 		var a = actions[i]
 		var f = axis * (1. if not i else -1.)
 		var target = 1.17 if i else 1.26
+		if i and not a and closing():
+			target = .88
 		if a and a.leg:
 			target = (.965 if captured else 1.105) if i else 1.14
 		elif attacking(i):
 			target = .99 if i else 1.055
 			if captured:
-				target = .89 if i else .99
+				target = .89 if i else .94
 		elif a and a.kind == "withdraw":
 			target = 1.53
 		desired[i] = move_toward(desired[i], target, dt*1.6)
@@ -287,6 +328,8 @@ func pose(dt: float):
 func count_result(a, result: String):
 	var key = a.kind + "/" + result
 	stats[key] = stats.get(key, 0) + 1
+	if pose_driver.driving and a.kind == "hind":
+		stats["clinch/"+result] = stats.get("clinch/"+result,0)+1
 	if trace:
 		print("  %.3f %s %s" % [b.age, a.kind, result])
 

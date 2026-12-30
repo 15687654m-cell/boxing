@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://live_grip.gd"
 ## Body and limbs are solved from the neutral proportions of each skeleton.
 ## Solve both trunks before the eyes, then both guards before contact.
 const UP = Vector3.UP
@@ -9,6 +9,7 @@ var base = [[], []]
 var gloves = [[], []]
 
 func start(b):
+	end_grip()
 	steps.reset(b)
 	for d in b.dynamics:
 		base[d.id].clear()
@@ -98,6 +99,7 @@ func body(b, d, a, dt: float):
 			if a.kind == "uppercut":
 				shift.y += .04*drive - .079*load_up
 				pitch -= .12*drive
+	pitch += grip()*.16
 	d.actor.position = Vector3(-f*b.distance_between*.5 - hip.x, 0., -hip.z)
 	var top = d.pivot(hip, Basis(UP, yaw)*Basis(RIGHT,-pitch*f)*Basis(FORWARD,roll))
 	top.origin += shift
@@ -180,7 +182,11 @@ func arms(b, d, a):
 				goal = goal.lerp(target,drive) + curve*arc
 				d.arms.extra_roll[k] = drive*(.72 if a.line == "up" else -.18)
 			elif not i:
-				goal = goal.lerp(head+fore*.133+out*.152-UP*.07,w)
+				goal = goal.lerp(head+fore*.158+out*.139-UP*.041,w)
+		if not i and (not a or a.kind in ["slip","withdraw","duck"]):
+			goal = goal.lerp(head+fore*(.211 if k else .158)+out*.139-UP*.041,.44)
+		if grip_time >= 0.:
+			goal = grip_goal(b,d,k,goal)
 		goal = shoulder + (goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
 		var elbow = d.arms.elbow_ik(shoulder, goal, pole)
 		d.rig.set_bone_pose_position(j+(1 if i else 2), elbow)

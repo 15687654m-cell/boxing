@@ -48,11 +48,28 @@ func inspect_arm(dyn,side):
 				largest_turn=maxf(largest_turn,rad_to_deg(rotations[key].angle_to(q)))
 			rotations[key]=q
 
+# The current hairstyle permits 58 mm of raw spring travel. Keep the
+# 45 mm regression case as a separate impulse test, including settling.
+func check_spring(travel: float):
+	var spring = preload("res://secondary_motion.gd").new(Vector3.ZERO,2.38,.49,travel,.78)
+	var pose = Transform3D.IDENTITY
+	var peak = 0.
+	for frame in 150:
+		if frame == 1:
+			pose.origin = Vector3(.56,.08,.14)
+		var offset = spring.update(1./60.,pose,4.)
+		peak = maxf(peak,offset.length())
+	verify(peak > .008 and peak <= travel+.00001,"bounded spring travel")
+	verify(spring.value.length() < .00001 and spring.rate.length() < .0001,"returns to rest")
+	print("Spring travel ",travel," peak ",peak)
+
 func run():
 	var game=load("res://Match.tscn").instantiate()
 	root.add_child(game)
 	game.use_manual_clock()
 	game.audio.enabled=false
+	check_spring(.045)
+	check_spring(game.secondary.hair.limit)
 	game.toggle_demo()
 	for f in 2360:
 		game.advance_frame(1./60)
@@ -76,7 +93,8 @@ func run():
 	verify(floor_min>-.001,"glove above mat")
 	verify(largest_turn<14.,"smooth arm rotations")
 	verify(forces.x>.008 and forces.y>.002,"both springs active")
-	verify(forces.x<.0451 and forces.y<.0116,"damped motion")
+	verify(is_equal_approx(game.secondary.hair.limit,.058),"live hair spring configuration")
+	verify(forces.x<=game.secondary.hair.limit+.00001 and forces.y<.0116,"damped motion")
 	game.secondary.chest_response=0
 	game.secondary.hair_response=0
 	game.advance_frame(1./60)

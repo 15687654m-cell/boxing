@@ -3,6 +3,11 @@ extends RefCounted
 ## A missed round kick also recovers through the bent knee. Frames after
 ## the extension in the MMA take continue into an unwanted full spin.
 const KEYS = {
+	# Short setup, the original contact frame and a direct return to guard.
+	"jab": [Vector2(0,9),Vector2(.065,16),Vector2(.183,26),
+		Vector2(.29,37),Vector2(.408,49)],
+	"cross": [Vector2(0,18),Vector2(.10,27),Vector2(.243,39),
+		Vector2(.37,51),Vector2(.493,62)],
 	"teep": [Vector2(0,37), Vector2(.13,48), Vector2(.25,60),
 		Vector2(.37,72), Vector2(.405,74), Vector2(.53,82), Vector2(.74,97)],
 	"roundhouse": [Vector2(0,17),Vector2(.13,25),Vector2(.275,36),
@@ -16,7 +21,7 @@ const KEYS = {
 	"rake": [Vector2(0,77),Vector2(.14,85),Vector2(.23,92),
 		Vector2(.30,95),Vector2(.37,101),Vector2(.54,116)]
 }
-const CONTACT = {"teep":.37,"roundhouse":.405,"hind":.54,"paw":.21,"rake":.30}
+const CONTACT = {"jab":.183,"cross":.243,"teep":.37,"roundhouse":.405,"hind":.54,"paw":.21,"rake":.30}
 
 static func set_timing(a):
 	if KEYS.has(a.kind):

@@ -123,6 +123,48 @@ func ordinary():
 	game.advance_frame(1.)
 	verify(game.demo and game.practice and not c.active, "dedicated choreography stays separate")
 
+func clinch():
+	setup(1.035)
+	var c = game.combat
+	var p = c.pose_driver
+	game.age = 6.
+	game.walk.open_until = 0.
+	game.walk.initiative = 1
+	c.grab_after = 0.
+	game.stamina[1] = 12.
+	verify(not c.try_grab(), "winded animal cannot force a catch")
+	game.stamina[1] = 95.
+	var serial = game.contacts.serial
+	var score = game.hits[1]
+	var lift = 0.
+	var contact = false
+	var paused = false
+	# Both action clocks are free. Let the AI pick the entry.
+	for tick in 480:
+		game.advance_frame(1./60.)
+		if p.driving:
+			var a = c.actions[1]
+			verify(c.actions[0] == null and a.kind == "hind" and p.grip() > .97, "one held kick")
+			if not paused:
+				var prior = [p.grip_time,a.t]
+				game.toggle_play()
+				game.advance_frame(.16)
+				game.toggle_play()
+				verify(prior == [p.grip_time,a.t], "pause holds both clocks")
+				paused = true
+			if absf(a.t-a.peak) < .035:
+				lift = maxf(lift,minf(joint(1,71).y,joint(1,83).y))
+				verify(joint(1,113).y < .11,"tail planted in clinch")
+			if a.result in ["hit","guard"]:
+				contact = true
+		elif paused and p.grip_time < 0.:
+			break
+	verify(game.motion_layer.lead == 1 and c.stats.get("clinch/rocky",0) == 1, "Rocky initiates")
+	verify(contact and lift > .60 and game.contacts.serial == serial+1,"one swept contact")
+	verify(game.hits[1]-score == c.stats.get("clinch/hit",0),"guard cannot score")
+	verify(p.grip_time < 0. and not p.driving and not c.try_grab(),"release and cooldown")
+	print("Clinch ",c.stats," lift ",lift," age ",game.age," released ",p.grip_time," next ",c.grab_after)
+
 func rules():
 	setup(1.11)
 	var c = game.combat
@@ -159,6 +201,7 @@ func run():
 		kick(kind, 1.075)
 		kick(kind, 2.85)
 	ordinary()
+	clinch()
 	rules()
 	game.queue_free()
 	await process_frame
