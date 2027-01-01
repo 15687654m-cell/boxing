@@ -98,3 +98,42 @@ jobs:
 
       - name: Verify Shiho personality reactions
         run: bash scripts/run-godot-check.sh res://check_shiho_personality.gd
+
+  regression:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [combat, motion, presentation]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" --version
+
+      - name: Import project resources and reject GDScript warnings
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --editor --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+          if grep -E 'GDScript::reload:.*(UNUSED_PARAMETER|SHADOWED_GLOBAL_IDENTIFIER|INTEGER_DIVISION|SHADOWED_VARIABLE_BASE_CLASS|UNUSED_VARIABLE|CONFUSABLE_LOCAL_DECLARATION|SHADOWED_VARIABLE|INCOMPATIBLE_TERNARY)|SCRIPT ERROR: (Parse Error|Compile Error)|ERROR: Failed to load script' "$RUNNER_TEMP/godot-import.log"; then
+            echo "GDScript warnings remain after import."
+            exit 1
+          fi
+
+      - name: Check gameplay, animation and presentation
+        run: bash scripts/regression.sh "${{ matrix.group }}"
