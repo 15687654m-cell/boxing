@@ -1,6 +1,6 @@
 extends SceneTree
 ## Only the application resource is installed. No FBX, BVH or JSON in res://.
-const Takes = preload("res://fight_takes.gd")
+const Takes = preload("res://src/animation/capture/fight_takes.gd")
 
 func _initialize():
 	var args = OS.get_cmdline_user_args()

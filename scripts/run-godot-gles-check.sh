@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-target="${1:?Usage: run-godot-gles-check.sh res://check_texture_gles.gd}"
+target="${1:?Usage: run-godot-gles-check.sh res://tests/check_texture_gles.gd}"
 safe_name="$(basename "$target" .gd)"
 log_file="${RUNNER_TEMP:-/tmp}/godot-gles-${safe_name}.log"
 

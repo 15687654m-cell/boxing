@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   headless-tests:
@@ -54,50 +54,35 @@ jobs:
             echo "Boxer glove texture repair did not complete."
             exit 1
           fi
-          if [[ -n "$(git status --porcelain -- Boxer.scn)" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add Boxer.scn
-              git commit -m "Repair empty glove leather texture in Boxer scene [skip ci]"
-              git push origin "HEAD:${GITHUB_REF_NAME}"
-            else
-              echo "Repaired Boxer.scn in the pull-request test workspace."
-            fi
-          fi
-
       - name: Verify texture assets with Compatibility GLES3 renderer
-        run: bash scripts/run-godot-gles-check.sh res://check_texture_gles.gd
+        run: bash scripts/run-godot-gles-check.sh res://tests/check_texture_gles.gd
 
       - name: Verify anime hair attachment and OBJ winding
-        run: bash scripts/run-godot-check.sh res://check_anime_hair.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_anime_hair.gd
 
       - name: Verify rooftop replacement and boxer outfit
-        run: bash scripts/run-godot-check.sh res://check_new_ring.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_new_ring.gd
 
       - name: Verify classic decision sequence
-        run: bash scripts/run-godot-check.sh res://check_brain.gd
-
-      - name: Verify fighter styles
-        run: bash scripts/run-godot-check.sh res://check_styles.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_brain.gd
 
       - name: Verify ring movement and corner steering
-        run: bash scripts/run-godot-check.sh res://check_ring.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_ring.gd
 
       - name: Verify break seating and rest poses
-        run: bash scripts/run-godot-check.sh res://check_corner.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_corner.gd
 
       - name: Verify Shiho chest motion
-        run: bash scripts/run-godot-check.sh res://check_tissue.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_tissue.gd
 
       - name: Verify clinch contacts
-        run: bash scripts/run-godot-check.sh res://check_clinch.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_clinch.gd
 
       - name: Verify recovery decay for both fighters
-        run: bash scripts/run-godot-check.sh res://check_recovery.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_recovery.gd
 
       - name: Verify Shiho personality reactions
-        run: bash scripts/run-godot-check.sh res://check_shiho_personality.gd
+        run: bash scripts/run-godot-check.sh res://tests/check_shiho_personality.gd
 
   regression:
     permissions:
@@ -107,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [combat, motion, presentation]
+        group: [combat, motion, presentation, match, kicks, boxing, styles, video]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -136,4 +121,20 @@ jobs:
           fi
 
       - name: Check gameplay, animation and presentation
+        if: matrix.group != 'video'
         run: bash scripts/regression.sh "${{ matrix.group }}"
+
+      - name: Record gameplay in Godot
+        if: matrix.group == 'video'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
+          bash scripts/record-fixes.sh
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.group == 'video'
+        with:
+          name: boxing-replay
+          path: ${{ runner.temp }}/Boxing_Replay.mp4
+          if-no-files-found: error
+          retention-days: 7
