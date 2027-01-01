@@ -11,6 +11,7 @@ var gloves = [[], []]
 func start(b):
 	end_grip()
 	steps.reset(b)
+	rocky_motion.reset()
 	for d in b.dynamics:
 		base[d.id].clear()
 		for j in d.rig.get_bone_count():
@@ -49,6 +50,11 @@ func body(b, d, a, dt: float):
 	var pitch = .046*tired
 	var yaw = .049*sin(rhythm+.54)
 	if i:
+		rocky_motion.update(b,dt,steps.flight if flying() else 0.,steps.gather)
+		shift += rocky_motion.shift
+		pitch += rocky_motion.pitch
+		roll += rocky_motion.lean.z
+		yaw += rocky_motion.yaw
 		shift.y += rise + .021*sin(rhythm)
 		pitch += .032*sin(rhythm) - .59*rise
 	else:
@@ -110,7 +116,7 @@ func body(b, d, a, dt: float):
 	for k in 2:
 		d.move_bones(d.left_arm if k else d.right_arm, top)
 	if i:
-		steps.animal(b, d, a, shift, rise)
+		steps.animal(b, d, a, shift, rise, rocky_motion.counterweight)
 	else:
 		steps.human(b, d, a, dt, shift)
 	var pelvis = d.pivot(hip, Basis(UP,.46*yaw))
@@ -185,6 +191,8 @@ func arms(b, d, a):
 				goal = goal.lerp(head+fore*.158+out*.139-UP*.041,w)
 		if not i and (not a or a.kind in ["slip","withdraw","duck"]):
 			goal = goal.lerp(head+fore*(.211 if k else .158)+out*.139-UP*.041,.44)
+		if i:
+			goal = rocky_motion.paw(shoulder,goal,k,a)
 		if grip_time >= 0.:
 			goal = grip_goal(b,d,k,goal)
 		goal = shoulder + (goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)

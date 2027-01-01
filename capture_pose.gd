@@ -35,6 +35,7 @@ var tail_pin := Vector3.INF
 var used := {}
 
 func reset_contacts():
+	rocky_motion.reset()
 	airborne = false
 	hop_time = 0.
 	hop_length = 0.
@@ -282,6 +283,10 @@ func body(b,d,dt: float):
 				shift.y += .093*smoothstep(.02,punch.peak,punch.t)*(1.-smoothstep(punch.peak,punch.end,punch.t))
 	else:
 		shift.x = -clampf(r[0].x,-.10,.10)
+		# Preserve the recorded crouch and flight. Use the same response
+		# to the ring velocity and landing impulse as procedural footwork.
+		rocky_motion.update(b,dt,hop_length*.59 if airborne else 0.,0.)
+		shift += rocky_motion.shift
 		var swat = b.combat.actions[1]
 		if swat and swat.kind in ["rake","paw"]:
 			# Preserve the forward shoulder of the source across its short reach.
@@ -316,6 +321,8 @@ func body(b,d,dt: float):
 			support_foot = Vector3.INF
 	var goal = frame(axis(r[1],f),axis(r[2],f))
 	var turn = goal * frame(spine,chest-other).inverse()
+	if i:
+		turn = Basis.from_euler(Vector3(rocky_motion.lean.z,rocky_motion.yaw,rocky_motion.pitch))*turn
 	var top = d.pivot(hip,turn)
 	top.origin += shift
 	var pelvis = d.pivot(hip,frame(UP,axis(r[4],f))*frame(UP,width).inverse())
@@ -473,7 +480,8 @@ func tail(b,d,shift: Vector3):
 		var dir = rows[1][17+k].lerp(rows[1][mini(21,18+k)],u-k)
 		var length = n[j].origin.distance_to(n[j-1].origin)
 		lengths.append(length)
-		chain.append(chain[-1]+axis(dir,-1.).normalized()*length)
+		var bend = rocky_motion.counterweight*((2.*(j-93)-1.)/400.)
+		chain.append(chain[-1]+axis(dir,-1.).normalized()*length+bend)
 	# Plant before both hind feet lift. Project the capture onto the
 	# measured target chain, retaining the full length of every link.
 	var a = b.combat.actions[1]
@@ -552,6 +560,11 @@ func arms(b,d):
 			var pole = upper.lerp(Vector3(.13,-1.,.28*sign_side),tight*.64)
 			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
 			elbow = d.arms.elbow_ik(shoulder,goal,pole)
+		else:
+			var paw = rocky_motion.paw(shoulder,goal,k,b.combat.actions[1])
+			goal = goal.lerp(paw,.64)
+			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)
+			elbow = d.arms.elbow_ik(shoulder,goal,upper)
 		if grip_time >= 0.:
 			goal = grip_goal(b,d,k,goal)
 			goal = shoulder+(goal-shoulder).limit_length(d.arms.length_a+d.arms.length_b-.003)

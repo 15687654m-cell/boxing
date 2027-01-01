@@ -7,6 +7,7 @@ var takeoff = []
 var landing = []
 var flight := 0.
 var airborne := 0.
+var gather := 0.
 var cooldown := 0.
 var landings := 0
 var pin := Vector3.ZERO
@@ -17,6 +18,7 @@ func reset(b):
 	b.boxing.feet[0].reset()
 	paws.clear()
 	airborne = 0.
+	gather = 0.
 	flight = 0.
 	cooldown = 0.
 	landings = 0
@@ -92,6 +94,7 @@ func bound(b, a, dt: float) -> float:
 		goals.append(w.limit(w.pos[1] - forward*(.102 if k else .179) + across*.17*side))
 	if paws.is_empty():
 		paws = goals.duplicate()
+	gather = 0.
 	cooldown -= dt
 	if airborne > 0.:
 		airborne = maxf(0., airborne-dt)
@@ -107,11 +110,16 @@ func bound(b, a, dt: float) -> float:
 			cooldown = .112
 			b.audio.footstep(1, maxf(.53, w.delta[1].length()), b.active_speed)
 		return .5*9.81*airborne*(flight-airborne)
-	if b.combat.pose_driver.grip_time >= 0.:
+	if a and a.leg:
+		# Replant below the new hips after a held kick. Change the landing
+		# sockets only while the rear feet are completely folded off the mat.
+		if a.weight() > .99:
+			paws = goals.duplicate()
 		return 0.
-	if (a and a.leg) or cooldown > .0:
-		return -.05*sin(PI*clampf(cooldown/.112, 0., 1.))
+	if b.combat.pose_driver.grip_time >= 0. or cooldown > 0.:
+		return 0.
 	var error = maxf(goals[0].distance_to(paws[0]), goals[1].distance_to(paws[1]))
+	gather = smoothstep(.032,.118,error)
 	if error > .102 and (not a or a.force == 0. or error > .245):
 		flight = .171 + .079*minf(1., w.delta[1].length())
 		airborne = flight
@@ -121,25 +129,32 @@ func bound(b, a, dt: float) -> float:
 			landing[k] = w.limit(goals[k] + w.delta[1]*flight)
 	return 0.
 
-func animal(b, d, a, shift: Vector3, rise: float):
+func animal(b, d, a, shift: Vector3, rise: float, counterweight: Vector3):
 	var frame = d.rig.global_transform
 	var back = frame.affine_inverse()
-	var lift = a.weight() if a and a.leg else 0.
+	# Tip down, then lift both hocks. The same sequence reverses on recovery,
+	# including when a strike is interrupted before it can fire.
+	var load_weight = a.weight() if a and a.leg else 0.
+	var support = smoothstep(0.,.34,load_weight)
+	var lift = smoothstep(.34,1.,load_weight)
 	var drive = a.extension() if a and a.leg else 0.
-	var support = smoothstep(.02, .72, lift)
-	if lift > 0. and not pinned:
+	if support > 0. and not pinned:
 		pin = b.walk.pos[1] + b.pair.basis.x*.91 + UP*.062
 		pinned = true
-	if lift <= 0.:
+	if support <= 0.:
 		pinned = false
 	for k in 2:
 		var side = 1. if not k else -1.
 		var j = 69+12*k
 		var thigh = d.rig.get_bone_pose_position(j)+shift
 		var goal = back*(paws[k]+UP*((.192 if not k else .157)+maxf(0.,rise)*1.31))
-		var tuck = thigh+Vector3(.034,-.427,-.037*side)
+		var tuck = thigh+Vector3(-.052,-.359,-.037*side)
 		var target = thigh+Vector3(-.83,.123,.059*side)
 		goal = goal.lerp(tuck,lift).lerp(target,drive)
-		var pole = Vector3(-.71, .87*lift, -.175*side)
-		plant(d, j, shift, goal, pole, -.34*lift-.76*drive, 0.)
-	tail.tail(d, shift, b.age, support, back*pin)
+		# Fold both long feet under the hips on a bound, then open them
+		# together for touchdown. The ground anchors stay in world space.
+		var fold = maxf(0.,rise)*4.
+		goal.x += .13*fold
+		var pole = Vector3(-.71, .87*lift+.37*fold, -.175*side)
+		plant(d, j, shift, goal, pole, -.34*lift-.76*drive+.43*fold, 0.)
+	tail.tail(d, shift, b.age, support, back*pin, counterweight)

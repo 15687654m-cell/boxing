@@ -7,17 +7,19 @@ const PUSH=2
 const LENGTH=3.92
 const CONTACT=2.19
 const UP=Vector3.UP
+const RockyMotion=preload("res://rocky_motion.gd")
 var style=0
 
 # Seconds, hip X, hip height, trunk pitch about the positive Z axis.
 # The two animals reach up before leaning away from each other.
 const ROCKY = [
-	[0.00,.936,.852,.00], [.34,.926,.790,.13], [.49,.740,.931,-.14],
-	[.65,.568,.821,.13], [.85,.532,.960,-.08], [1.12,.481,.929,.04],
-	[1.36,.536,.882,-.13], [1.61,.457,.955,.02], [1.84,.510,.904,-.09],
+	[0.00,.936,.852,.00], [.26,.947,.773,.21], [.35,.911,.852,.12],
+	[.50,.740,.962,-.09], [.65,.568,.852,.12], [.72,.557,.801,.19],
+	[.92,.516,.965,-.08], [1.12,.481,.929,.04], [1.36,.555,.868,-.21],
+	[1.61,.457,.955,.09], [1.84,.510,.904,-.09],
 	[2.05,.525,.803,-.22], [2.19,.565,.791,-.365], [2.33,.504,.763,-.57],
 	[2.51,.608,.820,-.36], [2.71,.692,.760,.05], [2.84,.708,.836,.08],
-	[3.00,.853,.953,-.15], [3.15,.975,.774,.10], [3.38,.965,.889,-.14],
+	[3.00,.853,.946,-.15], [3.15,.975,.836,.08], [3.23,.993,.775,.19], [3.43,.965,.889,-.14],
 	[3.67,.921,.829,.03], [3.92,.938,.852,.00]
 ]
 const SHIHO = [
@@ -68,13 +70,18 @@ func sounds():
 	notes.append([3.15,"hop"])
 	return notes
 
+# Paired bounds in the Rocky drill use the same gravity as live footwork.
+func bound_height(t):
+	var elapsed=clampf(t-.35 if t<2. else t-2.85,0.,.30)
+	return .5*RockyMotion.GRAVITY*elapsed*(.30-elapsed)
+
 func ankle(i,k,t):
 	var side=1. if not k else -1.
 	if i:
 		var enter=smoothstep(.35,.65,t)
 		var leave=smoothstep(2.85,3.15,t)
-		var lift=.151*sin(PI*enter)+.145*sin(PI*leave)
-		var at=1.083-.422*enter+.425*leave+side*.065
+		var lift=bound_height(t)
+		var at=1.083-.422*enter+.425*leave+side*.065+.43*lift
 		var base=Vector3(at,.169+lift,-side*.177)
 		if style==PUSH and t>=1.90 and t<=2.66:
 			var leg=track(HOCK,t)
@@ -123,7 +130,7 @@ func support_arc(pos,lengths,end,hold):
 		var s=inverse_lerp(distance[n-1],distance[n],at)
 		pos[j]=pos[j].lerp(shape[n-1].lerp(shape[n],s),hold)
 
-func tail(d,shift,t,load_weight=-1.,pivot_point=Vector3.ZERO):
+func tail(d,shift,t,load_weight=-1.,pivot_point=Vector3.ZERO,counterweight=Vector3.ZERO):
 	var rig=d.rig
 	var hold=pulse(t,1.73,1.988,2.50,2.815) if style==PUSH else 0.
 	if load_weight>=0.:hold=load_weight
@@ -134,7 +141,7 @@ func tail(d,shift,t,load_weight=-1.,pivot_point=Vector3.ZERO):
 	for j in range(93,114):
 		var raw=rig.get_bone_pose_position(j)
 		var u=(j-93)/20.
-		var p=raw+shift*(1.-.85*u)
+		var p=raw+shift*(1.-.85*u)+counterweight*u*u
 		p.z+=.061*u*u*sin(5.*t-3.1*u)
 		p.y=maxf(.062,p.y-.062*hold*sin(u*PI))
 		if j>93:lengths.append(raw.distance_to(old[-1]))
@@ -182,7 +189,7 @@ func body(d,t):
 			var turn=Basis(Vector3.BACK,track(HOCK,t).z)
 			d.move_bones(range(j+2,j+12),d.pivot(rig.get_bone_pose_position(j+2),turn))
 	rig.set_bone_pose_position(d.hip,hip+shift)
-	if i:tail(d,shift,t)
+	if i:tail(d,shift,t,-1.,Vector3.ZERO,UP*bound_height(t))
 
 func hands(d,foe,layer,t):
 	var i=d.id
@@ -198,15 +205,14 @@ func hands(d,foe,layer,t):
 			# then both stay on the upper arms through the push.
 			var lag=.125 if not k else 0.
 			var reach=pulse(t,.405+lag,.826+lag,2.19+lag,2.67+lag)
-			var swipe=pulse(t,.844+lag,1.045+lag,1.196+lag,1.437+lag)
-			var regrip=pulse(t,1.27+lag,1.436+lag,1.53+lag,1.771+lag)
+			var post=RockyMotion.grip_offset(k,t-.545)
 			var drop=.391+.052*sin(6.7*t+.82*k)
 			var rest=own+Vector3(-.283,-drop,side*.061)
 			var shield_clear=pulse(t,1.81,1.975,2.095,2.2) if style==PUSH else 0.
-			var hold=other+Vector3(.095+.115*regrip,.037+.161*swipe-.121*regrip,side*(.181+.058*swipe+.059*shield_clear))
+			var hold=other+post+Vector3(.012,.036,side*(.112+.059*shield_clear))
 			goal=rest.lerp(hold,reach)
 			pole.y+=.75*reach
-			d.arms.extra_roll[k]=(.37+.39*reach-.32*swipe)*w
+			d.arms.extra_roll[k]=(.37+.39*reach-1.6*post.y)*w
 		else:
 			var cover=pulse(t,.54,.88,2.31,2.72)
 			var shield=pulse(t,1.87,2.138,2.33,2.61) if style==PUSH else 0.
