@@ -34,22 +34,21 @@ func plant(d, j: int, shift: Vector3, ankle: Vector3, pole: Vector3, angle: floa
 	var turn = Basis(UP, swivel) * Basis(Vector3.BACK, angle)
 	d.move_bones(range(j+2, j+12 if d.id else j+3), d.pivot(rig.get_bone_pose_position(j+2), turn))
 
-# Capture the shoe actually on screen. The walking planner can still be
-# halfway through a transfer when an attack interrupts it.
+# Pin the shoe at launch, before pose_body resets the actor transform.
+func pin_support(d,a):
+	kicking=a
+	pivot_foot=d.rig.global_transform*d.rig.get_bone_pose_position(5+6*(1-a.side))
+	pivot_foot.y=.12
+
 func support(d, a, shift: Vector3) -> Vector3:
 	if not a or not a.leg:
 		kicking = null
 		pivot_foot = Vector3.INF
 		return shift
+	if kicking != a:
+		pin_support(d,a)
 	var j = 3+6*(1-a.side)
 	var rig = d.rig
-	if kicking != a:
-		kicking = a
-		var shoe = rig.get_bone_pose_position(j+2)
-		if d.shown_pose.size()>j+2:
-			shoe = d.shown_pose[j+2].origin
-		pivot_foot = rig.global_transform*shoe
-		pivot_foot.y = .12
 	var thigh = rig.get_bone_pose_position(j)
 	var knee = rig.get_bone_pose_position(j+1)
 	var reach = thigh.distance_to(knee)+knee.distance_to(rig.get_bone_pose_position(j+2))
@@ -80,10 +79,12 @@ func human(b, d, a, dt: float, shift: Vector3):
 	if foot < 0 or not step.valid:
 		step._step_feet(goals, forward, across, dt)
 		if step.last_foot >= 0:
+			d.steps.lock_count += 1
 			b.walk.steps += 1
 			b.audio.footstep(0, b.walk.delta[0].length(), b.active_speed)
 	else:
 		step.swing = -1
+		step.take_weight = 0.
 		step.queued = -1
 		step.planted[1-foot] = pivot_foot.slide(UP)
 	for k in 2:
@@ -92,7 +93,10 @@ func human(b, d, a, dt: float, shift: Vector3):
 		var leg = d.rig.get_bone_pose_position(j) + shift
 		var height = .12
 		if step.swing == k:
-			height += .045*sin(PI*step.u)
+			# Keep the sampled stride and any synchronized arm motion in
+			# phase with the planted foot in live combat, too.
+			step.recorded_lift()
+			height += .045*step.take_weight
 		var goal = back*(step.planted[k]+UP*height)
 		var pole = Vector3(.74, 0., side*.26)
 		var pitch = 0.
@@ -143,6 +147,7 @@ func bound(b, a, dt: float) -> float:
 		if airborne <= 0.:
 			w.steps += 1
 			landings += 1
+			b.dynamics[1].steps.lock_count += 1
 			cooldown = .112
 			b.audio.footstep(1, maxf(.53, w.delta[1].length()), b.active_speed)
 		return .5*9.81*airborne*(flight-airborne)

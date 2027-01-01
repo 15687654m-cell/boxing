@@ -437,7 +437,7 @@ func check_rig_lengths(game):
 	for phase in ["live", "clinch", "break", "down"]:
 		verify(phases.has(phase), "sampled Rapi in " + phase)
 	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
-	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
+	verify(max_cuff < 0.0005, "wrists stay in glove cuffs")
 	verify(max_soft > 0.001 and max_soft < 0.05, "supported chest motion within range")
 	verify(max_pressure > .01, "visible compression during the match")
 	print("RAPI PRESSURE — peak combined weight ", max_pressure, " front / side contacts ", max_contact)

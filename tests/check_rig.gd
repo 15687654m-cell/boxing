@@ -7,6 +7,7 @@ var worst_wrist=0.
 var max_turn=0.
 var max_offset=0.
 var samples=0
+var finger_samples=0
 
 func verify(ok:bool,label:String):
 	if ok:return
@@ -26,11 +27,31 @@ func inspect(d,side):
 	verify(end.is_finite() and glove.is_finite(),"finite arm")
 	worst_wrist=maxf(worst_wrist,end.distance_to(cuff))
 	if not d.id:
-		var skin=b.secondary.transfer.rig
+		var skin=b.get_node("Rapi").body_rig
 		var joint=skin.find_bone("DEF-"+("Left" if side else "Right")+" wrist")
 		var actual=skin.transform*skin.get_bone_global_pose(joint).origin
 		worst_wrist=maxf(worst_wrist,actual.distance_to(cuff))
 	samples+=1
+
+func inspect_fingers(model):
+	var mesh=model.body.mesh
+	var rig=model.body_rig
+	for label in ["Left","Right"]:
+		var joint=rig.find_bone("DEF-"+label+" wrist")
+		var rest=rig.get_bone_rest(joint).origin
+		var axis=Vector3.RIGHT if label=="Left" else Vector3.LEFT
+		var count=0
+		for s in mesh.get_surface_count():
+			var arrays=mesh.surface_get_arrays(s)
+			for i in arrays[Mesh.ARRAY_VERTEX].size():
+				for j in range(i*4,i*4+4):
+					if arrays[Mesh.ARRAY_BONES][j]!=joint or arrays[Mesh.ARRAY_WEIGHTS][j]<.9:continue
+					var delta=arrays[Mesh.ARRAY_VERTEX][i]-rest
+					if delta.dot(axis)<.02:continue
+					verify(delta.dot(axis)<.056 and delta.slide(axis).length()<.026,"finger inside padding")
+					count+=1
+		verify(count>0,"skinned fist "+label)
+		finger_samples+=count
 
 func run():
 	b=load("res://scenes/Match.tscn").instantiate()
@@ -39,6 +60,8 @@ func run():
 	b.use_manual_clock()
 	b.audio.enabled=false
 	await process_frame
+	inspect_fingers(b.get_node("Rapi"))
+	print("Fingers under padding ",finger_samples)
 	b.start_round()
 	b.advance_frame(1.)
 	b.combat.clear_actions()
@@ -62,6 +85,7 @@ func run():
 		previous=orientation
 		for fraction in [.25,.5,.75]:
 			b._blend_pose_snapshots(fraction)
+			b.get_node("Rapi").pose_body()
 			for d in b.dynamics:
 				for side in 2:inspect(d,side)
 			b._restore_pose_snapshots()

@@ -118,6 +118,34 @@ func _skin_coordinates(arrays: Array):
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV2] = coords
 
+# RAP3 binds the open fingers to a single wrist. Fold the fingertips
+# into the padded shell once in bind space. Preserve the forearm, the
+# seam at the wrist and the original vertex count, indices and weights.
+func _close_hands(arrays: Array, skeleton: Skeleton3D):
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var links: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	for label in ["Left", "Right"]:
+		var joint := skeleton.find_bone("DEF-" + label + " wrist")
+		if joint < 0:continue
+		var root_point := skeleton.get_bone_rest(joint).origin
+		var finger_axis := Vector3.RIGHT if label == "Left" else Vector3.LEFT
+		for i in points.size():
+			var delta := points[i] - root_point
+			var reach := delta.dot(finger_axis)
+			if reach <= 0.:continue
+			var influence := 0.
+			for j in range(4*i,4*i+4):
+				if links[j] == joint:influence += weights[j]
+			if influence <= 0.:continue
+			var bend := smoothstep(.016,.075,reach)
+			var knuckle := minf(reach,.043) - .019*bend
+			var radial := delta.slide(finger_axis).limit_length(.017)
+			radial = radial.lerp(Vector3.DOWN*.009,bend*.58)
+			var closed := root_point + finger_axis*knuckle + radial
+			points[i] = points[i].lerp(closed,smoothstep(0.,.019,reach)*minf(1.,influence*2.))
+	arrays[Mesh.ARRAY_VERTEX] = points
+
 # The BIN stores the swimsuit as one surface of the same mesh as the hair
 # and body. Split the surfaces once and share the original skin and binds.
 func attach(parent, mesh, skin, title):
@@ -130,6 +158,7 @@ func attach(parent, mesh, skin, title):
 		var dest := kit if mat == fabric else figure
 		var arrays: Array = mesh.surface_get_arrays(i)
 		if mat is ShaderMaterial:
+			_close_hands(arrays,parent)
 			_skin_normals(arrays)
 			_skin_coordinates(arrays)
 		ChestMesh.add_surface(dest, arrays, parent, mat is ShaderMaterial or mat == fabric)

@@ -61,7 +61,7 @@ func run():
 			var joint=sk.find_bone("DEF-"+("Left" if i else "Right")+" wrist")
 			var glove=game.dynamics[0].hands[i]
 			var target=glove.position-glove.basis.y.normalized()*.098
-			worst=maxf(worst,target.distance_to(sk.transform*sk.get_bone_global_pose(joint).origin))
+			worst=maxf(worst,target.distance_to(sk.get_bone_global_pose(joint).origin))
 		if j%8==0:
 			for n in sk.get_bone_count():
 				verify(sk.get_bone_global_pose(n).is_finite(),"finite skeleton")

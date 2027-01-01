@@ -109,9 +109,9 @@ func body(b, d, a, dt: float):
 				shift.y += .04*drive - .079*load_up
 				pitch -= .12*drive
 	pitch += grip()*.16
+	d.actor.position = Vector3(-f*b.distance_between*.5 - hip.x, 0., -hip.z)
 	if not i:
 		shift = steps.support(d,a,shift)
-	d.actor.position = Vector3(-f*b.distance_between*.5 - hip.x, 0., -hip.z)
 	var top = d.pivot(hip, Basis(UP, yaw)*Basis(RIGHT,-pitch*f)*Basis(FORWARD,roll))
 	top.origin += shift
 	var neck = rig.get_bone_pose_position(d.skull) - UP*.12

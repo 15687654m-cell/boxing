@@ -105,16 +105,16 @@ func arm(side: int, glove: Transform3D):
 	var axes=glove.basis.orthonormalized()
 	var shoulder=motion.get_bone_pose_position(src+3)
 	var elbow=motion.get_bone_pose_position(src+5)
-	# The skinned boxer has a non-uniformly scaled Rigify node.
-	# Convert the contact point, including its cuff offset, into rig space.
-	var wrist=rig.transform.affine_inverse()*(glove.origin-axes.y*.098)
+	# The active RAP3 rig reads these positions in actor space.
+	# The node scale belongs only to the hidden legacy skin.
+	var wrist=glove.origin-axes.y*.098
 	var upper=segment(chain[2],shoulder,elbow)
 	var fore=segment(chain[3],elbow,wrist)
 	place(group[2],upper)
 	place(group[3],fore)
 	if side:place(joints["DEF-o_syusyu"],fore)
 	var s=1. if side else -1.
-	var hand=Basis(axes.z,.42*s)*Basis(axes.y*s,-axes.x*s,axes.z)
+	var hand=Basis(axes.y*s,-axes.x*s,axes.z)
 	place(bone[5],at_point(hand,rest[bone[5]].origin,wrist))
 
 func update(soft,middle,swing,trail,breath,sight,gaze,dt):

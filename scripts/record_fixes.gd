@@ -37,15 +37,15 @@ func setup(gap:float):
 
 func position_camera(section:int,progress:float):
 	var camera=game.camera
-	var focus=Vector3(0.,1.30,0.)
-	var offset=Vector3(.32-.58*progress,.16,2.52)
+	var focus=Vector3(0.,1.355,0.)
+	var offset=Vector3(.32-.58*progress,.16,2.40)
 	camera.fov=31.
 	match section:
 		1:
-			offset=Vector3(-.72+.35*progress,.19,-2.36)
+			offset=Vector3(-.61+.35*progress,.19,-2.30)
 		2:
-			focus=Vector3(.30,1.52,0.)
-			offset=Vector3(-.71+.28*progress,.07,1.76)
+			focus=Vector3(.34,1.55,0.)
+			offset=Vector3(-.61+.28*progress,.07,1.62)
 		3:
 			focus=Vector3(0.,.99,0.)
 			offset=Vector3(.6-progress*.9,.20,4.52)
@@ -64,9 +64,9 @@ func run():
 	game.use_manual_clock()
 	game.audio.enabled=false
 	game.kit.boxer_kicks=true
-	game.kit.quality=1
+	game.kit.quality=2
 	game.lighting.adjust(game)
-	root.msaa_3d=Viewport.MSAA_DISABLED
+	root.msaa_3d=Viewport.MSAA_2X
 	root.scaling_3d_scale=1.
 	for light in game.find_children("*","Light3D",true,false):light.shadow_enabled=false
 	await process_frame

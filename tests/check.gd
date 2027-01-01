@@ -34,7 +34,10 @@ func run():
 			if mesh is MeshInstance3D:
 				var mat = mesh.get_active_material(0)
 				if mat is ShaderMaterial:
-					check(mat.get_shader_parameter("atlas") is Texture2D,"texture "+mesh.name)
+					if mesh.name=="AnimeShortHair":
+						check(mat.shader!=null and mat.get_shader_parameter("head_size") is Vector3,"procedural hair material")
+					else:
+						check(mat.get_shader_parameter("atlas") is Texture2D,"texture "+mesh.name)
 				else:
 					check(mat is StandardMaterial3D and mat.albedo_texture is Texture2D and mat.albedo_texture.get_width()>128,"texture "+mesh.name)
 		var material = actor.get_node("LeftGlove/Leather").get_active_material(0)
@@ -108,7 +111,12 @@ func run():
 			count+=1
 			if count%60==0:
 				if b.phase=="clinch":
-					var expected=lerpf(b.previous_gap,1.82,smoothstep(0.,.35,b.phase_time))-1.21*b.motion_layer.lock
+					var roo=b.motion_layer.clinch.roo
+					var t=b.phase_time
+					var expected=lerpf(b.previous_gap,1.82,smoothstep(0.,.39,t))-1.05*b.motion_layer.lock
+					if roo.style:
+						var gap=roo.hips(1,t).x-roo.hips(0,t).x
+						expected=lerpf(b.previous_gap,gap,smoothstep(0.,.31,t))
 					check(absf(b.distance_between-expected)<.01 and b.distance_between>.60,"clinch spacing")
 				elif b.combat.active:
 					var minimum=.869 if b.combat.captured else .955

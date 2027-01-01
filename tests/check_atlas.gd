@@ -37,9 +37,9 @@ func go():
 	b.hud.select_view(3)
 	var before=c.basis
 	c.drag(Vector2(170.,-30.))
-	for k in 20:c.fly(.025,Vector3(.4,.6,-1.),false)
+	for k in 20:c.fly(.025,Vector3(.4,.6,-1.),false,b)
 	verify(c.position.distance_to(start)>.6 and not c.basis.is_equal_approx(before),"fly, pitch, yaw")
-	c.fly(.04,Vector3(1.,0.,0.),true)
+	c.fly(.04,Vector3(1.,0.,0.),true,b)
 	verify(c.velocity.length()>2.2 and b.paused and b.phase_time==0.,"fly on pause")
 	b.hud.select_view(0)
 	b.toggle_play()

@@ -75,6 +75,8 @@ func start(i: int, kind: String, k: int):
 			a.force *= KICKBOXING_STRAIGHT_IMPULSE if b.kit.boxer_kicks else BOXING_STRAIGHT_IMPULSE
 	if captured:
 		pose_driver.configure(i,a)
+	elif not i and a.leg:
+		pose_driver.steps.pin_support(b.dynamics[i],a)
 	actions[i] = a
 	replied[1-i] = false
 	b.stamina[i] = maxf(0., b.stamina[i] - a.effort)
