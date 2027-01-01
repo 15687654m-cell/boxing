@@ -2,6 +2,8 @@
 extends Node3D
 ## Independent follow-through for hair and the supported chest.
 ## The visible character uses only the author’s original deform rig and facial targets.
+signal tissue_advanced(dt: float)
+signal tissue_reset
 const Spring = preload("res://secondary_motion.gd")
 @export_range(0.0,1.5,.05) var hair_response: float = 1.25
 @export_range(0.0,2.0,.05) var chest_response: float = 1.5
@@ -73,6 +75,7 @@ func restart():
 	middle.fill(Vector3.ZERO)
 	abdominal_motion=Vector3.ZERO
 	tissue.reset()
+	tissue_reset.emit()
 	hair.reset()
 	abs_shift=0.
 	if chains:chains.reset_motion()
@@ -182,6 +185,7 @@ func follow(dt,age,energy,eyes_closed,voiced=0.0,celebrating=false,fighting=fals
 	gaze=gaze.lerp(eye_shift,1.-exp(-23.*dt))
 	face()
 	sync_pose(dt)
+	tissue_advanced.emit(dt)
 
 func body_hit(world_point,world_direction,strength):
 	var thorax=($Skeleton3D.global_transform*$Skeleton3D.get_bone_global_pose(1)).orthonormalized()
