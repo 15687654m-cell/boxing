@@ -45,6 +45,9 @@ jobs:
             exit 1
           fi
 
+      - name: Compile every active script
+        run: bash scripts/run-godot-check.sh res://scripts/check_sources.gd
+
       - name: Repair empty embedded glove leather texture
         shell: bash
         run: |
@@ -62,6 +65,16 @@ jobs:
 
       - name: Verify rooftop replacement and boxer outfit
         run: bash scripts/run-godot-check.sh res://tests/check_new_ring.gd
+
+      - name: Verify script syntax and compare all arm animation keys with their sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in scripts/*.sh; do bash -n "$script"; done
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python3 -m compileall -q scripts
+          python3 -m venv "$RUNNER_TEMP/arm-check"
+          "$RUNNER_TEMP/arm-check/bin/pip" install --quiet --only-binary=:all: numpy scipy
+          "$RUNNER_TEMP/arm-check/bin/python" scripts/verify_sources.py Godot_v4.8-stable_linux.x86_64
 
       - name: Verify classic decision sequence
         run: bash scripts/run-godot-check.sh res://tests/check_brain.gd

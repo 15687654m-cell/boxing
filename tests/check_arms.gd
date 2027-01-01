@@ -30,7 +30,7 @@ func inspect_arm(dyn,side):
 	var axis=xf.basis.y.normalized()
 	max_wrist_error=maxf(max_wrist_error,wrist.distance_to(arms.hands[side].position-axis*arms.cuff))
 	verify(xf.basis.is_finite() and xf.origin.is_finite(),"finite glove")
-	verify((xf.basis.determinant()<0)==(side==0),"correct handedness")
+	verify(xf.basis.determinant()>0.,"proper rotations on both hands")
 	verify(axis.dot((xf.origin-actual.origin).normalized())>.999,"cuff direction")
 	if dyn.falling:
 		var frame=arms.hands[side].global_transform

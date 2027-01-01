@@ -66,7 +66,7 @@ func _init(node,index):
 	cuff = .108 if roo else .098
 	# In the supplied mesh +Y is cuff to knuckles, +X is the palm and +Z is the thumb.
 	# The unmirrored mesh fits the left hand.
-	hands[0].get_node("Leather").transform = Transform3D(Basis.from_scale(Vector3(-1,1,1)), Vector3.ZERO)
+	hands[0].get_node("Leather").transform = Transform3D.IDENTITY
 	hands[1].get_node("Leather").transform = Transform3D.IDENTITY
 
 func fit_pair(shell: MeshInstance3D, side: int, from_fbx: bool):

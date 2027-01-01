@@ -31,12 +31,12 @@ func _ready():
 	else:
 		rng.randomize()
 	guest = get_node_or_null("../NPCSlots/LoungeSpectator/Character/Routine")
-	sleeper = Actor.new(preload("res://npcs/femme.tres"),true)
+	sleeper = Actor.new(preload("res://assets/npcs/femme.tres"),true)
 	sleeper.name = "FemmeSoule"
 	sleeper.position = Vector3(4.79, -1.0, -6.42)
 	sleeper.rotation.y = PI
 	add_child(sleeper)
-	server = Actor.new(preload("res://npcs/feys.tres"))
+	server = Actor.new(preload("res://assets/npcs/feys.tres"))
 	server.name = "Feys"
 	add_child(server)
 	for seat_position in [sleeper.position, HOME]:

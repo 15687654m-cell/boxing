@@ -86,6 +86,26 @@ func check_reactions(game, slots: Node) -> void:
 			npc._process(2.6)
 			verify(npc.player.current_animation != "cheer", "routine resumes after " + phase)
 
+func check_mirror(pair: Array):
+	var right: Array = pair[0].get_node("Leather").mesh.surface_get_arrays(0)
+	var left: Array = pair[1].get_node("Leather").mesh.surface_get_arrays(0)
+	var mirror := Vector3(-1,1,1)
+	var points: PackedVector3Array = left[Mesh.ARRAY_VERTEX]
+	verify(right[Mesh.ARRAY_VERTEX].size()==points.size(),"matching glove meshes")
+	var error := 0.
+	for i in points.size():
+		var other: Vector3 = right[Mesh.ARRAY_VERTEX][i]
+		error = maxf(error,other.distance_to(mirror*points[i]))
+		var normal: Vector3 = right[Mesh.ARRAY_NORMAL][i]
+		verify(normal.distance_to(mirror*left[Mesh.ARRAY_NORMAL][i]) < .001,"mirrored glove normals")
+	verify(error < .0001,"right hand mirrors the left shell")
+	var indices: PackedInt32Array = right[Mesh.ARRAY_INDEX]
+	for i in range(0,indices.size(),3):
+		for corner in 3:
+			var source: int = i + (3-corner)%3
+			var expected: int = left[Mesh.ARRAY_INDEX][source] if left[Mesh.ARRAY_INDEX]!=null else source
+			verify(indices[i+corner]==expected,"outward glove winding")
+
 func check_pairs(game) -> void:
 	var kit = game.kit
 	var initial = kit.picks.duplicate()
@@ -106,6 +126,7 @@ func check_pairs(game) -> void:
 		verify(samples.size()==35,"distinct two-tone finishes")
 		kit.tint(i,initial[i],false)
 		var pair = game.dynamics[i].hands
+		if i or not kit.pair_loader.loaded:check_mirror(pair)
 		for hand in pair:
 			var shell = hand.get_node("Leather")
 			var box: AABB = shell.mesh.get_aabb()

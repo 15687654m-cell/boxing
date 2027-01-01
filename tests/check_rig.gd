@@ -53,6 +53,21 @@ func inspect_fingers(model):
 		verify(count>0,"skinned fist "+label)
 		finger_samples+=count
 
+func gloves():
+	var result=[]
+	for d in b.dynamics:
+		for hand in d.hands:result.append(hand.transform)
+	return result
+
+# The manual test clock disables Node3D interpolation. Supply a moving
+# render transform for each hand so that the wrist test also checks the
+# arc between consecutive hand rotations, including fast changes of roll.
+func sample_gloves(before,after,weight:float):
+	for d in b.dynamics:
+		for k in 2:
+			var i=2*d.id+k
+			d.hands[k].transform=before[i].interpolate_with(after[i],weight) if weight<1. else after[i]
+
 func run():
 	b=load("res://scenes/Match.tscn").instantiate()
 	b.random_seed=401
@@ -75,7 +90,9 @@ func run():
 			rocky.contact("hook" if frame<90 else "cross",1 if frame in [8,96] else -1,7.,false)
 		if frame==32:b.combat.start(0,"jab",1)
 		if frame==116:b.combat.start(1,"paw",0)
+		var before=gloves()
 		b.advance_frame(STEP)
+		var after=gloves()
 		verify(b.phase=="live" and not rocky.falling,"standing reaction")
 		var head=skeleton.get_bone_pose(rocky.skull)
 		var orientation=(rocky.actor.basis*head.basis).orthonormalized().get_rotation_quaternion()
@@ -84,10 +101,12 @@ func run():
 		if frame>0:max_turn=maxf(max_turn,previous.angle_to(orientation))
 		previous=orientation
 		for fraction in [.25,.5,.75]:
+			sample_gloves(before,after,fraction)
 			b._blend_pose_snapshots(fraction)
 			b.get_node("Rapi").pose_body()
 			for d in b.dynamics:
 				for side in 2:inspect(d,side)
+			sample_gloves(before,after,1.)
 			b._restore_pose_snapshots()
 			verify(skeleton.get_bone_pose(rocky.skull).is_equal_approx(head),"restore simulation pose")
 	verify(worst_wrist<.0005,"visible cuffs within 0.5 mm")

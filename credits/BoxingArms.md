@@ -50,7 +50,7 @@ godot --headless --fixed-fps 60 --script res://tests/check_recordings.gd
 Для независимого сравнения каждого ключа с BVH или GLB нужны Python 3, NumPy, SciPy и Godot. Если движка нет в PATH, передай путь к нему вторым аргументом команды.
 
 ```sh
-python docs/verify_sources.py
+python scripts/verify_sources.py
 ```
 
 Скрипт заново вычисляет направления из оригиналов и сравнивает с 11 364 ключами рук, 945 ключами корпуса и 1 638 ключами перемещения в Godot, включая сторону и номер кадра. Эта проверка не изменяет ресурсы проекта.

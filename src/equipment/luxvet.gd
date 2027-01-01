@@ -85,7 +85,7 @@ func _collect(bytes: PackedByteArray, pos: int, end: int, out: Dictionary):
 		pos = next
 
 func _hand(d: Dictionary, left: bool) -> ArrayMesh:
-	# The contact solver mirrors the right hand in X at its parent node.
+	# The equipment loader reflects the right shell in X after import.
 	# Convert both hands into a common frame with +Y along the forearm.
 	var v: PackedFloat64Array = d.Vertices
 	var n: PackedFloat64Array = d.Normals

@@ -126,6 +126,8 @@ func _init(bout):
 				if not _is_valid_texture(leather_texture):
 					leather_texture = _make_fallback_leather()
 				glove.set_shader_parameter("leather",leather_texture)
+			if arm.name == NODE_GLOVE_R:
+				leather_node.mesh = preload("res://src/equipment/glove_mesh.gd").right_hand(leather_node.mesh)
 			leather_node.material_override=glove
 			actor_gloves.append(glove)
 			var driver = game.dynamics[i].arms

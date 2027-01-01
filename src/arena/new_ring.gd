@@ -4,9 +4,9 @@ const FILE := "res://assets/arena/creed_rooftop.glb"
 const LIFT := 0.0 # The GLB canvas and combat floor are both at Y=0.
 const HIDE: Array[String] = []
 const NPC_SLOTS := [
-	{"name": "Bartender", "asset": "res://npcs/bartender.glb", "position": Vector3(5.6, -1.0, -8.0), "yaw": 0.0},
-	{"name": "LoungeSpectator", "asset": "res://npcs/lounge_spectator.glb", "position": Vector3(8.04, -1.0, 1.01), "yaw": -1.224},
-	{"name": "TableSpectator", "asset": "res://npcs/table_spectator.glb", "position": Vector3(-7.5, -1.0, 5.0), "yaw": -0.98}
+	{"name": "Bartender", "asset": "res://assets/npcs/bartender.glb", "position": Vector3(5.6, -1.0, -8.0), "yaw": 0.0},
+	{"name": "LoungeSpectator", "asset": "res://assets/npcs/lounge_spectator.glb", "position": Vector3(8.04, -1.0, 1.01), "yaw": -1.224},
+	{"name": "TableSpectator", "asset": "res://assets/npcs/table_spectator.glb", "position": Vector3(-7.5, -1.0, 5.0), "yaw": -0.98}
 ]
 
 func _ready() -> void:

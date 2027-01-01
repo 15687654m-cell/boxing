@@ -66,7 +66,7 @@ func run():
 	game.kit.boxer_kicks=true
 	game.kit.quality=2
 	game.lighting.adjust(game)
-	root.msaa_3d=Viewport.MSAA_2X
+	root.msaa_3d=Viewport.MSAA_DISABLED
 	root.scaling_3d_scale=1.
 	for light in game.find_children("*","Light3D",true,false):light.shadow_enabled=false
 	await process_frame

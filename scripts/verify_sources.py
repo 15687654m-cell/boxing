@@ -97,7 +97,7 @@ def glb(raw):
 def check():
     root = Path(__file__).resolve().parents[1]
     command = [sys.argv[1] if len(sys.argv) > 1 else "godot", "--headless", "--path",
-               str(root), "--script", "res://docs/read_arm_keys.gd"]
+               str(root), "--script", "res://scripts/read_arm_keys.gd"]
     log = subprocess.check_output(command, text=True, encoding="utf-8")
     keys = [json.loads(row[9:]) for row in log.splitlines() if row.startswith("ARM_KEYS ")]
     count = 0
