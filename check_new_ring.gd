@@ -1,6 +1,9 @@
 extends SceneTree
 ## Verifies the imported rooftop, animated NPCs, lighting, dynamic ropes and outfit.
 const Routine = preload("res://npc.gd")
+const Chest = preload("res://rapi_chest_mesh.gd")
+const Pressure = preload("res://rapi_pressure.gd")
+const Contacts = preload("res://contact_solver.gd")
 var failures := 0
 
 func verify(ok: bool, label: String) -> void:
@@ -263,6 +266,79 @@ func check_effects(game) -> void:
 	game.paused = false
 	print("RAPI SURFACE — block, hit, bruise, blood, sweat, pause and reset")
 
+func check_chest(game) -> void:
+	var model = game.get_node("Rapi")
+	var point := Vector3(.069, 1.256, .154)
+	var rest := Chest.sculpt(point)
+	var front := Chest.sculpt(point, 1)
+	var side := Chest.sculpt(point, 3)
+	verify(rest.z > .17 and rest.y < point.y, "fuller, lower rest profile")
+	verify(front.z < rest.z-.025 and front.x > rest.x, "front pressure spreads the surface")
+	verify(side.x < rest.x and side.y > rest.y and side.z > rest.z, "side pressure gathers and lifts")
+	verify(Chest.sculpt(point, 0) == rest and Chest.freedom(Vector3(.07,1.30,.037)) == 0.0, "opposite side and root stay anchored")
+	for part in [model.body, model.outfit]:
+		verify(part.get_blend_shape_count() == 4, "four pressure channels on " + str(part.name))
+		var tip := 0.0
+		for i in part.mesh.get_surface_count():
+			var data: Array = part.mesh.surface_get_arrays(i)
+			var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+			var weights: PackedFloat32Array = data[Mesh.ARRAY_WEIGHTS]
+			for j in vertices.size():
+				if vertices[j].z < .15:
+					continue
+				tip = maxf(tip, vertices[j].z)
+				var total := 0.0
+				for k in 4:
+					total += weights[4*j+k]
+				verify(absf(total-1.0) < .0001, "normalized skin weights")
+		verify(tip > .17 and tip < .18, "rest profile on loaded mesh")
+	var identity := Transform3D.IDENTITY
+	var pad := Pressure.CENTERS[0] + Vector3.BACK*.075
+	var arm := Pressure.CENTERS[1] + Vector3.RIGHT*.075
+	var capsules := [Contacts.Zone.new(pad, pad, .04, Contacts.STRIKE),
+			Contacts.Zone.new(arm+Vector3.DOWN*.1, arm+Vector3.UP*.1, .04, Contacts.GUARD)]
+	for hz in [30, 60, 144]:
+		var response := Pressure.new()
+		for frame in hz:
+			response.advance(1.0/hz, identity, identity, capsules)
+		var a := response.shape(0, Vector3.ZERO, 1.0)
+		var b := response.shape(1, Vector3.ZERO, 1.0)
+		verify(a.x > .95 and a.y < .01 and b.y > .95 and b.x < .01, "independent pressure at %d Hz" % hz)
+		response.advance(1.0/hz, identity, identity, [])
+		var release := response.shape(0, Vector3.ZERO, 1.0).x
+		verify(release > .5 and release < a.x, "gradual release")
+		for frame in hz:
+			response.advance(1.0/hz, identity, identity, [])
+		verify(response.load_by_side[0].length() < .001, "settles after release")
+	var back := Transform3D(Basis(Vector3.RIGHT, -PI*.5), Vector3.UP)
+	var forward := Transform3D(Basis(Vector3.RIGHT, PI*.5), Vector3.UP)
+	var pressure = model.pressure
+	pressure.reset()
+	for i in 60:
+		pressure.advance(1./60., back, identity, [])
+	verify(pressure.shape(0, Vector3.ZERO, 1.0).x > .6 and pressure.shift(0, 1.0).x < 0.0, "supine spread")
+	for i in 60:
+		pressure.advance(1./60., forward, identity, [])
+	verify(pressure.shift(0, 1.0).z > .015, "hangs forward under gravity")
+	for i in 30:
+		pressure.advance(1./60., identity, identity, capsules)
+	game.paused = true
+	model._process(.05)
+	var frozen: float = model.body.get_blend_shape_value(0)
+	game.advance_frame(.10)
+	model._process(.05)
+	verify(frozen > .3 and model.body.get_blend_shape_value(0) == frozen, "pause freezes pressure")
+	game.hud.tissue_slider.value = 0.
+	model._process(.05)
+	for k in 4:
+		verify(model.body.get_blend_shape_value(k) == 0.0 and model.outfit.get_blend_shape_value(k) == 0.0, "slider disables deformation")
+	game.hud.tissue_slider.value = 150.
+	model._process(.05)
+	verify(model.body.get_blend_shape_value(0) == frozen, "restore the paused deformation")
+	game.reset_match()
+	verify(pressure.down == Vector3.DOWN and pressure.load_by_side[0] == Vector2.ZERO, "rematch clears pressure")
+	print("RAPI PROFILE — rest, contact, release, gravity, pause and reset")
+
 func check_rig_lengths(game):
 	var model = game.get_node("Rapi")
 	var rig = model.body_rig
@@ -299,6 +375,7 @@ func check_rig_lengths(game):
 	var max_cuff := 0.0
 	var max_strand := 0.0
 	var max_soft := 0.0
+	var max_pressure := 0.0
 	var max_lag := 0.0
 	var phases := {}
 	var poses := 0
@@ -307,6 +384,13 @@ func check_rig_lengths(game):
 		if not game.demo:
 			break
 		model._process(1.0/30.0)
+		var total := 0.0
+		for channel in 4:
+			var value: float = model.body.get_blend_shape_value(channel)
+			total += value
+			verify(value >= 0.0 and value == model.outfit.get_blend_shape_value(channel), "synchronized pressure channels")
+		max_pressure = maxf(max_pressure, total)
+		verify(total <= 1.00001, "normalized deformation budget")
 		var head: Transform3D = model.actor.get_global_transform_interpolated() * model.moved("DEF-Head")
 		for strand in model.chains:
 			for n in range(1, strand.p.size()):
@@ -340,6 +424,8 @@ func check_rig_lengths(game):
 	verify(max_drift < 0.00001 and max_scale < 0.00001, "no scaling or bone length changes")
 	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
 	verify(max_soft > 0.001 and max_soft < 0.05, "supported chest motion within range")
+	verify(max_pressure > .01, "visible compression during the match")
+	print("RAPI PRESSURE — peak combined weight ", max_pressure)
 	verify(max_strand < 0.00001 and max_lag > 0.012, "hair responds without stretching")
 	print("RAPI MOTION — max chest displacement ", max_soft, " hair length error ", max_strand, " tip response ", max_lag)
 	print("LENGTHS poses=", poses, " max drift=", max_drift, " scale error=", max_scale, " cuff offset=", max_cuff)
@@ -455,6 +541,7 @@ func run() -> void:
 		check_reactions(game, npc_slots)
 	check_bar(game)
 	check_effects(game)
+	check_chest(game)
 	check_rig_lengths(game)
 	game.queue_free()
 	await process_frame

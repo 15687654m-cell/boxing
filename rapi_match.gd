@@ -1,5 +1,7 @@
 extends "res://new_boxer.gd"
 ## Match integration for the supplied RAP3 loader. Keep both source files intact.
+const ChestMesh = preload("res://rapi_chest_mesh.gd")
+var pressure := preload("res://rapi_pressure.gd").new()
 var body: MeshInstance3D
 var outfit: MeshInstance3D
 var skin_mat: ShaderMaterial
@@ -28,6 +30,8 @@ func _ready():
 		_elbows.append([body_rig.find_bone(prefix+" arm.002"),body_rig.find_bone(prefix+" elbow")])
 	for label in ["RapiBustR", "RapiBustL"]:
 		_bust.append(body_rig.find_bone(label))
+	actor.tissue_advanced.connect(_sample_pressure)
+	actor.tissue_reset.connect(pressure.reset)
 	pose_body()
 	_register_skin()
 	swing(0.0)
@@ -119,8 +123,8 @@ func _skin_coordinates(arrays: Array):
 func attach(parent, mesh, skin, title):
 	if title != "RapiBody":
 		return super.attach(parent, mesh, skin, title)
-	var figure := ArrayMesh.new()
-	var kit := ArrayMesh.new()
+	var figure := ChestMesh.make_mesh()
+	var kit := ChestMesh.make_mesh()
 	for i in mesh.get_surface_count():
 		var mat: Material = mesh.surface_get_material(i)
 		var dest := kit if mat == fabric else figure
@@ -128,7 +132,7 @@ func attach(parent, mesh, skin, title):
 		if mat is ShaderMaterial:
 			_skin_normals(arrays)
 			_skin_coordinates(arrays)
-		dest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		ChestMesh.add_surface(dest, arrays, parent, mat is ShaderMaterial or mat == fabric)
 		dest.surface_set_material(dest.get_surface_count() - 1, mat)
 	body = super.attach(parent, figure, skin, title)
 	if kit.get_surface_count() > 0:
@@ -203,6 +207,18 @@ func moved(title):
 func swing_turn(basis):
 	return basis.orthonormalized()
 
+# Rigify has just been updated for this physics tick. Sample in Formation
+# space before the visual pose is interpolated for the display.
+func _sample_pressure(dt: float) -> void:
+	var frame: Transform3D = actor.global_transform * moved_raw("DEF-Chest")
+	var capsules: Array = []
+	for arm in game.contacts.arms:
+		capsules.append_array([arm.upper, arm.lower, arm.strap, arm.glove])
+	for zone in game.contacts.core[1]:
+		if zone.kind == game.contacts.BODY:
+			capsules.append(zone)
+	pressure.advance(dt, frame.orthonormalized(), game.pair.global_transform, capsules)
+
 # The existing tissue solver records deep and surface displacement in the
 # rib frame. Pivot the two weighted binds independently about their support
 # points so the base is quieter than the tip without scaling the torso.
@@ -210,13 +226,19 @@ func _support_chest():
 	var chest: Transform3D = moved("DEF-Chest")
 	var frame: Basis = chest.basis.orthonormalized()
 	var support := 0.82 if outfit != null and outfit.visible else 1.0
+	var gain := clampf(actor.chest_response, 0.0, 2.0) * support/1.5
 	for k in 2:
 		var root := Vector3(-0.069 if k == 0 else 0.069, 1.30, 0.037)
 		var deep: Vector3 = game.secondary.middle[k]
 		var tip: Vector3 = game.secondary.soft[k]
 		# Preserve vertical travel during a pivot. A spherical cap used to
 		# consume the bounce budget when the torso was turning sideways.
-		var travel := (deep*.32 + tip*.68)*support
+		var travel := (deep*.32 + tip*.68)*support + pressure.shift(k, gain)
+		var load_state := pressure.shape(k, tip*support, gain)
+		for part in [body, outfit]:
+			if part != null:
+				part.set_blend_shape_value(k, .5*load_state.x)
+				part.set_blend_shape_value(k+2, .5*load_state.y)
 		var limits := Vector3(.033,.043,.031)
 		var strain := (travel/limits).length()
 		if strain > .72:
@@ -256,9 +278,9 @@ func swing(step):
 		zones.append([elbow, glove.origin+axis*fit.fore_end, 0.041])
 		zones.append([glove.origin+axis*fit.band_rear, glove.origin+axis*fit.band_front, fit.band_radius])
 		zones.append([glove.origin+axis*fit.rear, glove.origin+axis*fit.front, fit.pad_radius])
-		var pivot := Vector3(0.069 if k else -0.069, 1.274, 0.085)
+		var pivot: Vector3 = pressure.CENTERS[k]
 		var center: Vector3 = world * (body_rig.get_bone_pose(_bust[k]) * bound[_bust[k]][2] * pivot)
-		zones.append([center, center, 0.073])
+		zones.append([center, center, pressure.RADIUS])
 	var count := maxi(1, ceili(step * 120.0))
 	var h: float = step / count
 	for chain in chains:
