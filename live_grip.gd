@@ -37,7 +37,9 @@ func paired_tick(b, dt: float):
 			c.start(1,"hind",0)
 			var kick = c.actions[1]
 			kick.speed = maxf(.96,kick.speed)
-			kick.force *= .74
+			# A held opponent has little room to evade, but the hocks
+			# also have less distance to accelerate than in open space.
+			kick.force *= .50
 			driving = true
 			c.stats["clinch/kick"] = c.stats.get("clinch/kick",0)+1
 	if driving:

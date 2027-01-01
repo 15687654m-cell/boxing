@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless style comparison. Twenty seeds, one short round per pair.
+## Headless style comparison. One short round per seed and style pair.
 var errors = 0
 const SEEDS = 10
 
@@ -15,17 +15,17 @@ func _initialize():
 func share(counts, key, total):
 	return 0.0 if total <= 0 else float(counts.get(key, 0)) / float(total)
 
-func play(b, shiho, rocky, seed):
+func play(b, shiho, rocky, seed, seconds = 16):
 	b.style_shiho = shiho
 	b.style_rocky = rocky
-	b.round_seconds = 16
+	b.round_seconds = seconds
 	b.max_rounds = 1
 	b.rng.seed = seed
 	b.reset_match()
 	b.brain.clear_counts()
 	b.start_round()
 	var frames = 0
-	while b.phase != "end" and frames < 60 * 70:
+	while b.phase != "end" and frames < 60 * (seconds + 54):
 		b.advance_frame(1.0 / 60.0)
 		frames += 1
 	var brain = b.brain
@@ -44,6 +44,25 @@ func play(b, shiho, rocky, seed):
 		"probe": share(brain.move_counts, "Probe", total),
 	}
 
+func balance(b, kicks: bool, rounds: int, seconds: int, first_seed: int, stride: int):
+	b.kit.boxer_kicks = kicks
+	var wins = [0, 0]
+	var hits = [0, 0]
+	var damage = [0., 0.]
+	for s in rounds:
+		var row = play(b, "Классика", "Классика", first_seed + s * stride, seconds)
+		verify(row.end, "balance round finished")
+		if b.winner >= 0:
+			wins[b.winner] += 1
+		for i in 2:
+			hits[i] += b.hits[i]
+			damage[i] += 100. - b.health[1-i]
+	var label = "kicks=%s seconds=%d" % [kicks, seconds]
+	print("Balance ", label, " wins ", wins, " hits ", hits, " damage ", damage)
+	# Flag a runaway matchup, without requiring an exact split on a small sample.
+	verify(wins.min() >= (5 if rounds == 16 else 1), "competitive wins " + label)
+	verify(damage.min() >= .75 * damage.max(), "competitive damage " + label)
+
 func run():
 	var b = load("res://Match.tscn").instantiate()
 	b.random_seed = 1
@@ -51,6 +70,11 @@ func run():
 	b.use_manual_clock()
 	b.audio.enabled = false
 	await process_frame
+	var initial_kicks = b.kit.boxer_kicks
+	for kicks in [true, false]:
+		balance(b, kicks, 16, 35, 5300, 31)
+		balance(b, kicks, 6, 180, 7800, 43)
+	b.kit.boxer_kicks = initial_kicks
 	var pairs = [
 		["Классика", "Классика"],
 		["Атакующий", "Атакующий"],
