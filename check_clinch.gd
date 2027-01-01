@@ -204,6 +204,73 @@ func rocky_exit():
 	b.toggle_demo(true,true)
 	verify(b.phase=="ready" and not b.demo,"end Rocky demonstration")
 
+func rocky_landing():
+	var motion=preload("res://rocky_motion.gd").new()
+	var depths=[]
+	for hz in [60,120]:
+		motion.reset()
+		var dt=1./hz
+		for n in hz:
+			motion.balance(Vector3(-.72,0.,.45),dt,.24,0.)
+		verify(motion.lean.x>0. and motion.counterweight.z<0.,"lean into travel and trail a turn")
+		var depth=0.
+		for n in hz:
+			motion.balance(Vector3.ZERO,dt,0.,0.)
+			depth=minf(depth,motion.lean.y)
+		depths.append(depth)
+		verify(depth<-.025 and depth>-.05,"absorb a paired landing")
+		verify(motion.lean.length()<.001 and motion.landing_speed==0.,"settle without repeated landings")
+	verify(absf(depths[0]-depths[1])<.001,"consistent suspension at both time steps")
+
+func rocky_live(held_kick):
+	b.reset_match()
+	b.start_round()
+	b.advance_frame(1.)
+	var c=b.combat
+	var p=c.pose_driver
+	var d=b.dynamics[1]
+	c.clear_actions()
+	b.walk.pos=[Vector3.LEFT*.51,Vector3.RIGHT*.51]
+	b.walk.vel.fill(Vector3.ZERO)
+	b.walk.delta.fill(Vector3.ZERO)
+	b.walk.frame()
+	if c.captured:
+		p.reset_contacts()
+	else:
+		p.steps.reset(b)
+	p.tie(b,held_kick)
+	var serial=b.contacts.serial
+	var lift=0.
+	var braced=false
+	var reach=-INF
+	var low=INF
+	for tick in 139:
+		b.advance_frame(1./60.)
+		if p.grip_time<0.:break
+		var height=d.hands[1].position.y-d.rig.get_bone_pose_position(54).y
+		if p.grip_time<.55:reach=maxf(reach,height)
+		if p.grip_time>.90 and p.grip_time<1.20:low=minf(low,height)
+		if tick==20:
+			var snapshot=[p.grip_time,p.rocky_motion.lean,d.hands[1].position]
+			b.toggle_play()
+			b.advance_frame(.16)
+			b.toggle_play()
+			verify(snapshot==[p.grip_time,p.rocky_motion.lean,d.hands[1].position],"pause holds catch and balance")
+		if not p.driving:continue
+		var tip=d.rig.global_transform*d.rig.get_bone_pose_position(113)
+		var ankles=minf(d.rig.get_bone_pose_position(71).y,d.rig.get_bone_pose_position(83).y)
+		if ankles<.27 and tip.y<.11:braced=true
+		if ankles>.54:
+			verify(braced and tip.y<.11,"tail takes load before both hocks rise")
+		lift=maxf(lift,ankles)
+	print("Rocky held kick ",held_kick," catch ",reach," regrip ",low," lift ",lift," contacts ",b.contacts.serial-serial)
+	verify(reach>low+.045,"high post then regrip")
+	verify(p.grip_time<0. and not p.driving,"release after push")
+	if held_kick:
+		verify(lift>.60 and b.contacts.serial==serial+1,"one contact from the paired kick")
+	else:
+		verify(b.contacts.serial==serial and b.hits==[0,0],"two-paw separation does not score")
+
 func run():
 	b=load("res://Match.tscn").instantiate()
 	b.random_seed=654
@@ -221,6 +288,9 @@ func run():
 	details()
 	scatter()
 	rocky_exit()
+	rocky_landing()
+	rocky_live(false)
+	rocky_live(true)
 	b.queue_free()
 	await process_frame
 	print("CLINCH — ",errors," errors")

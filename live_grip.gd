@@ -4,6 +4,8 @@ extends RefCounted
 var grip_time := -1.
 var drive_pending := false
 var driving := false
+const RockyMotion = preload("res://rocky_motion.gd")
+var rocky_motion = RockyMotion.new()
 
 func end_grip():
 	grip_time = -1.
@@ -71,12 +73,16 @@ func grip_goal(b,d,k: int,goal: Vector3) -> Vector3:
 	var partner = b.dynamics[1-i]
 	var joint = (12 if k == 0 else 6) if i else (54 if k == 0 else 12)
 	var target = partner.rig.get_bone_pose_position(joint)
-	var high = k == i
-	target += Vector3(.055*d.facing if high else -.067*d.facing,
-		.018 if high else -.147,.092 if high else -.093)
+	if i:
+		target += RockyMotion.grip_offset(k,grip_time)
+	else:
+		target += Vector3(.055,.018,.092) if k == 0 else Vector3(-.067,-.147,-.093)
 	var lock = d.rig.global_transform.affine_inverse()*(partner.rig.global_transform*target)
 	# Rocky reaches first. The second paw closes a fraction later.
 	var strength = grip()
-	if drive_pending:
-		strength *= smoothstep(.08 if i else .16,.32,grip_time) if k == 0 or not i else 1.
+	if i:
+		if k == 0:
+			strength *= smoothstep(.13,.43,grip_time)
+	elif drive_pending:
+		strength *= smoothstep(.16,.32,grip_time)
 	return goal.lerp(lock,strength)

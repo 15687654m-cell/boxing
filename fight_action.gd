@@ -31,6 +31,8 @@ var peak: float
 var end: float
 var line: String
 var force: float
+# Health loss is independent of the impulse used for recoil and footwork.
+var damage_multiplier := 1.
 var effort: float
 var leg: bool
 var both: bool
