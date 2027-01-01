@@ -2,6 +2,7 @@ extends RefCounted
 ## Bind-space sculpt shared by the skin and swimsuit. All distances in metres.
 ## Build once at load time. Only the four blend weights change during a fight.
 const CHANNELS := ["PressR", "PressL", "GatherR", "GatherL"]
+const MOBILE_WEIGHT := .90
 
 static func make_mesh() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
@@ -17,12 +18,17 @@ static func freedom(p: Vector3) -> float:
 	var depth := smoothstep(.082 - .046*lateral, .150 - .030*lateral, p.z)
 	return depth * smoothstep(1.145, 1.200, p.y) * (1.0 - smoothstep(1.290, 1.360, p.y)) * (1.0 - smoothstep(.138, .165, absf(p.x)))
 
+# Blend between both support axes across the whole bridge. A narrower
+# transition can invert the swimsuit seam when both sides move inward.
+static func left_share(x: float) -> float:
+	return smoothstep(-.069, .069, x)
+
 static func sculpt(p: Vector3, channel: int = -1) -> Vector3:
 	var mobility := freedom(p)
 	var rest := p + mobility * Vector3(p.x*.08, (p.y-1.275)*.08-.010, .021)
 	if channel < 0:
 		return rest
-	var left := smoothstep(-.046, .046, p.x)
+	var left := left_share(p.x)
 	var share := left if channel % 2 == 1 else 1.0-left
 	# Front pressure flattens the leading surface first, displacing volume
 	# outwards. Side contact gathers it towards the centre and lifts it.
@@ -69,13 +75,13 @@ static func add_surface(mesh: ArrayMesh, arrays: Array, rig: Skeleton3D, deform:
 						anchor = binds[j]
 					fixed += weights[j]
 			var mobility := freedom(p)
-			var mobile := mobility * .90 * (1.0-fixed)
+			var mobile := mobility * MOBILE_WEIGHT * (1.0-fixed)
 			binds[start] = chest
 			binds[start+1] = right
 			binds[start+2] = left
 			binds[start+3] = anchor
 			weights[start] = 1.0-fixed-mobile
-			weights[start+2] = mobile * smoothstep(-.046, .046, p.x)
+			weights[start+2] = mobile * left_share(p.x)
 			weights[start+1] = mobile-weights[start+2]
 			weights[start+3] = fixed
 			if mobility > 0.0:

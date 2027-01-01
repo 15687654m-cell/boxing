@@ -276,6 +276,12 @@ func check_chest(game) -> void:
 	verify(front.z < rest.z-.025 and front.x > rest.x, "front pressure spreads the surface")
 	verify(side.x < rest.x and side.y > rest.y and side.z > rest.z, "side pressure gathers and lifts")
 	verify(Chest.sculpt(point, 0) == rest and Chest.freedom(Vector3(.07,1.30,.037)) == 0.0, "opposite side and root stay anchored")
+	# RAP3's first off-centre seam vertex under full bilateral compression.
+	# Each pivot can carry this point about 34 mm towards the other side.
+	var seam := Vector3(.0054, 1.243, .1377)
+	var gathered := Chest.sculpt(seam, 2) + Chest.sculpt(seam, 3) - Chest.sculpt(seam)
+	var inward := .034 * Chest.MOBILE_WEIGHT * Chest.freedom(seam) * (2.0*Chest.left_share(seam.x)-1.0)
+	verify(gathered.x - inward > .001, "swimsuit bridge stays on its side of the centreline")
 	for part in [model.body, model.outfit]:
 		verify(part.get_blend_shape_count() == 4, "four pressure channels on " + str(part.name))
 		var tip := 0.0
