@@ -1,4 +1,4 @@
-"""Blender 4.3 --background --factory-startup --python sample_fbx.py -- folder output.json
+"""Blender 4.3 --background --factory-startup --python scripts/sample_mixamo.py -- folder output.json
 Source filenames identify the boxing action, e.g. JabLeft.fbx.
 """
 import bpy

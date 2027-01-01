@@ -1,7 +1,7 @@
 extends SceneTree
 
-const SCENE_PATH := "res://Boxer.scn"
-const TEMP_PATH := "res://Boxer.repaired.scn"
+const SCENE_PATH := "res://scenes/fighters/Boxer.scn"
+const TEMP_PATH := "res://scenes/fighters/Boxer.repaired.scn"
 const GLOVE_PATHS := [
 	"RightGlove/Leather",
 	"LeftGlove/Leather"
