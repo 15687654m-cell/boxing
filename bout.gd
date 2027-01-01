@@ -498,6 +498,8 @@ func register_contact(event,at=Vector3.INF,part=-1,inward=Vector3.ZERO,skin_bone
 	# ordinary low-health lottery interrupt a combination at the ropes.
 	if not block:
 		if in_series:series.last_hit=event
+		if combat.active and combat.actions[i] != null:
+			value *= combat.actions[i].damage_multiplier
 		health[b]=maxf(1. if in_series else 0.,health[b]-value)
 		# Use the confirmed impulse before the round's damage multiplier.
 		if impulse > 6.0:

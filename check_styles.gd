@@ -63,6 +63,26 @@ func balance(b, kicks: bool, rounds: int, seconds: int, first_seed: int, stride:
 	verify(wins.min() >= (5 if rounds == 16 else 1), "competitive wins " + label)
 	verify(damage.min() >= .75 * damage.max(), "competitive damage " + label)
 
+func boxing_rules(b):
+	var saved = b.kit.boxer_kicks
+	b.reset_match()
+	b.start_round()
+	b.advance_frame(1.)
+	var c = b.combat
+	c.clear_actions()
+	b.kit.boxer_kicks = false
+	c.start(0, "jab", 1)
+	var punch = c.actions[0]
+	var at_launch = punch.force
+	b.kit.boxer_kicks = true
+	verify(punch.damage_multiplier == c.BOXING_PUNCH_DAMAGE and punch.force == at_launch, "rules fixed on launch")
+	c.start(0, "jab", 1)
+	verify(c.actions[0].damage_multiplier == 1., "kickboxing uses regular damage")
+	b.kit.boxer_kicks = false
+	c.start(1, "paw", 0)
+	verify(c.actions[1].damage_multiplier == 1., "Rocky keeps regular damage")
+	b.kit.boxer_kicks = saved
+
 func run():
 	var b = load("res://Match.tscn").instantiate()
 	b.random_seed = 1
@@ -71,6 +91,7 @@ func run():
 	b.audio.enabled = false
 	await process_frame
 	var initial_kicks = b.kit.boxer_kicks
+	boxing_rules(b)
 	for kicks in [true, false]:
 		balance(b, kicks, 16, 35, 5300, 31)
 		balance(b, kicks, 6, 180, 7800, 43)
