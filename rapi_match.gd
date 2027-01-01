@@ -207,10 +207,22 @@ func moved(title):
 func swing_turn(basis):
 	return basis.orthonormalized()
 
+# Reproduce the two fixed-length links in pose_body without writing to the
+# render rig during a physics tick. Using the source chest origin directly
+# would move the pressure probes off the visible torso during a deep lean.
+func _pressure_frame() -> Transform3D:
+	var hips: Transform3D = moved_raw("DEF-Hips")
+	var spine: Transform3D = moved_raw("DEF-Spine")
+	var chest: Transform3D = moved_raw("DEF-Chest")
+	var a: Vector3 = body_rig.get_bone_rest(_trunk[1]).origin
+	var b: Vector3 = body_rig.get_bone_rest(_trunk[2]).origin
+	chest.origin = hips*a + spine.basis*(b-a) - chest.basis*b
+	return chest
+
 # Rigify has just been updated for this physics tick. Sample in Formation
 # space before the visual pose is interpolated for the display.
 func _sample_pressure(dt: float) -> void:
-	var frame: Transform3D = actor.global_transform * moved_raw("DEF-Chest")
+	var frame: Transform3D = actor.global_transform * _pressure_frame()
 	var capsules: Array = []
 	for arm in game.contacts.arms:
 		capsules.append_array([arm.upper, arm.lower, arm.strap, arm.glove])

@@ -320,6 +320,10 @@ func check_chest(game) -> void:
 	for i in 60:
 		pressure.advance(1./60., forward, identity, [])
 	verify(pressure.shift(0, 1.0).z > .015, "hangs forward under gravity")
+	forward.origin.y = .14
+	for i in 30:
+		pressure.advance(1./60., forward, identity, [])
+	verify(pressure.shape(0, Vector3.ZERO, 1.0).x > .95, "floor compresses the downward-facing surface")
 	for i in 30:
 		pressure.advance(1./60., identity, identity, capsules)
 	game.paused = true
@@ -376,6 +380,7 @@ func check_rig_lengths(game):
 	var max_strand := 0.0
 	var max_soft := 0.0
 	var max_pressure := 0.0
+	var max_contact := Vector2.ZERO
 	var max_lag := 0.0
 	var phases := {}
 	var poses := 0
@@ -384,6 +389,10 @@ func check_rig_lengths(game):
 		if not game.demo:
 			break
 		model._process(1.0/30.0)
+		var rib: Transform3D = model.moved("DEF-Chest")
+		verify(rib.origin.distance_to(model._pressure_frame().origin) < .0001, "contact probes follow the corrected torso")
+		for load_sample in model.pressure.load_by_side:
+			max_contact = max_contact.max(load_sample)
 		var total := 0.0
 		for channel in 4:
 			var value: float = model.body.get_blend_shape_value(channel)
@@ -425,7 +434,7 @@ func check_rig_lengths(game):
 	verify(max_cuff < 0.035, "wrists stay in glove cuffs")
 	verify(max_soft > 0.001 and max_soft < 0.05, "supported chest motion within range")
 	verify(max_pressure > .01, "visible compression during the match")
-	print("RAPI PRESSURE — peak combined weight ", max_pressure)
+	print("RAPI PRESSURE — peak combined weight ", max_pressure, " front / side contacts ", max_contact)
 	verify(max_strand < 0.00001 and max_lag > 0.012, "hair responds without stretching")
 	print("RAPI MOTION — max chest displacement ", max_soft, " hair length error ", max_strand, " tip response ", max_lag)
 	print("LENGTHS poses=", poses, " max drift=", max_drift, " scale error=", max_scale, " cuff offset=", max_cuff)
