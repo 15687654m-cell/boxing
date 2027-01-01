@@ -82,7 +82,8 @@ func ankle(i,k,t):
 		var leave=smoothstep(2.85,3.15,t)
 		var lift=bound_height(t)
 		var at=1.083-.422*enter+.425*leave+side*.065+.43*lift
-		var base=Vector3(at,.169+lift,-side*.177)
+		# The two rest ankles sit at different heights over the long toes.
+		var base=Vector3(at,(.188 if not k else .156)+lift,-side*.177)
 		if style==PUSH and t>=1.90 and t<=2.66:
 			var leg=track(HOCK,t)
 			var curl=pulse(t,1.90,2.038,2.51,2.66)

@@ -119,7 +119,7 @@ func bound(b, a, dt: float) -> float:
 	if b.combat.pose_driver.grip_time >= 0. or cooldown > 0.:
 		return 0.
 	var error = maxf(goals[0].distance_to(paws[0]), goals[1].distance_to(paws[1]))
-	gather = smoothstep(.032,.118,error)
+	gather = smoothstep(.032,.118,error)*smoothstep(.05,.35,w.delta[1].length())
 	if error > .102 and (not a or a.force == 0. or error > .245):
 		flight = .171 + .079*minf(1., w.delta[1].length())
 		airborne = flight

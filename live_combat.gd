@@ -5,7 +5,7 @@ const Action = preload("res://fight_action.gd")
 const Pose = preload("res://fighter_pose.gd")
 const UP = Vector3.UP
 # Fast straights land frequently, especially when they replace kicks.
-const BOXING_STRAIGHT_POWER := .70
+const BOXING_STRAIGHT_POWER := .78
 const KICKBOXING_STRAIGHT_POWER := .94
 var b
 var enabled := false

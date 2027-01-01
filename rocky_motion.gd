@@ -63,8 +63,8 @@ func update(b, dt: float, flight: float, gather: float):
 	var catch_up = pulse(t,.02,.36,.48,.73)
 	var pull = pulse(t,.42,.80,.98,1.27)
 	var press = pulse(t,1.22,1.58,1.71,2.11)
-	var load = a.weight() if a and a.leg else 0.
-	var rock = (pull-press)*(1.-load)
+	var kick_load = a.weight() if a and a.leg else 0.
+	var rock = (pull-press)*(1.-kick_load)
 	pitch = lean.x-.064*tall-.13*rock+.095*catch_up
 	yaw = .117*pulse(t,.16,.51,.73,1.22)-.09*press
 	shift = Vector3(.041*rock,lean.y+.037*tall+.044*catch_up-.032*press,.12*lean.z)
@@ -80,17 +80,20 @@ func update(b, dt: float, flight: float, gather: float):
 func paw(shoulder: Vector3, goal: Vector3, k: int, a) -> Vector3:
 	var side = -1. if k == 0 else 1.
 	var ready = shoulder+Vector3(-.368,-.145+.063*side,.052*side)
-	var reach = .58*guard
+	# Keep the resting wrists low. Reserve the high post for an active
+	# catch or parry so the gloves do not form a permanent high guard.
+	var reach = .39*guard
 	if a:
 		var w = a.weight()
+		var rest = goal.lerp(ready,reach*(1.-w))
 		if a.leg:
 			# Reach out before tucking both knees, draw in as the feet fire.
 			var brace = shoulder+Vector3(-.505,.045,.086*side)
-			return goal.lerp(brace,w*(1.-a.extension()))
+			return rest.lerp(brace,w*(1.-a.extension()))
 		if a.kind == "withdraw":
-			return goal.lerp(ready+Vector3(-.12,.19,0.),w)
+			return rest.lerp(ready+Vector3(-.12,.19,0.),w)
 		if a.kind == "feint" and k == a.side:
-			return goal.lerp(ready+Vector3(-.157,.19,0.),w)
+			return rest.lerp(ready+Vector3(-.157,.19,0.),w)
 		if a.both or k == a.side:
 			reach *= 1.-w
 			var rise = a.winding()*(.65 if a.both and k == 0 else 1.)
