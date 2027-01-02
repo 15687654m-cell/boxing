@@ -37,9 +37,9 @@ func ambience(dt):
 
 func action(id):
 	var tag="toggle"
-	if id in ["Start","Demo","Training","Study"]:tag="confirm"
-	elif id in ["CloseKit","Restart","Hide","SkipRest"]:tag="back"
-	elif id.begins_with("View") or id.begins_with("Dye") or id in ["Camera","Kit","Options"]:tag=take("ui",0,2)
+	if id in ["Start","Demo","Training","RockyTraining","Study","Victory"]:tag="confirm"
+	elif id.begins_with("Close") or id in ["Restart","Hide","SkipRest","Leave","Cancel","ConfirmExit"]:tag="back"
+	elif id.begins_with("View") or id.begins_with("Dye") or id in ["Camera","Kit","Options","Help","Modes"]:tag=take("ui",0,2)
 	cue(tag,1.,.095)
 
 func footstep(actor,pace,speed):

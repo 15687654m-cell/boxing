@@ -8,7 +8,7 @@ func _initialize():
 	run.call_deferred()
 
 func snap(id):
-	game.advance_frame(0.)
+	game.hud.refresh(game)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var frame=root.get_texture().get_image()
@@ -18,6 +18,9 @@ func snap(id):
 	print("Menu ",id," ",frame.get_size())
 
 func run():
+	create_timer(50.).timeout.connect(func():
+		printerr("FAIL menu replay timed out")
+		quit(1))
 	if target_dir.is_empty() or DisplayServer.get_name()=="headless":
 		quit(1)
 		return
