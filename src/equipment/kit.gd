@@ -19,15 +19,15 @@ func make_palette():
 		for k in ACCENTS.size():
 			shells.append(ACCENTS[k] if row == 0 else ground)
 			trims.append("ffffff" if row == 0 else ACCENTS[k])
-			names.append(["Цвет","Белая","Чёрная"][row]+" · "+LABELS[k])
+			names.append(LABELS[k]+" / белый" if row == 0 else ("Белый / " if light else "Чёрный / ")+LABELS[k].to_lower())
 		if row == 0:
 			shells.append(GOLD)
 			trims.append("ffffff")
-			names.append("Золото · Белый")
+			names.append("Золото / белый")
 		else:
 			shells.append_array([ground,ground])
 			trims.append_array(["000000" if light else "ffffff",GOLD])
-			names.append_array(["Белая · Чёрный","Белая · Золото"] if light else ["Чёрная · Белый","Чёрная · Золото"])
+			names.append_array(["Белый / чёрный","Белый / золото"] if light else ["Чёрный / белый","Чёрный / золото"])
 
 func corner_color(who: int) -> Color:
 	var i: int = picks[who]
@@ -88,16 +88,7 @@ func _init(bout):
 	volatile_run = DisplayServer.get_name()=="headless"
 	var cfg=ConfigFile.new()
 	if not volatile_run and cfg.load(KEY)==OK:
-		quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
-		boxer_kicks=bool(cfg.get_value("fight","boxer_kicks",true))
-		motion_on=bool(cfg.get_value("look","motion",true))
-		game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,2.0)
-		visible_cuts=bool(cfg.get_value("look","cuts",true))
-		ringside_detail=bool(cfg.get_value("look","wear",true))
-		outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
-		game.light_scale=clampf(float(cfg.get_value("look","light",1.)),.65,1.30)
-		score=clampf(float(cfg.get_value("look","music",.25)),0.,1.)
-		for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,picks[i])),0,shells.size()-1)
+		load_settings(cfg)
 	var rocky_shell = preload("res://src/equipment/rocky_glove.gd").new().create()
 	for i in 2:
 		var actor=game.pair.get_child(i)
@@ -230,9 +221,30 @@ func _add_liner(parent: Node3D, cuff: float, roo: bool):
 	liner.material_override = cotton
 	parent.add_child(liner)
 
-func save():
-	if volatile_run:return
+# Preferences are independent of career progress and the current match.
+func load_settings(cfg: ConfigFile):
+	quality=clampi(int(cfg.get_value("look","quality",1)),0,2)
+	boxer_kicks=bool(cfg.get_value("fight","boxer_kicks",true))
+	motion_on=bool(cfg.get_value("look","motion",true))
+	game.secondary.chest_response=clampf(float(cfg.get_value("look","tissue",game.secondary.chest_response)),0.,2.0)
+	visible_cuts=bool(cfg.get_value("look","cuts",true))
+	ringside_detail=bool(cfg.get_value("look","wear",true))
+	outfit=clampi(int(cfg.get_value("look","outfit",-1)),-1,7)
+	game.light_scale=clampf(float(cfg.get_value("look","light",1.)),.65,1.30)
+	score=clampf(float(cfg.get_value("look","music",.25)),0.,1.)
+	for i in 2: picks[i]=clampi(int(cfg.get_value("look","color%d"%i,picks[i])),0,shells.size()-1)
+	game.reaction_strength=clampf(float(cfg.get_value("fight","impact",game.reaction_strength)),0.,1.35)
+	game.audio.muted=bool(cfg.get_value("audio","muted",false))
+	game.audio.voice_level=clampf(float(cfg.get_value("audio","breathing",.52)),0.,1.)
+	game.audio.change_reactions(clampf(float(cfg.get_value("audio","reactions",.86)),0.,1.))
+	game.audio.music_level=score
+
+func settings_file() -> ConfigFile:
 	var cfg=ConfigFile.new()
+	cfg.set_value("fight","impact",game.reaction_strength)
+	cfg.set_value("audio","muted",game.audio.muted)
+	cfg.set_value("audio","breathing",game.audio.voice_level)
+	cfg.set_value("audio","reactions",game.audio.reaction_level)
 	cfg.set_value("look","quality",quality)
 	cfg.set_value("look","motion",motion_on)
 	cfg.set_value("fight","boxer_kicks",boxer_kicks)
@@ -243,7 +255,11 @@ func save():
 	cfg.set_value("look","music",score)
 	for i in 2:cfg.set_value("look","color%d"%i,picks[i])
 	cfg.set_value("look","light",game.light_scale)
-	var err=cfg.save(KEY)
+	return cfg
+
+func save():
+	if volatile_run:return
+	var err=settings_file().save(KEY)
 	if err!=OK and game.hud:
 		game.hud.toast="Не удалось сохранить настройки"
 		game.hud.toast_time=3.2

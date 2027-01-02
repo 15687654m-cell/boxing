@@ -3,7 +3,7 @@ const MESH_HAIR := "Hair"
 const MESH_TONGUE := "Tongue"
 const MESH_LASHES := "Lashes"
 const PATH_ROPES := "Ring/Ropes"
-var names = ["Автокамера", "Вблизи", "Сверху", "Свободная", "За Рокки", "Шихо", "Рокки","Глазами Шихо","Глазами Рокки"]
+var names = ["Автокамера", "Крупный план", "Вид сверху", "Свободный полёт", "За Рокки", "Шихо", "Рокки","Глазами Шихо","Глазами Рокки"]
 var last_view=-1
 var sight=Vector3.ZERO
 var mode = 0
@@ -88,6 +88,11 @@ func update_view(bout,dt):
 		walls(bout)
 		return
 	if mode==3:
+		if bout.hud.overlay.visible:
+			velocity=Vector3.ZERO
+			fly(dt,Vector3.ZERO,false,bout)
+			walls(bout)
+			return
 		fly(dt,Vector3(key(KEY_D)-key(KEY_A),key(KEY_E)-key(KEY_Q),key(KEY_S)-key(KEY_W)),Input.is_key_pressed(KEY_SHIFT),bout)
 		walls(bout)
 		return

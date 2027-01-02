@@ -137,11 +137,30 @@ jobs:
         if: matrix.group != 'video'
         run: bash scripts/regression.sh "${{ matrix.group }}"
 
+      - name: Prepare the Godot renderer and capture the menus
+        if: matrix.group == 'video'
+        run: |
+          if ! command -v xvfb-run || ! dpkg-query -W libgl1-mesa-dri >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri
+          fi
+          bash scripts/record-menu.sh
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.group == 'video'
+        with:
+          name: boxing-menu
+          path: ${{ runner.temp }}/boxing-menu/*.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Record gameplay in Godot
         if: matrix.group == 'video'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg xvfb libgl1-mesa-dri
+          if ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
+          fi
           bash scripts/record-fixes.sh
 
       - uses: actions/upload-artifact@v7
