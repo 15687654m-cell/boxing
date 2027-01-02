@@ -1,30 +1,40 @@
 extends Control
-## Vector HUD: independent of 3D resolution. All spectator input is routed here.
-const HEAVY = preload("res://assets/fonts/OpenSans-ExtraBoldItalic.res")
-const BODY = preload("res://assets/fonts/OpenSans-Bold.res")
-const INK = Color("181518")
-const AMBER = Color("ffbe56")
-const PAPER = Color("fff8eb")
-const TEAM = [Color("ff9c32"), Color("fb4d51")]
+## Spectator HUD and menu controller. The game clock is owned by Bout.
+const Skin = preload("res://src/ui/menu_skin.gd")
+const Pages = preload("res://src/ui/menu_pages.gd")
+const Score = preload("res://src/ui/scoreboard.gd")
+const HEAVY = Skin.HEAVY
+const BODY = Skin.BODY
+const AMBER = Skin.GOLD
+const PAPER = Skin.PAPER
 
-var locker:Panel
-var swatches=[[],[]]
-var breath_label
-var kit_names=[]
 var game
+var stage = Control.new()
+var dock = Control.new()
+var overlay = ColorRect.new()
 var buttons = {}
-var view_panel: Panel
-var preferences: Panel
-var zoom_slider: HSlider
-var breath_slider: HSlider
-var reaction_slider: HSlider
-var impact_slider: HSlider
-var impact_label: Label
-var tissue_label: Label
-var tissue_slider: HSlider
-var light_label: Label
-var light_slider: HSlider
+var pages = {}
+var groups = []
+var readout = {}
+var audio_note:Label
+var active_page = ""
+var active_tab = 0
+var paused_for_menu = false
+var keyboard_navigation = false
+var origin_focus:Control
 var ui_visible = true
+var locker:Panel
+var preferences:Panel
+var view_panel:Panel
+var swatches=[[],[]]
+var kit_names=[]
+var zoom_slider:HSlider
+var breath_slider:HSlider
+var reaction_slider:HSlider
+var music_slider:HSlider
+var impact_slider:HSlider
+var tissue_slider:HSlider
+var light_slider:HSlider
 var dragging = false
 var touches = {}
 var toast = ""
@@ -32,564 +42,542 @@ var toast_time = 0.0
 var capture = false
 var shiho_line = ""
 var shiho_line_time = 0.0
+var save_timer = Timer.new()
+var home_layout = false
 
-func style(color, radius=8):
-	var box = StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(radius)
-	box.set_border_width_all(1)
-	box.border_color = Color(1,1,1,.13)
-	box.shadow_color = Color(0,0,0,.2)
-	box.shadow_size = 4
-	box.shadow_offset = Vector2(0,3)
-	return box
+func connect_controls(bout):
+	game=bout
+	stage.mouse_filter=MOUSE_FILTER_IGNORE
+	dock.mouse_filter=MOUSE_FILTER_IGNORE
+	add_child(stage)
+	stage.add_child(dock)
+	stage.add_child(overlay)
+	overlay.color=Color("05091066")
+	overlay.mouse_force_pass_scroll_events=false
+	overlay.gui_input.connect(backdrop_input)
+	overlay.hide()
+	save_timer.one_shot=true
+	save_timer.wait_time=.25
+	add_child(save_timer)
+	save_timer.timeout.connect(game.kit.save)
+	Pages.build(self)
+	update_options()
+	refresh_kit()
+	resized.connect(layout)
+	layout()
 
-func button(where,id,button_caption,w,action,gold=false):
-	var b = Button.new()
-	b.name = id
-	b.text = button_caption
-	b.size = Vector2(w,52 if not gold else 59)
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_font_override("font",HEAVY if gold else BODY)
-	b.add_theme_font_size_override("font_size",22 if gold else 16)
-	for state in ["normal","hover","pressed","focus"]:
-		var back = AMBER if gold else Color("19171bec")
-		if state=="hover": back = back.lightened(.14)
-		if state=="pressed": back = back.darkened(.1)
-		b.add_theme_stylebox_override(state, style(back))
-	for color_name in ["font_color","font_hover_color","font_pressed_color"]:
-		b.add_theme_color_override(color_name,INK if gold else PAPER)
+func _exit_tree():
+	flush_settings()
+
+func flush_settings():
+	if is_instance_valid(game) and game.kit and not save_timer.is_stopped():
+		save_timer.stop()
+		game.kit.save()
+
+func add_button(where,id,title,rect:Rect2,action,key="",icon="",primary=false,pts=16):
+	var b=Button.new()
+	b.name=id
+	b.text=title
+	b.position=rect.position
+	b.size=rect.size
+	Skin.format_button(b,primary,icon,key,pts)
 	where.add_child(b)
 	b.pressed.connect(action)
-	b.pressed.connect(func():game.audio.action(id))
-	buttons[id] = b
+	b.pressed.connect(button_feedback.bind(id))
+	buttons[id]=b
 	return b
 
-func panel(dimensions):
-	var p = Panel.new()
-	p.size = dimensions
-	p.add_theme_stylebox_override("panel",style(Color("171519fb"),12))
-	add_child(p)
-	p.hide()
-	return p
+func button_feedback(id):
+	game.audio.action(id)
+	if not keyboard_navigation:get_viewport().gui_release_focus()
+	refresh(game)
 
-func caption(where,text,y):
-	var label = Label.new()
-	label.position = Vector2(19,y)
-	label.add_theme_font_override("font",BODY)
-	label.add_theme_font_size_override("font_size",15)
-	label.add_theme_color_override("font_color",AMBER)
-	label.text = text
-	where.add_child(label)
-	return label
+func arrange(id,x,y,w=-1):
+	var b=buttons[id]
+	b.position=Vector2(x,y)
+	if w>0:
+		b.size.x=w
+		var hint=b.get_node_or_null("Key")
+		if hint:hint.position.x=w-hint.size.x-13
 
-func slider(where,y,start,stop,value,action):
-	var bar = HSlider.new()
-	where.add_child(bar)
-	bar.position = Vector2(19,y)
-	bar.size = Vector2(where.size.x-38,27)
-	bar.min_value = start
-	bar.max_value = stop
-	bar.value = value
-	bar.focus_mode = Control.FOCUS_NONE
-	bar.value_changed.connect(action)
-	return bar
+func layout():
+	if not is_instance_valid(game) or buttons.is_empty() or size.x<=0 or size.y<=0:return
+	var factor=minf(1.,minf(size.x/1280.,size.y/720.))
+	stage.scale=Vector2.ONE*factor
+	stage.size=size/factor
+	dock.size=stage.size
+	overlay.size=stage.size
+	var w=stage.size.x
+	var middle=w*.5
+	var y=stage.size.y-74.
+	var top=roundf((stage.size.y-720.)*.5)
+	for id in pages:
+		var p=pages[id]
+		p.position=((stage.size-p.size)*.5).round()
+		if id not in ["Help","Confirm"]:p.position.x=36
+	home_layout=game.phase=="ready"
+	if home_layout:
+		arrange("QuickStyle",48,top+219)
+		arrange("Start",48,top+280)
+		arrange("Modes",48,top+354)
+		arrange("Kit",48,top+416,350)
+		arrange("Options",48,top+478,350)
+		arrange("Help",48,top+540,350)
+		arrange("Camera",w-449,y-6)
+		arrange("Sound",w-223,y-6)
+	else:
+		arrange("Camera",24,y)
+		arrange("Kit",250,y,206)
+		arrange("Pause",middle-175,y,163)
+		arrange("Rate",middle-4,y,77)
+		arrange("Shot",middle+81,y,94)
+		arrange("Start",middle-175,y-7)
+		arrange("Sound",w-427,y)
+		arrange("Options",w-224,y,200)
+		arrange("Help",w-374,y-68,350)
+		arrange("SkipRest",middle-145,y-66)
+		arrange("Restart",middle-118,y-66)
+		arrange("Leave",middle-119,y-66)
+		arrange("NextPose",middle-118,y-124)
+	arrange("Return",w-238,y)
+	queue_redraw()
+
+func backdrop_input(event):
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		overlay.accept_event()
+		close_panels()
+
+func switch_tab(index):
+	active_tab=index
+	for i in groups.size():
+		groups[i].visible=i==index
+		buttons["Tab%d"%i].set_pressed_no_signal(i==index)
+
+func toggle_page(id):
+	if active_page==id:
+		close_panels()
+		return
+	if active_page.is_empty():
+		origin_focus=get_viewport().gui_get_focus_owner()
+	ui_visible=true
+	dragging=false
+	touches.clear()
+	active_page=id
+	overlay.show()
+	dock.hide()
+	for entry in pages:pages[entry].visible=entry==id
+	# Camera changes can be watched live. Never undo the player's own pause.
+	if id!="Camera" and game.phase not in ["ready","end"] and not game.paused:
+		paused_for_menu=true
+		game.toggle_play()
+	elif id=="Camera":
+		resume_after_menu()
+	if id=="Kit":refresh_kit()
+	update_options()
+	refresh(game)
+	if keyboard_navigation:
+		var first={"Camera":"View"+str(game.camera.mode),"Kit":"Dye0_"+str(game.kit.picks[0]),
+			"Options":"Tab"+str(active_tab),"Help":"CloseHelp","Modes":"Demo","Confirm":"Cancel"}
+		buttons[first[id]].grab_focus()
+
+func resume_after_menu():
+	if paused_for_menu:
+		paused_for_menu=false
+		if game.paused and game.phase not in ["ready","end"]:game.toggle_play()
+
+func close_panels():
+	flush_settings()
+	for p in pages.values():p.hide()
+	active_page=""
+	overlay.hide()
+	dock.show()
+	resume_after_menu()
+	dragging=false
+	touches.clear()
+	refresh(game)
+	if keyboard_navigation and is_instance_valid(origin_focus) and origin_focus.is_visible_in_tree():
+		origin_focus.grab_focus()
+	origin_focus=null
+
+func toggle_kit():toggle_page("Kit")
+func toggle_views():toggle_page("Camera")
+func toggle_preferences():toggle_page("Options")
+func toggle_help():toggle_page("Help")
+
+func toggle_modes():
+	if game.phase in ["ready","end"]:toggle_page("Modes")
+
+func request_exit():
+	if game.phase=="end" or game.demo or game.phase=="study":restart()
+	else:toggle_page("Confirm")
+
+func play():
+	close_panels()
+	game.toggle_play()
+
+func demo(technique=false,rocky=false):
+	if not game.demo and game.phase not in ["ready","end"]:return
+	close_panels()
+	game.toggle_demo(technique,rocky)
+	refresh(game)
+
+func study():
+	if game.phase not in ["ready","end","study"]:return
+	close_panels()
+	game.toggle_study()
+	refresh(game)
+
+func victory():
+	if game.phase not in ["ready","end"]:return
+	close_panels()
+	game.preview_victory()
+	refresh(game)
+
+func restart():
+	game.reset_match()
+	select_view(0)
+	reset_zoom()
+	show_interface()
+
+func toggle_hud():
+	ui_visible=not ui_visible
+	close_panels()
+
+func show_interface():
+	ui_visible=true
+	refresh(game)
+
+func select_view(index):
+	game.camera.choose(index)
+	close_panels()
+
+func reset_zoom():
+	zoom_slider.value=100
+	zoom_changed(100)
+
+func speed():
+	if game.phase not in ["ready","end"]:
+		game.speed_index=(game.speed_index+1)%game.SPEEDS.size()
+		refresh(game)
 
 func show_shiho_line(line: String, duration: float = 4.0) -> void:
-	shiho_line = line
-	shiho_line_time = duration
+	shiho_line=line
+	shiho_line_time=duration
 	queue_redraw()
 
 func clear_shiho_line() -> void:
-	shiho_line = ""
-	shiho_line_time = 0.0
+	show_shiho_line("",0.)
+
+func notify_user(message,duration=1.8):
+	toast=message
+	toast_time=duration
 	queue_redraw()
 
-func connect_controls(bout):
-	game = bout
-	button(self,"Camera","Автокамера",189,toggle_views)
-	button(self,"Start","НАЧАТЬ БОЙ",254,game.toggle_play,true)
-	button(self,"Demo","Демо   D",117,game.toggle_demo)
-	button(self,"SkipRest","Пропустить   Enter",196,game.motion_layer.skip_break)
-	button(self,"Pause","Пауза",132,game.toggle_play)
-	button(self,"Rate","1×",86,speed)
-	button(self,"Shot","Кадр",89,screen)
-	button(self,"Sound","Звук вкл.",114,sound)
-	button(self,"Options","Настройки",139,toggle_preferences)
-	button(self,"Return","Показать меню",169,show_interface)
-	button(self,"Kit","Экипировка",140,toggle_kit)
-	build_kit()
-	view_panel = panel(Vector2(290,510))
-	caption(view_panel,"РАКУРС",15)
-	for i in 9:
-		var option = button(view_panel,"View"+str(i),str(i+1)+"    "+game.camera.names[i],254,select_view.bind(i))
-		option.size.y = 37
-		option.position = Vector2(18,48+40*i)
-		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		option.add_theme_constant_override("h_separation",10)
-	caption(view_panel,"Приближение",419)
-	zoom_slider = slider(view_panel,449,67,147,100,zoom_changed)
-	zoom_slider.step=0.0
-	preferences = panel(Vector2(330,618))
-	caption(preferences,"НАСТРОЙКИ",9)
-	breath_label=caption(preferences,"Дыхание бойцов",35)
-	breath_slider = slider(preferences,54,0,100,52,breath_changed)
-	caption(preferences,"Голос после попадания",80)
-	reaction_slider = slider(preferences,99,0,100,86,reaction_changed)
-	caption(preferences,"Музыка меню",125)
-	slider(preferences,144,0,100,game.kit.score*100.,music_changed)
-	impact_label=caption(preferences,"",170)
-	impact_slider=slider(preferences,189,0,135,game.reaction_strength*100.,impact_changed)
-	impact_changed(impact_slider.value)
-	tissue_label=caption(preferences,"",215)
-	tissue_slider=slider(preferences,234,0,200,roundi(game.secondary.chest_response*100.),tissue_changed)
-	tissue_slider.step=5
-	tissue_slider.tooltip_text="Движение груди и живота при шагах и ударах. 150 % — по умолчанию, 200 % — максимум."
-	tissue_label.text="Инерция тела Рапи   %d %%"%int(tissue_slider.value)
-	light_label=caption(preferences,"",260)
-	light_slider=slider(preferences,279,65,130,game.light_scale*100.,light_changed)
-	light_label.text="Освещение   %d %%"%int(light_slider.value)
-	button(preferences,"Quality","",294,change_quality).position=Vector2(18,315)
-	button(preferences,"Mocap","",294,change_mocap).position=Vector2(18,357)
-	button(preferences,"Marks","",294,toggle_marks).position=Vector2(18,399)
-	button(preferences,"Wear","",294,toggle_wear).position=Vector2(18,441)
-	button(preferences,"Fullscreen","На весь экран     F",294,fullscreen).position=Vector2(18,482)
-	button(preferences,"Technique","",294,toggle_kicks).position=Vector2(18,524)
-	buttons.Technique.tooltip_text="Меняет только технику Рапи. Рокки сохраняет удары задними лапами."
+func percent(id,value):
+	readout[id].text="%d %%"%roundi(value)
+
+func zoom_changed(value):
+	percent("Zoom",value)
+	game.camera.zoom=value/100.
+
+func music_changed(value):
+	percent("Music",value)
+	game.kit.score=value*.01
+	game.audio.music_level=game.kit.score
+	save_timer.start()
+
+func reaction_changed(value):
+	percent("Reaction",value)
+	game.audio.change_reactions(value*.01)
+	save_timer.start()
+
+func breath_changed(value):
+	percent("Breathing",value)
+	game.audio.voice_level=value*.01
+	save_timer.start()
+
+func impact_changed(value):
+	percent("Impact",value)
+	game.reaction_strength=value*.01
+	for driver in game.dynamics:driver.gain=game.reaction_strength
+	save_timer.start()
+
+func tissue_changed(value):
+	percent("Tissue",value)
+	game.secondary.chest_response=value*.01
+	game.secondary.apply_tissue()
+	game.secondary.sync_pose()
+	game.kit.update(0.)
+	save_timer.start()
+
+func light_changed(value):
+	percent("Light",value)
+	game.light_scale=value*.01
+	game.adjust_light()
+	save_timer.start()
+
+func is_fullscreen():
+	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+
+func update_options():
+	var kit=game.kit
+	var technique="Кикбоксинг" if kit.boxer_kicks else "Бокс"
+	buttons.QuickStyle.text="Шихо   /   "+technique
+	readout.Technique.text=technique
+	readout.Wear.text="Подробно" if kit.ringside_detail else "Обычно"
+	readout.Marks.text="Вкл." if kit.visible_cuts else "Выкл."
+	readout.Quality.text=game.lighting.modes[kit.quality]
+	readout.Mocap.text="Вкл." if kit.motion_on else "Выкл."
+	readout.Contacts.text="Вкл." if game.contacts.viewer and game.contacts.viewer.visible else "Выкл."
+	readout.Fullscreen.text="Вкл." if is_fullscreen() else "Выкл."
+	readout.Master.text="Выкл." if game.audio.muted else "Вкл."
+	audio_note.text="Звук выключен. Нажми M, чтобы включить." if game.audio.muted else "Музыка звучит только в главном меню."
+	for i in 9:buttons["View"+str(i)].set_pressed_no_signal(i==game.camera.mode)
+
+func save_option(id):
 	update_options()
-	button(preferences,"Hide","Скрыть меню  H",162,toggle_hud).position=Vector2(18,566)
-	button(preferences,"Restart","Сначала",124,restart).position=Vector2(188,566)
-	for key in ["Quality","Mocap","Marks","Wear","Fullscreen","Technique","Hide","Restart"]:buttons[key].size.y=38
-	layout()
-	resized.connect(layout)
+	if not overlay.visible:notify_user(buttons[id].text+"   ·   "+readout[id].text)
+	game.kit.save()
 
 func toggle_marks():
 	game.kit.visible_cuts=not game.kit.visible_cuts
 	game.kit.face_marks(0.)
-	game.kit.save()
-	update_options()
-	toast=buttons.Marks.text
-	toast_time=1.6
+	save_option("Marks")
 
 func toggle_wear():
 	game.kit.ringside_detail=not game.kit.ringside_detail
 	game.kit.update(0.)
-	game.kit.save()
-	update_options()
-	toast=buttons.Wear.text
-	toast_time=1.6
+	save_option("Wear")
 
 func toggle_kicks():
 	game.kit.boxer_kicks=not game.kit.boxer_kicks
-	game.kit.save()
-	update_options()
-	toast=buttons.Technique.text
-	toast_time=1.6
-
-func update_options():
-	buttons.Technique.text="Рапи   ·   "+("Кикбоксинг" if game.kit.boxer_kicks else "Бокс, только руки")+"   L"
-	buttons.Wear.text="Пот и синяки   ·   "+("Усил." if game.kit.ringside_detail else "Обыч.")+"   U"
-	buttons.Marks.text="Следы крови   ·   "+("Вкл." if game.kit.visible_cuts else "Выкл.")+"   J"
-	buttons.Quality.text="Графика    ·    "+game.lighting.modes[game.kit.quality]+"    G"
-	buttons.Mocap.text="Мокап в бою    ·    "+("Вкл." if game.kit.motion_on else "Выкл.")+"    N"
+	save_option("Technique")
 
 func change_quality():
 	game.kit.quality=(game.kit.quality+1)%3
 	game.lighting.adjust(game)
-	game.kit.save()
-	update_options()
-	toast=buttons.Quality.text
-	toast_time=1.6
+	save_option("Quality")
 
 func change_mocap():
 	game.kit.motion_on=not game.kit.motion_on
-	game.kit.save()
+	save_option("Mocap")
+
+func toggle_contacts():
+	var showing=game.contacts.toggle_view()
 	update_options()
-	toast=buttons.Mocap.text
-	toast_time=1.6
+	notify_user("Удар — оранжевый, защита — зелёный, цель — голубой" if showing else "Зоны попаданий скрыты",3.)
 
-func light_changed(value):
-	light_label.text="Освещение   %d %%"%int(value)
-	game.light_scale=value*.01
-	game.adjust_light()
-	game.kit.save()
+func sound():
+	game.audio.muted=not game.audio.muted
+	if game.audio.muted:
+		game.audio.reset()
+		game.audio.set_paused(game.paused)
+	save_option("Master")
+	refresh(game)
 
-func music_changed(value):
-	game.kit.score=value*.01
-	game.audio.music_level=game.kit.score
-	game.kit.save()
+func fullscreen():
+	if DisplayServer.get_name()=="headless":return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if is_fullscreen() else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	update_options()
 
-func build_kit():
-	locker=panel(Vector2(448,554))
-	caption(locker,"ЭКИПИРОВКА    /    K",17)
-	var close=button(locker,"CloseKit","×",40,close_panels)
-	close.size.y=35
-	close.position=Vector2(390,10)
-	var clothes=button(locker,"Outfit","Снять одежду",412,toggle_outfit)
-	clothes.position=Vector2(18,54)
-	clothes.size.y=42
-	clothes.tooltip_text="Обе перчатки остаются на месте"
-	for i in 2:
-		var y=105+173*i
-		kit_names.append(caption(locker,"",y))
-		var k := 0
-		for row in game.kit.SWATCHES.size():
-			var w := 412./float(game.kit.SWATCHES[row])
-			for j in game.kit.SWATCHES[row]:
-				var pick = button(locker,"Dye%d_%d"%[i,k],"",w-4.,paint.bind(i,k))
-				pick.size.y=30
-				pick.position=Vector2(20+j*w,y+26+row*34)
-				pick.tooltip_text=game.kit.names[k]
-				var stripe := ColorRect.new()
-				stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				stripe.color=Color(game.kit.trims[k])
-				stripe.position=Vector2(5,19)
-				stripe.size=Vector2(w-14.,6)
-				pick.add_child(stripe)
-				swatches[i].append(pick)
-				k+=1
-	var training=button(locker,"Training","Приёмы    T",207,game.toggle_demo.bind(true))
-	training.position=Vector2(18,455)
-	training.size.y=43
-	var study=button(locker,"Study","Бой с тенью    B",195,game.toggle_study)
-	study.position=Vector2(235,455)
-	study.size.y=43
-	study.tooltip_text="Показ записей захвата движений CMU"
-	var note=caption(locker,"8  ·  Глазами Рапи       9  ·  Глазами Рокки",515)
-	note.add_theme_color_override("font_color",PAPER)
+func toggle_outfit():
+	var model=game.get_node_or_null("Rapi")
+	if model and model.outfit:model.toggle_outfit()
 	refresh_kit()
 
 func refresh_kit():
-	var model = game.get_node_or_null("Rapi")
-	buttons.Outfit.disabled = model == null or model.outfit == null
-	buttons.Outfit.text = "Снять одежду" if buttons.Outfit.disabled or model.outfit.visible else "Надеть одежду"
+	var model=game.get_node_or_null("Rapi")
+	buttons.Outfit.disabled=model==null or model.outfit==null
+	buttons.Outfit.text="Снять одежду" if buttons.Outfit.disabled or model.outfit.visible else "Надеть одежду"
 	for i in 2:
 		var selection=game.kit.picks[i]
-		var shade=game.kit.names[selection] if selection>=0 else "Оригинал"
-		kit_names[i].text=["Рапи · "+game.kit.pair_loader.status,"Рокки"][i]+"    /    "+shade
-		for state in ["normal","hover","pressed"]:
-			for k in swatches[i].size():
-				var col=Color(game.kit.shells[k])
-				var swatch=style(col.lightened(.13) if state=="hover" else col,10)
-				var active=selection==k
-				swatch.set_border_width_all(3 if active else 1)
-				swatch.border_color=AMBER if active else Color(1.,1.,1.,.28)
-				var pick=swatches[i][k]
-				pick.text="•" if active else ""
-				pick.add_theme_stylebox_override(state,swatch)
-				for key in ["font_color","font_hover_color","font_pressed_color"]:
-					pick.add_theme_color_override(key,INK if col.get_luminance()>.43 else PAPER)
+		kit_names[i].text=game.kit.names[selection]
+		for k in swatches[i].size():
+			var pick=swatches[i][k]
+			var col=Color(game.kit.shells[k])
+			var active=selection==k
+			if pick.has_meta("selected") and pick.get_meta("selected")==active:continue
+			pick.set_meta("selected",active)
+			pick.text="•" if active else ""
+			for state in ["normal","pressed","hover"]:
+				var tint=col.lightened(.14) if state=="hover" else col
+				pick.add_theme_stylebox_override(state,Skin.box(tint,7,AMBER if active else Color("ffffff55"),3 if active else 1))
+			for part in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+				pick.add_theme_color_override(part,Skin.INK if col.get_luminance()>.43 else PAPER)
 
 func paint(index,color):
 	if index not in [0,1]:return
 	game.kit.tint(index,color)
 	refresh_kit()
 
-func toggle_kit():
-	preferences.hide()
-	view_panel.hide()
-	locker.visible=not locker.visible
-	refresh_kit()
+func screen():
+	if capture or DisplayServer.get_name()=="headless":return
+	capture=true
+	close_panels()
+	hide()
+	await RenderingServer.frame_post_draw
+	var frame=get_viewport().get_texture().get_image()
+	var file="Boxing-%d-%d.png"%[int(Time.get_unix_time_from_system()),Time.get_ticks_msec()]
+	var result=frame.save_png("user://"+file)
+	show()
+	notify_user("Снимок сохранён в папке игры   ·   "+file if result==OK else "Не удалось сохранить снимок",3.2)
+	capture=false
 
-func layout():
-	if not is_instance_valid(game): return
-	var x = size.x
-	var y = size.y - 84.0
-	buttons.SkipRest.position=Vector2(x*.5-98,y-79)
-	buttons.Camera.position = Vector2(20,y)
-	buttons.Start.position = Vector2(x*.5-190,y-4)
-	buttons.Demo.position = Vector2(x*.5+74,y)
-	buttons.Pause.position = Vector2(x*.5-157,y)
-	buttons.Rate.position = Vector2(x*.5-17,y)
-	buttons.Shot.position = Vector2(x*.5+77,y)
-	buttons.Kit.position=Vector2(x-402,y)
-	buttons.Kit.size.x=132
-	buttons.Sound.position = Vector2(x-263,y)
-	buttons.Sound.size.x=108
-	buttons.Options.size.x=128
-	locker.position=Vector2(x-468,y-568)
-	buttons.Options.position = Vector2(x-148,y)
-	buttons.Return.position = Vector2(x-207,y)
-	view_panel.position = Vector2(20,y-520)
-	preferences.position = Vector2(x-350,y-627)
+func refresh(bout):
+	if home_layout!=(bout.phase=="ready"):layout()
+	var home=home_layout
+	var final_state=bout.phase=="end"
+	var live=not home and not final_state
+	var showing=bout.demo or bout.phase=="study" or bout.preview
+	if not bout.paused:shiho_line_time=maxf(0.,shiho_line_time-get_process_delta_time())
+	for id in ["Camera","Kit","Options","Sound"]:buttons[id].visible=ui_visible
+	for id in ["Modes","QuickStyle"]:buttons[id].visible=ui_visible and home
+	for id in ["Pause","Rate","Shot"]:buttons[id].visible=ui_visible and live
+	buttons.Help.visible=ui_visible and (home or bout.paused)
+	buttons.Start.visible=ui_visible and not live
+	buttons.Restart.visible=ui_visible and not showing and (bout.paused or final_state)
+	buttons.Leave.visible=ui_visible and showing
+	buttons.NextPose.visible=ui_visible and bout.preview
+	buttons.Return.visible=not ui_visible
+	var can_skip=bout.phase=="break" and not bout.paused and not bout.motion_layer.skip and bout.phase_time<bout.motion_layer.exit_time
+	buttons.SkipRest.visible=ui_visible and can_skip and not overlay.visible
+	if can_skip:arrange("SkipRest",stage.size.x*.5-145,stage.size.y-(199 if showing else 140))
+	buttons.Start.text="РЕВАНШ" if final_state and not bout.preview else "НАЧАТЬ БОЙ"
+	buttons.Pause.text="Продолжить" if bout.paused else "Пауза"
+	buttons.Rate.text=str(bout.active_speed).trim_suffix(".0").replace(".",",")+"×"
+	buttons.Sound.text="Без звука" if bout.audio.muted else "Звук вкл."
+	buttons.Camera.text=bout.camera.names[bout.camera.mode]
+	if active_page=="Options":readout.Fullscreen.text="Вкл." if is_fullscreen() else "Выкл."
+	toast_time=maxf(0.,toast_time-get_process_delta_time())
 	queue_redraw()
 
-func toggle_views():
-	locker.hide()
-	preferences.hide()
-	view_panel.visible = not view_panel.visible
-	refresh(game)
+func _draw():
+	if game==null or not ui_visible or not is_instance_valid(stage):return
+	draw_set_transform(Vector2.ZERO,0.,stage.scale)
+	Score.draw_hud(self,game,stage.size)
 
-func toggle_preferences():
-	locker.hide()
-	view_panel.hide()
-	preferences.visible = not preferences.visible
-	refresh(game)
+func back():
+	if overlay.visible:close_panels()
+	elif not ui_visible:show_interface()
+	elif game.demo or game.phase=="study" or game.phase=="end":restart()
+	elif game.phase!="ready":play()
+	else:get_viewport().gui_release_focus()
 
-func close_panels():
-	locker.hide()
-	view_panel.hide()
-	preferences.hide()
+func focus_items(parent,list):
+	for child in parent.get_children():
+		if not child is Control or not child.is_visible_in_tree():continue
+		if child is Button and not child.disabled or child is HSlider:
+			list.append(child)
+		else:
+			focus_items(child,list)
 
-func select_view(index):
-	game.camera.choose(index)
-	close_panels()
+func navigate(code,reverse):
+	var entries=[]
+	focus_items(pages[active_page] if overlay.visible else dock,entries)
+	if entries.is_empty():return
+	entries.sort_custom(func(a,b):
+		var ra=a.get_global_rect()
+		var rb=b.get_global_rect()
+		return ra.position.x<rb.position.x if is_equal_approx(ra.position.y,rb.position.y) else ra.position.y<rb.position.y)
+	var current=get_viewport().gui_get_focus_owner()
+	keyboard_navigation=true
+	if current is HSlider and code in [KEY_LEFT,KEY_RIGHT]:
+		current.value+=maxf(1.,current.step)*(-1 if code==KEY_LEFT else 1)
+		return
+	if current not in entries:
+		if not overlay.visible and ui_visible:
+			current=buttons.Start if buttons.Start.visible else buttons.Pause
+		else:current=entries.back() if reverse else entries.front()
+		current.grab_focus()
+		return
+	if code!=KEY_TAB:
+		var direction={KEY_LEFT:SIDE_LEFT,KEY_UP:SIDE_TOP,KEY_RIGHT:SIDE_RIGHT,KEY_DOWN:SIDE_BOTTOM}[code]
+		var neighbour=current.find_valid_focus_neighbor(direction)
+		if neighbour in entries:
+			neighbour.grab_focus()
+			return
+	var jump=-1 if reverse or code in [KEY_UP,KEY_LEFT] else 1
+	entries[posmod(entries.find(current)+jump,entries.size())].grab_focus()
 
-func toggle_outfit():
-	var model = game.get_node_or_null("Rapi")
-	if model:
-		model.toggle_outfit()
-	refresh_kit()
-
-func speed():
-	game.speed_index = (game.speed_index+1)%game.SPEEDS.size()
-
-func sound():
-	game.audio.muted = not game.audio.muted
-	if game.audio.muted:
-		game.audio.reset()
-		game.audio.set_paused(game.paused)
-
-func zoom_changed(value):
-	game.camera.zoom = value/100.0
-
-func breath_changed(value):
-	game.audio.voice_level = value/100.0
-
-func impact_changed(value):
-	impact_label.text="Реакция на удар   %d %%"%int(value)
-	game.reaction_strength=value*.01
-	for driver in game.dynamics:driver.gain=game.reaction_strength
-
-func tissue_changed(value):
-	tissue_label.text="Инерция тела Рапи   %d %%"%int(value)
-	game.secondary.chest_response=value*.01
-	game.secondary.apply_tissue()
-	game.secondary.sync_pose()
-	game.kit.update(0.)
-	game.kit.save()
-
-func reaction_changed(value):
-	game.audio.change_reactions(value/100.0)
-
-func restart():
-	game.reset_match()
-	select_view(0)
-	zoom_slider.value = 100
-
-func toggle_hud():
-	ui_visible = not ui_visible
-	close_panels()
-	refresh(game)
-
-func show_interface():
-	ui_visible = true
-	refresh(game)
-
-func fullscreen():
-	var was_full = DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if was_full else DisplayServer.WINDOW_MODE_FULLSCREEN)
-	close_panels()
-
-func screen():
-	if capture or DisplayServer.get_name()=="headless": return
-	capture = true
-	close_panels()
-	visible = false
-	await RenderingServer.frame_post_draw
-	var frame = get_viewport().get_texture().get_image()
-	var path = "user://Boxing-%d-%d.png" % [int(Time.get_unix_time_from_system()),Time.get_ticks_msec()]
-	var result = frame.save_png(path)
-	visible = true
-	toast = ProjectSettings.globalize_path(path) if result == OK else "Не удалось сохранить кадр"
-	toast_time = 3.2
-	capture = false
+func handle_key(event):
+	var code=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+	if event.alt_pressed or event.ctrl_pressed or event.meta_pressed:return false
+	if code in [KEY_TAB,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+		navigate(code,event.shift_pressed and code==KEY_TAB)
+		return true
+	if event.echo:return false
+	if code==KEY_ESCAPE:
+		back()
+		return true
+	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		var focus=get_viewport().gui_get_focus_owner()
+		if keyboard_navigation and focus is Button and focus.is_visible_in_tree() and not focus.disabled:
+			focus.pressed.emit()
+		elif not overlay.visible:
+			if code==KEY_SPACE:play()
+			else:game.motion_layer.skip_break()
+		return true
+	if active_page=="Confirm":return true
+	if game.camera.mode==3 and code in [KEY_D,KEY_S]:return false
+	if code>=KEY_1 and code<=KEY_9:
+		select_view(code-KEY_1)
+		return true
+	match code:
+		KEY_D:demo()
+		KEY_T:demo(true,event.shift_pressed)
+		KEY_C:select_view((game.camera.mode+1)%9)
+		KEY_P:victory()
+		KEY_B:study()
+		KEY_F1:toggle_help()
+		KEY_F2:toggle_contacts()
+		KEY_O:toggle_preferences()
+		KEY_R:toggle_modes()
+		KEY_G:change_quality()
+		KEY_J:toggle_marks()
+		KEY_U:toggle_wear()
+		KEY_N:change_mocap()
+		KEY_K:toggle_kit()
+		KEY_L:toggle_kicks()
+		KEY_M:sound()
+		KEY_H:toggle_hud()
+		KEY_F:fullscreen()
+		KEY_S:speed()
+		KEY_V:screen()
+		_:return false
+	return true
 
 func _input(event):
-	if not is_instance_valid(game): return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var code = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if game.camera.mode==3 and code in [KEY_D,KEY_S]:return
-		if code>=KEY_1 and code<=KEY_9:
-			select_view(code-KEY_1)
-		else:
-			match code:
-				KEY_ENTER,KEY_KP_ENTER: game.motion_layer.skip_break()
-				KEY_SPACE: game.toggle_play()
-				KEY_D: game.toggle_demo()
-				KEY_T: game.toggle_demo(true,event.shift_pressed)
-				KEY_C: select_view((game.camera.mode+1)%9)
-				KEY_P: game.preview_victory()
-				KEY_B: game.toggle_study()
-				KEY_F2:
-					toast="Хитбоксы   ·   Удар — оранжевый, защита — зелёный, цель — голубой" if game.contacts.toggle_view() else "Хитбоксы скрыты"
-					toast_time=2.8
-				KEY_G: change_quality()
-				KEY_J: toggle_marks()
-				KEY_U: toggle_wear()
-				KEY_N: change_mocap()
-				KEY_K: toggle_kit()
-				KEY_L: toggle_kicks()
-				KEY_M: sound()
-				KEY_H: toggle_hud()
-				KEY_F: fullscreen()
-				KEY_S: speed()
-				KEY_V: screen()
-				KEY_ESCAPE:
-					if not (view_panel.visible or locker.visible or preferences.visible):
-						if game.demo:game.toggle_demo()
-						elif game.phase=="study":game.toggle_study()
-					close_panels()
-					show_interface()
-				_: return
+	if not is_instance_valid(game) or capture:return
+	if event is InputEventKey and event.pressed and handle_key(event):
 		get_viewport().set_input_as_handled()
-	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and not event.pressed:
-		dragging = false
-	if event is InputEventScreenTouch and not event.pressed:
-		touches.erase(event.index)
+	if event is InputEventMouseButton or event is InputEventScreenTouch:
+		if event.pressed:
+			keyboard_navigation=false
+			get_viewport().gui_release_focus()
+		elif event is InputEventScreenTouch:touches.erase(event.index)
+		elif event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:dragging=false
 
 func _unhandled_input(event):
-	if not is_instance_valid(game): return
+	if not is_instance_valid(game) or capture or overlay.visible:return
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT:
-				close_panels()
-				dragging = event.device != InputEvent.DEVICE_ID_EMULATION
-			MOUSE_BUTTON_WHEEL_UP: zoom_slider.value += 6
-			MOUSE_BUTTON_WHEEL_DOWN: zoom_slider.value -= 6
+				dragging=event.device!=InputEvent.DEVICE_ID_EMULATION
+			MOUSE_BUTTON_WHEEL_UP:zoom_slider.value+=6
+			MOUSE_BUTTON_WHEEL_DOWN:zoom_slider.value-=6
 	elif event is InputEventMouseMotion and dragging:
 		game.camera.drag(event.relative)
 	elif event is InputEventScreenTouch and event.pressed:
-		touches[event.index] = event.position
+		touches[event.index]=event.position
 	elif event is InputEventScreenDrag and touches.has(event.index):
 		if touches.size()==1:
 			game.camera.drag(event.relative)
-			touches[event.index] = event.position
+			touches[event.index]=event.position
 		else:
-			var pair = touches.values()
-			var d = pair[0].distance_to(pair[1])
-			touches[event.index] = event.position
-			pair = touches.values()
-			if d>5: zoom_slider.value *= pair[0].distance_to(pair[1])/d
+			var pair=touches.values()
+			var distance=pair[0].distance_to(pair[1])
+			touches[event.index]=event.position
+			pair=touches.values()
+			if distance>5:zoom_slider.value*=pair[0].distance_to(pair[1])/distance
 	elif event is InputEventMagnifyGesture:
-		zoom_slider.value *= event.factor
-
-func refresh(bout):
-	var starting = bout.phase in ["ready","end"]
-	if not bout.paused:
-		shiho_line_time = maxf(0.0, shiho_line_time-get_process_delta_time())
-	for key in ["Camera","Sound","Options","Kit"]:
-		buttons[key].visible = ui_visible
-	buttons.Return.visible = not ui_visible
-	buttons.SkipRest.visible=ui_visible and bout.phase=="break" and not bout.paused and not bout.motion_layer.skip and bout.phase_time<bout.motion_layer.exit_time and not locker.visible and not view_panel.visible and not preferences.visible
-	buttons.Training.visible=starting or game.demo
-	buttons.Study.visible=starting or game.phase=="study"
-	buttons.Study.text="Завершить    B" if game.phase=="study" else "Бой с тенью    B"
-	buttons.Training.size.x=207 if starting else 411
-	buttons.Training.text="Закончить показ     T" if game.demo else "Приёмы    T"
-	buttons.Start.visible = ui_visible and starting
-	buttons.Demo.visible = ui_visible and starting
-	for key in ["Pause","Rate","Shot"]:
-		buttons[key].visible = ui_visible and not starting
-	buttons.Start.text = "ЕЩЁ БОЙ" if bout.phase=="end" else "НАЧАТЬ БОЙ"
-	buttons.Pause.text = "Продолжить" if bout.paused else "Пауза"
-	buttons.Rate.text = str(bout.active_speed).trim_suffix(".0").replace(".",",")+"×"
-	buttons.Sound.text = "Звук выкл." if bout.audio.muted else "Звук вкл."
-	buttons.Camera.text = bout.camera.names[bout.camera.mode]+"   ▴"
-	buttons.Demo.text="Демо" if bout.camera.mode==3 else "Демо   D"
-	toast_time = maxf(0.0,toast_time-get_process_delta_time())
-	queue_redraw()
-
-func words(text,x,y,width,sz,align=HORIZONTAL_ALIGNMENT_CENTER,ink=PAPER,font=BODY):
-	var p=Vector2(x,y)
-	draw_string_outline(font,p,text,align,width,sz,4,Color(0,0,0,.53))
-	draw_string(font,p,text,align,width,sz,ink)
-
-func _draw():
-	if game==null or not ui_visible: return
-	var mid = size.x*.5
-	for j in 42:
-		var f = j/42.0
-		draw_rect(Rect2(0,j*3,size.x,3),Color(.035,.022,.033,.61*pow(1-f,1.42)))
-		draw_rect(Rect2(0,size.y-4-j*4,size.x,4),Color(.032,.022,.04,.61*pow(1-f,1.6)))
-	# Only the score and clock stay on screen. Wear and fatigue are read from the pose.
-	var rest=game.phase=="break"
-	var label="РАУНД  %d / %d"%[game.round_id,game.max_rounds]
-	if game.demo:label="ТЕХНИКА" if game.practice else "ДЕМО"
-	if game.series.striking:label="У КАНАТОВ"
-	if game.phase=="study":label="МОКАП"
-	if game.phase=="clinch" and game.motion_layer.clinch.roo.style:
-		label="ОТТАЛКИВАНИЕ" if game.motion_layer.clinch.roo.style==game.Roo.PUSH else "ЗАХВАТ"
-	if rest:label="ПЕРЕРЫВ"
-	var clock=ceili(maxf(0.,game.motion_layer.length-game.phase_time if rest else game.remaining))
-	var digits="%d:%02d" % [floori(clock/60.),clock%60]
-	if game.phase=="study":digits="0:%02d"%ceili(maxf(0.,game.capture_layer.STUDY_TIME-game.phase_time))
-	if game.demo and not rest:digits="%d / %d"%[game.demo_index,game.program.size()]
-	var panel_width=302.
-	for i in 2:
-		var mirror=1-2*i
-		var edge=32. if i==0 else size.x-32.
-		var x=edge if i==0 else edge-panel_width
-		var align=HORIZONTAL_ALIGNMENT_LEFT if not i else HORIZONTAL_ALIGNMENT_RIGHT
-		var glove=game.kit.corner_color(i)
-		draw_colored_polygon(PackedVector2Array([Vector2(edge,22),Vector2(edge+mirror*panel_width,22),Vector2(edge+mirror*(panel_width-21),82),Vector2(edge,82)]),Color("16131bed"))
-		draw_circle(Vector2(edge+20.*mirror,44),5.2,glove)
-		words(game.fighters[i].to_upper(),x+35,52,panel_width-70,24,align,PAPER,HEAVY)
-		words("ПОПАДАНИЯ   %d"%game.hits[i],x+35,72,panel_width-70,12,align,Color("d4cbd0"))
-		var score_x=edge+mirror*244.
-		words("РАУНДЫ",score_x-40,41,80,10,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
-		words(str(game.wins[i]),score_x-40,68,80,23,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
-	draw_colored_polygon(PackedVector2Array([Vector2(mid-81,16),Vector2(mid+81,16),Vector2(mid+62,92),Vector2(mid-62,92)]),Color("16131bf5"))
-	words(label,mid-72,40,144,14,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
-	words(digits,mid-72,78,144,34,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
-	var banner=""
-	var subtitle=""
-	if game.paused:
-		banner="ПАУЗА"
-	elif game.phase=="ready" and game.camera.mode!=3 and not locker.visible and not view_panel.visible and not preferences.visible:
-		words("Shift + T   Рокки   ·   B   Мокап   ·   D   Демо   ·   K   Форма   ·   4   Полёт   ·   8 / 9   Вид из глаз   ·   P   Победа",0,size.y-109,size.x,15)
-	elif game.phase=="study" and game.camera.mode!=3:
-		words("Захват движений   /   CMU   143_23   +   80_10        ·        B   Выход",0,size.y-105,size.x,15)
-	elif game.phase=="intro":
-		banner=("ТЕХНИКА" if game.practice else "ДЕМО") if game.demo else "РАУНД "+str(game.round_id)
-		if game.demo: subtitle = "Esc   ·   Выйти из демо"
-		else:subtitle="%d:%02d   ·   Отдых %d:%02d" % [floori(game.round_seconds/60.),game.round_seconds%60,floori(game.rest_seconds/60.),game.rest_seconds%60]
-	elif game.phase=="down" and game.phase_time>.6:
-		banner="НОКАУТ" if game.knockout else "НОКДАУН"
-		subtitle=game.fighters[game.loser]
-		if not game.knockout:subtitle+="   ·   Счёт %d"%clampi(int(game.phase_time),1,8)
-	elif rest:
-		var back=game.phase_time>=game.motion_layer.exit_time
-		banner="РАУНД %d"%(game.round_id+1) if back else "РАУНД %d ЗАВЕРШЁН"%game.round_id
-		var result="Раунд вничью" if game.winner<0 else "%s берёт раунд"%game.fighters[game.winner]
-		subtitle=(result if not back else "К центру") + "   ·   %d — %d" % game.wins
-		if not game.demo and not back:
-			var shiho_bonus=roundi(game.motion_layer.REGAIN*game.recovery_efficiency[0])
-			var rocky_bonus=roundi(game.motion_layer.REGAIN*game.recovery_efficiency[1])
-			var shiho_eff=roundi(game.recovery_efficiency[0]*100.)
-			var rocky_eff=roundi(game.recovery_efficiency[1]*100.)
-			subtitle+="   ·   Шихо +%d%% (%d%%) / Рокки +%d%% (%d%%)"%[shiho_bonus,shiho_eff,rocky_bonus,rocky_eff]
-	elif game.phase=="end":
-		banner="НИЧЬЯ" if game.winner<0 else game.fighters[game.winner].to_upper()
-		subtitle=("Равный счёт" if game.winner<0 else "Победа нокаутом" if game.knockout else "Победа по очкам")+"   ·   %d — %d" % game.wins
-	if view_panel.visible or locker.visible or preferences.visible:return
-	if game.camera.mode==3 and not rest:
-		words("WASD    Полёт      ·      Q / E    Вниз / вверх      ·      Shift    Быстрее      ·      ПКМ    Обзор      ·      1    Автокамера",0,size.y-105,size.x,15)
-	if game.phase=="end" and game.winner==0 and game.preview:
-		subtitle="Показ позы   %d / 3      ·      P   Дальше"%(game.victory_id+1)
-	if toast_time>0:
-		words(toast,0,131,size.x,15)
-	elif banner!="":
-		words(banner,0,155,size.x,44,HORIZONTAL_ALIGNMENT_CENTER,PAPER,HEAVY)
-		if subtitle!="":
-			var width=minf(maxf(454. if rest else 306.,BODY.get_string_size(subtitle,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+28.),size.x-24.)
-			draw_rect(Rect2(mid-width*.5,166,width,32),Color("181417da"))
-			words(subtitle,mid-width*.5,189,width,16,HORIZONTAL_ALIGNMENT_CENTER,AMBER)
-	if shiho_line_time>0.0 and game.phase not in ["ready","study"] and size.x>0.0:
-		var bubble_width=minf(680.0,size.x-40.0)
-		var bubble_x=(size.x-bubble_width)*.5
-		var bubble_y=maxf(105.0,size.y-163.0)
-		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),Color("171519ed"),true,10.0)
-		draw_rect(Rect2(bubble_x,bubble_y,bubble_width,39.0),AMBER,false,1.3)
-		words("ШИХО  ·  "+shiho_line,bubble_x+12.0,bubble_y+25.0,bubble_width-24.0,15,HORIZONTAL_ALIGNMENT_CENTER,PAPER)
+		zoom_slider.value*=event.factor
