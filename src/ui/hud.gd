@@ -140,7 +140,19 @@ func layout():
 		arrange("Leave",middle-119,y-66)
 		arrange("NextPose",middle-118,y-124)
 	arrange("Return",w-238,y)
+	frame_preview()
 	queue_redraw()
+
+func frame_preview():
+	# For a side panel, make space for the far fighter without rotating the
+	# user's view. Free flight, first-person and overhead views are untouched.
+	var side=active_page in ["Kit","Options","Modes"]
+	overlay.color=Color("0509100d") if side else Color("05091066")
+	game.camera.h_offset=0.
+	if side and game.camera.mode in [0,1] and stage.size.y>0.:
+		var margin=pages[active_page].position.x+pages[active_page].size.x+76.
+		var shift=.28+(margin-stage.size.x*.5)/stage.size.y
+		game.camera.h_offset=-clampf(shift*3.35,0.,1.02)
 
 func backdrop_input(event):
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
@@ -163,6 +175,7 @@ func toggle_page(id):
 	dragging=false
 	touches.clear()
 	active_page=id
+	frame_preview()
 	overlay.show()
 	dock.hide()
 	for entry in pages:pages[entry].visible=entry==id
@@ -189,6 +202,7 @@ func close_panels():
 	flush_settings()
 	for p in pages.values():p.hide()
 	active_page=""
+	frame_preview()
 	overlay.hide()
 	dock.show()
 	resume_after_menu()
@@ -322,7 +336,7 @@ func is_fullscreen():
 func update_options():
 	var kit=game.kit
 	var technique="Кикбоксинг" if kit.boxer_kicks else "Бокс"
-	buttons.QuickStyle.text="Шихо   /   "+technique
+	buttons.QuickStyle.text="Техника Шихо   ·   "+technique
 	readout.Technique.text=technique
 	readout.Wear.text="Подробно" if kit.ringside_detail else "Обычно"
 	readout.Marks.text="Вкл." if kit.visible_cuts else "Выкл."

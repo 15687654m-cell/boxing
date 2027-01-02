@@ -49,6 +49,15 @@ func run():
 	h.close_panels()
 	h.buttons.Kit.pressed.emit()
 	await snap("06-kit")
+	# Check the actual projected positions, not just the panel's own size.
+	var palette=h.locker.get_global_rect()
+	for i in 2:
+		for hand in game.dynamics[i].hands:
+			var wrist=game.camera.unproject_position(hand.global_position)
+			print("Preview ",game.fighters[i]," ",wrist," panel edge ",palette.end.x)
+			if not root.get_visible_rect().has_point(wrist) or palette.has_point(wrist):
+				printerr("FAIL glove hidden by menu or outside frame")
+				failed=true
 	h.close_panels()
 	h.buttons.Camera.pressed.emit()
 	await snap("07-camera")

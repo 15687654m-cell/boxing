@@ -36,7 +36,7 @@ func click_at(point):
 		root.push_input(event,true)
 
 func inspect_layout(label):
-	var bounds=Rect2(Vector2.ZERO,h.size)
+	var bounds=h.get_global_rect()
 	var controls=[]
 	h.focus_items(h.stage,controls)
 	for i in controls.size():
@@ -132,10 +132,12 @@ func check_pages():
 	verify(root.gui_get_focus_owner()==next,"keyboard return focus")
 	key(KEY_K)
 	inspect_layout("gear")
+	verify(game.camera.h_offset<0.,"make room for glove preview")
 	press("Dye0_9")
 	press("Dye1_26")
 	verify(game.kit.picks==[9,26] and h.kit_names[1].text==game.kit.names[26],"gear labels")
 	press("CloseKit")
+	verify(game.camera.h_offset==0.,"restore camera offset")
 	press("Camera")
 	inspect_layout("camera")
 	h.zoom_slider.value=112.
@@ -222,9 +224,14 @@ func run():
 	check_settings()
 	check_modes()
 	check_playback()
-	for resolution in [Vector2(1024,576),Vector2(1280,960),Vector2(1920,810)]:
+	# The production HUD fills the viewport. Override both size and origin
+	# in this fixture instead of shrinking it around the old window centre.
+	h.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	for resolution in [Vector2(1024,576),Vector2(1280,720),Vector2(1280,960),Vector2(1920,810)]:
 		h.size=resolution
+		h.position=Vector2.ZERO
 		h.layout()
+		verify(h.get_global_rect()==Rect2(Vector2.ZERO,resolution),"test canvas "+str(resolution))
 		inspect_layout(str(resolution))
 		for id in ["Options","Camera","Kit","Help","Modes"]:
 			press(id)

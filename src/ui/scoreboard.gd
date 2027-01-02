@@ -46,7 +46,8 @@ static func home(h,g,area):
 	words(h,g.fighters[0].to_upper(),48,y+158,150,41,LEFT,PAPER,HEAVY)
 	words(h,"/",185,y+157,42,37,CENTER,AMBER,HEAVY)
 	words(h,g.fighters[1].to_upper(),221,y+158,177,41,RIGHT,PAPER,HEAVY)
-	var details="Раундов  %d     ·     Раунд  %s     ·     Отдых  %s"%[g.max_rounds,duration(g.round_seconds),duration(g.rest_seconds)]
+	var unit="раунд" if g.max_rounds==1 else ("раунда" if g.max_rounds in [2,3,4] else "раундов")
+	var details="%d %s по %s    ·    Перерыв %s"%[g.max_rounds,unit,duration(g.round_seconds),duration(g.rest_seconds)]
 	words(h,details,48,y+194,360,15,LEFT,MUTED)
 	words(h,"Бойцы сражаются сами. Ты управляешь камерой.",48,y+628,465,15,LEFT,MUTED)
 
