@@ -1,12 +1,12 @@
 extends Control
 ## Spectator HUD and menu controller. The game clock is owned by Bout.
-const Skin = preload("res://src/ui/menu_skin.gd")
+const MenuStyle = preload("res://src/ui/menu_skin.gd")
 const Pages = preload("res://src/ui/menu_pages.gd")
 const Score = preload("res://src/ui/scoreboard.gd")
-const HEAVY = Skin.HEAVY
-const BODY = Skin.BODY
-const AMBER = Skin.GOLD
-const PAPER = Skin.PAPER
+const HEAVY = MenuStyle.HEAVY
+const BODY = MenuStyle.BODY
+const AMBER = MenuStyle.GOLD
+const PAPER = MenuStyle.PAPER
 
 var game
 var stage = Control.new()
@@ -80,7 +80,7 @@ func add_button(where,id,title,rect:Rect2,action,key="",icon="",primary=false,pt
 	b.text=title
 	b.position=rect.position
 	b.size=rect.size
-	Skin.format_button(b,primary,icon,key,pts)
+	MenuStyle.format_button(b,primary,icon,key,pts)
 	where.add_child(b)
 	b.pressed.connect(action)
 	b.pressed.connect(button_feedback.bind(id))
@@ -401,9 +401,9 @@ func refresh_kit():
 			pick.text="•" if active else ""
 			for state in ["normal","pressed","hover"]:
 				var tint=col.lightened(.14) if state=="hover" else col
-				pick.add_theme_stylebox_override(state,Skin.box(tint,7,AMBER if active else Color("ffffff55"),3 if active else 1))
+				pick.add_theme_stylebox_override(state,MenuStyle.box(tint,7,AMBER if active else Color("ffffff55"),3 if active else 1))
 			for part in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-				pick.add_theme_color_override(part,Skin.INK if col.get_luminance()>.43 else PAPER)
+				pick.add_theme_color_override(part,MenuStyle.INK if col.get_luminance()>.43 else PAPER)
 
 func paint(index,color):
 	if index not in [0,1]:return

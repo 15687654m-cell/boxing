@@ -1,11 +1,11 @@
 extends RefCounted
 ## Drawing only. These overlays do not own any input or game state.
-const Skin=preload("res://src/ui/menu_skin.gd")
-const HEAVY=Skin.HEAVY
-const BODY=Skin.BODY
-const AMBER=Skin.GOLD
-const PAPER=Skin.PAPER
-const MUTED=Skin.MUTED
+const MenuStyle=preload("res://src/ui/menu_skin.gd")
+const HEAVY=MenuStyle.HEAVY
+const BODY=MenuStyle.BODY
+const AMBER=MenuStyle.GOLD
+const PAPER=MenuStyle.PAPER
+const MUTED=MenuStyle.MUTED
 const CENTER=HORIZONTAL_ALIGNMENT_CENTER
 const LEFT=HORIZONTAL_ALIGNMENT_LEFT
 const RIGHT=HORIZONTAL_ALIGNMENT_RIGHT
